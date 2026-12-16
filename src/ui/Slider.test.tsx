@@ -112,6 +112,31 @@ describe('Slider', () => {
       expect(onChange).not.toHaveBeenCalled()
     })
 
+    it('une saisie refusée s’efface quand la valeur change d’ailleurs (la poignée, une proposition)', async () => {
+      const user = userEvent.setup()
+      const { field, rerender, onChange } = energy()
+      await user.clear(field)
+      await user.type(field, 'abc{Enter}')
+      rerender(
+        <Slider name="Énergie" unit="kcal" spokenUnit="kilocalories par jour" value={3600} min={1200} max={4000} step={50} outOfRangeMessage="Entre 1 200 et 4 000 kcal." onChange={onChange} />,
+      )
+      expect(field).toHaveValue(`3${thin}600`)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(field).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('dit quand son champ est refusé, et quand il ne l’est plus', async () => {
+      const user = userEvent.setup()
+      const onRefusedChange = vi.fn<(refused: boolean) => void>()
+      const { field } = energy({ onRefusedChange })
+      expect(onRefusedChange.mock.calls).toEqual([[false]])
+      await user.clear(field)
+      await user.type(field, 'abc{Enter}')
+      expect(onRefusedChange).toHaveBeenLastCalledWith(true)
+      await user.type(field, '{Escape}')
+      expect(onRefusedChange.mock.calls).toEqual([[false], [true], [false]])
+    })
+
     it('un champ vidé puis quitté revient à la valeur, sans erreur', async () => {
       const user = userEvent.setup()
       const { field, onChange } = energy()

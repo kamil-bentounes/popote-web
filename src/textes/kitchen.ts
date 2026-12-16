@@ -266,6 +266,8 @@ export const kitchen = {
     remaining: (label: string) => `${label}\u202f: il en reste combien\u202f?`,
     keep: 'Garder',
     bounds: (max: string) => `Un nombre entier, de 0 à ${max}.`,
+    /** Proposé : un liquide se corrige en centilitres, la brique le dit ainsi. */
+    volumeBounds: (max: string) => `En centilitres, de 0 à ${max}, au dixième près.`,
     uncountable: (count: number) =>
       count > 1 ? `${count} ingrédients que je ne sais pas compter` : 'Un ingrédient que je ne sais pas compter',
     untouched: 'Ne touche pas au placard',
@@ -308,7 +310,7 @@ export const kitchen = {
     heavy: (proposed: number): Phrase => ({ strong: 'C’est copieux.', after: ` J’en fais ${proposed}\u202f?` }),
     yes: 'Oui',
     weigh: 'Peser le plat',
-    weight: 'Le plat cuit, sans son récipient',
+    weight: (title: string) => `Le plat de ${quoted(title)}, cuit, sans son récipient`,
     weightHelp: 'En grammes.',
     weightBounds: (max: string) => `Un nombre entier de grammes, de 1 à ${max}.`,
     send: 'C’est pesé',
@@ -317,8 +319,8 @@ export const kitchen = {
     weighedSaid: { strong: 'Pesé\u202f!', after: ' Les poids sont justes maintenant.' } satisfies Phrase,
     changeSplit: 'Changer le partage',
     changeCount: 'Changer le nombre',
-    /** Le nom du bouton : avec deux recettes, deux « Changer le partage » se distinguent par leur plat. */
-    changeOf: (label: string, title: string) => `${label} de ${quoted(title)}`,
+    /** Le nom d'un bouton : avec deux recettes, deux « Peser le plat » ou « Changer le partage » se distinguent par leur plat. */
+    ofDish: (label: string, title: string) => `${label} de ${quoted(title)}`,
     splitTitle: (title: string) => `${title}\u202f: combien pour chacun\u202f?`,
     countTitle: (title: string) => `${title}\u202f: combien de barquettes\u202f?`,
     fewer: (name: string) => `Une de moins pour ${name}`,
@@ -331,8 +333,8 @@ export const kitchen = {
   },
   /**
    * Où ranger, et « Tout ranger » (§ 12.2, § 12.3). Proposé : la phrase quand tout va d'un côté, le nom des jetons, la lecture, le
-   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé ne nomme pas l'autre : le
-   * dressage ne dit pas qui l'a changé.
+   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé nomme l'autre quand l'API
+   * le dit ; sinon (un jeton refusé, l'autre sans prénom), la phrase ne nomme personne.
    */
   storing: {
     title: 'Où je les range\u202f?',
@@ -370,7 +372,10 @@ export const kitchen = {
     toWeigh: 'Pèse d’abord le plat qui attend la balance\u202f: je te dis ensuite où ranger.',
     cool: 'Laisse tiédir avant de fermer les barquettes.',
     store: 'Tout ranger',
-    changed: { strong: 'Le dressage vient de changer.', after: ' Regarde, et range.' } satisfies Phrase,
+    changed: (name: string | null): Phrase => ({
+      strong: name === null ? 'Le dressage vient de changer.' : `${name} vient de changer le dressage.`,
+      after: ' Regarde, et range.',
+    }),
     tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
     stamp: 'Rangé',
     stored: (portions: number): Phrase => ({

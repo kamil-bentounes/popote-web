@@ -64,6 +64,18 @@ describe('Steps', () => {
     expect(screen.getAllByRole('listitem').map((li) => li.hasAttribute('aria-current'))).toEqual([false, true, false])
   })
 
+  it('une étape manquée (une invitation échue) : une croix, `data-manquee`, « manquée » en texte, aucun remplissage ; elle est courante', async () => {
+    dansLeFournisseur(<Steps name="Suivi" steps={[{ label: 'Lancée', done: true }, { label: 'Ouverte', done: false }, { label: 'Expirée', done: false, missed: true }]} />)
+    const [lancee, , expiree] = screen.getAllByRole('listitem')
+    await waitFor(() => expect(lancee!.querySelector('.suivi-remplit')).toHaveStyle({ width: '100%' }))
+    expect(expiree).toHaveTextContent('Expirée, manquée')
+    expect(expiree).toHaveAttribute('data-manquee')
+    expect(expiree).not.toHaveAttribute('data-fait')
+    expect(expiree!.querySelector('.suivi-remplit')).toBeNull()
+    expect(expiree!.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getAllByRole('listitem').map((li) => li.hasAttribute('aria-current'))).toEqual([false, false, true])
+  })
+
   it('rend le remplissage de chaque étape faite par Motion, de 0 à 100 %, et rien pour les étapes à venir', async () => {
     dansLeFournisseur(<Steps name="Suivi" steps={INVITATION} />)
     const [envoyee, , arrivee] = screen.getAllByRole('listitem')

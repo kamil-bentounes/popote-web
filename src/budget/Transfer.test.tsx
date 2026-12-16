@@ -194,6 +194,13 @@ describe('le virement du mois', () => {
     expect(button('Lui rappeler')).not.toBeNull()
   })
 
+  it('reçu, et Léa a annoncé le sien : la bulle le dit, sans « Lui rappeler »', async () => {
+    await opens(receivedOtherPending({ state: 'announced', announced_at: '2026-12-02T07:00:00Z', announced_source: 'declared' }))
+    expect(bubbleText()).toBe('691 € bien reçus. Léa a annoncé le sien : je regarde ce soir s’il est arrivé.')
+    expect(rowTexts()[1]).toBe('LLéa372 €Annoncé')
+    expect(button('Lui rappeler')).toBeNull()
+  })
+
   it('reçu en partie : « Reçu 650 € sur 691 € »', async () => {
     await opens(due({ state: 'partly_received', received: euros(65_000) }))
     expect(rowTexts()[0]).toBe('STon virement691 €Reçu 650 € sur 691 €')
@@ -201,6 +208,7 @@ describe('le virement du mois', () => {
 
   it('« Lui rappeler » : un seul envoi, sans montant, « Rappel parti. », puis plus de bouton', async () => {
     const { api, user, container } = await opens(receivedOtherPending())
+    api.after.set('reminders', receivedOtherPending({ reminded_today: true }))
     await user.dblClick(button('Lui rappeler')!)
     await waitFor(() => expect(bubbleText()).toBe('Rappel parti. Sur son téléphone, sans aucun montant.'))
     expect(api.sent).toEqual([{ path: `/budget/transfers/${HERS}/reminders`, key: expect.stringMatching(KEY), body: null }])
@@ -209,13 +217,34 @@ describe('le virement du mois', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('un rappel déjà parti aujourd’hui (`429 rappel_deja_envoye`) : « Rappel parti. », rien d’autre', async () => {
+  it('le rappel du jour déjà parti (rechargement, autre appareil) : la bulle le dit, et « Lui rappeler » ne revient que demain', async () => {
+    await opens(receivedOtherPending({ reminded_today: true }))
+    expect(bubbleText()).toBe('Rappel déjà parti aujourd’hui. Un seul par jour.')
+    expect(button('Lui rappeler')).toBeNull()
+  })
+
+  it('un rappel parti entre-temps d’un autre appareil (`429 rappel_deja_envoye`) : rien n’est parti, la bulle le dit et le budget est relu', async () => {
     const { api, user } = await opens(receivedOtherPending())
     api.status.set('reminders', 429)
+    api.state = receivedOtherPending({ reminded_today: true })
+    const readsBefore = api.reads
     await user.click(button('Lui rappeler')!)
-    await waitFor(() => expect(bubbleText()).toBe('Rappel parti. Sur son téléphone, sans aucun montant.'))
+    await waitFor(() => expect(bubbleText()).toBe('Rappel déjà parti aujourd’hui. Un seul par jour.'))
+    expect(api.reads).toBeGreaterThan(readsBefore)
     expect(button('Lui rappeler')).toBeNull()
     expect(writeLine()).toBe('')
+  })
+
+  it('un rappel sans réponse : la relecture le trouve noté si le budget dit le rappel du jour', async () => {
+    const { api, user } = await opens(receivedOtherPending())
+    api.status.set('reminders', 'down')
+    api.state = receivedOtherPending({ reminded_today: true })
+    await user.click(button('Lui rappeler')!)
+    await waitFor(() => expect(bubbleText()).toBe('Rappel parti. Sur son téléphone, sans aucun montant.'), { timeout: 5000 })
+    expect(writeLine()).toBe('')
+    const write = { kind: 'remind', transferId: HERS, key: nouvelleCle() } as const
+    expect(holds(receivedOtherPending(), write)).toBe(false)
+    expect(holds(receivedOtherPending({ reminded_today: true }), write)).toBe(true)
   })
 
   it('aucun « Lui rappeler » tant que Léa n’a pas dit « D’accord » : sa ligne dit « À confirmer »', async () => {
@@ -500,6 +529,22 @@ describe('le virement du mois', () => {
       await opens(due({ state: 'received', received: euros(69_100), received_on: '2026-12-02' }, {}, { today: '2026-12-06', bubble: bubble({ situation: 'all_sorted' }) }))
       expect(screen.getByRole('heading', { name: /Pour finir décembre/ })).toBeTruthy()
       expect(screen.queryByRole('heading', { name: /Sur le compte joint|Pour tout/ })).toBeNull()
+    })
+
+    it('à partir du 6, la dernière phrase de « Pour finir » dit le virement qui manque encore (§ 6)', async () => {
+      const base = budgetState()
+      const notes = [
+        ['missing_other_transfer', 'Il manque le virement de Léa.'],
+        ['other_paid_missing_mine', 'Léa a versé sa part. Il manque la tienne.'],
+        ['awaiting_both_transfers', 'Il manque vos deux virements de décembre.'],
+      ] as const
+      for (const [note, line] of notes) {
+        const { unmount } = await opens(due({}, {}, { today: '2026-12-06', to_finish: { ...base.to_finish!, note } }))
+        expect(screen.getByRole('heading', { name: /Pour finir décembre/ })).toBeTruthy()
+        const details = screen.getByText((_, element) => element?.tagName === 'P' && element.textContent!.startsWith('Soit '))
+        expect(details.textContent).toMatch(new RegExp(`\\. ${line}$`))
+        unmount()
+      }
     })
   })
 

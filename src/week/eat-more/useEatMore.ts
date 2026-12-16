@@ -5,14 +5,14 @@ import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { daysKey } from '../../api/ressources/day'
 import { dishKey, dishOptions, selectionOptions, type DishDetail, type DishPortion } from '../../api/ressources/dish'
 import { fridgeKey, fridgeOptions, type FridgeDish } from '../../api/ressources/fridge'
-import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
+import { changeMeal, MealRefused, type MealChange, type MealConsequence } from '../../api/ressources/meals'
 import { MealConflict, postMealEntry, todayOptions, type NewMealEntry, type ReplacementOffer } from '../../api/ressources/today'
 import { weekOptions, type Week, type WeekMeal } from '../../api/ressources/week'
 import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
-import { momentIn, refusalPhrase, touchedByChange } from '../meal/phrases'
+import { momentIn, refusalPhrase, takeOutPhrase, touchedByChange, type ChangeContext } from '../meal/phrases'
 
 export type Place = 'fridge' | 'freezer'
 type Dish = DishDetail['dish']
@@ -170,11 +170,8 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     mutationKey: EAT_MORE_KEY,
     retry: reessaie,
     mutationFn: async (write: EatMoreWrite) => {
-      if (write.kind === 'offer') {
-        await changeMeal(write.change, write.key)
-        return []
-      }
-      return (await postMealEntry(write.entry, write.key)).replacement_offers
+      if (write.kind === 'offer') return { offers: [], consequences: (await changeMeal(write.change, write.key)).consequences }
+      return { offers: (await postMealEntry(write.entry, write.key)).replacement_offers, consequences: [] }
     },
     // Ce qui suit vaut même la feuille fermée : la semaine, le jour, le frigo et les plats touchés se relisent.
     onSettled: (_result, error, write) => {
@@ -199,10 +196,18 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     else onDone(phrase ?? texts.eatMore.noted)
   }
 
-  const succeeded = (offers: readonly ReplacementOffer[], write: EatMoreWrite) => {
+  const offerContext = (offer: ReplacementOffer): ChangeContext => ({
+    today: target.today,
+    me: target.me,
+    people: target.people,
+    dishNames: new Map([[offer.dish_id, offer.short_name]]),
+  })
+
+  const succeeded = (offers: readonly ReplacementOffer[], consequences: readonly MealConsequence[], write: EatMoreWrite) => {
     if (write.kind === 'offer') {
       const [offer] = write.offers as [ReplacementOffer]
-      nextOffer(write.offers.slice(1), texts.meal.moved(offer.short_name, momentIn(target.today, offer.day, offer.meal), null))
+      const moved = texts.meal.moved(offer.short_name, momentIn(target.today, offer.day, offer.meal), null)
+      nextOffer(write.offers.slice(1), takeOutPhrase(consequences, offerContext(offer)) ?? moved)
       return
     }
     // Les repas de l'autre membre, c'est sa bulle qui les propose.
@@ -217,8 +222,7 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
       settle(PART_CODES.has(error.code) ? texts.eatMore.changed : texts.meal.changedBy(null), { kind: 'pick' })
     } else if (write.kind === 'offer' && error instanceof MealRefused) {
       const [offer] = write.offers as [ReplacementOffer]
-      const context = { today: target.today, me: target.me, people: target.people, dishNames: new Map([[offer.dish_id, offer.short_name]]) }
-      nextOffer(write.offers.slice(1), refusalPhrase(error, touchedByChange(write.change), context))
+      nextOffer(write.offers.slice(1), refusalPhrase(error, touchedByChange(write.change), offerContext(offer)))
     } else setFailure({ status: 'refused', write })
   }
 
@@ -227,7 +231,7 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     sending.current = true
     setFailure(null)
     mutation.mutate(write, {
-      onSuccess: (offers) => succeeded(offers, write),
+      onSuccess: ({ offers, consequences }) => succeeded(offers, consequences, write),
       onError: (error) => failed(error, write),
     })
   }

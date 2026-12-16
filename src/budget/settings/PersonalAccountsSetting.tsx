@@ -71,7 +71,7 @@ export function PersonalAccountsSetting() {
             <Disconnect
               key={connection.id}
               label={texts.disconnect(maskedAccounts(connection))}
-              confirm={texts.confirm}
+              confirm={texts.confirm(maskedAccounts(connection).length)}
               busy={write.busy && removing === connection.id}
               pause={write.busy && removing !== connection.id}
               onConfirm={() => remove(connection)}

@@ -42,6 +42,10 @@ export function toggleMember(change: CrewChange, personId: string, memberIds: re
   return { ...change, cooks: inScreenOrder(members, guestsOf(change), memberIds) }
 }
 
+/** Un prénom tel que l'API le compare (`public.nom_comparable`) : sans casse ni accents, apostrophes unifiées, blancs réduits. */
+export const comparableName = (name: string) =>
+  name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim()
+
 /** Quelqu'un d'autre, un prénom sans compte, après les autres. */
 export const addGuest = (change: CrewChange, name: string): CrewChange => ({ ...change, cooks: [...change.cooks, { name }] })
 

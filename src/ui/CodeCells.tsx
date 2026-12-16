@@ -1,5 +1,5 @@
 import * as m from 'motion/react-m'
-import { useId, useState, type ChangeEvent, type ClipboardEvent, type InputHTMLAttributes } from 'react'
+import { useId, useState, type ChangeEvent, type ClipboardEvent, type InputHTMLAttributes, type Ref } from 'react'
 import { code as textes } from '../textes/code'
 import { nettoieLeCode } from './code'
 import { classes } from './classes'
@@ -42,6 +42,8 @@ export type CodeCellsProps = Omit<
   onComplete?: (code: string) => void
   /** Pour le conteneur, non pour le champ. */
   className?: string
+  /** Le champ réel, pour y poser le focus (React 19 : `ref` est une prop que le type doit déclarer). */
+  ref?: Ref<HTMLInputElement>
 }
 
 /**

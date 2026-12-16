@@ -2,13 +2,12 @@ import type { CatchUpCard, IneligibleReason, PartFate } from '../../api/ressourc
 import type { Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import type { Phrase } from '../../textes/budget'
-import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
-import { PopoteSheet } from '../../today/PopoteSheet'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { formatWeekdayIn } from '../days'
 import { momentIn } from '../meal/phrases'
+import { SaySheet } from '../meal/SaySheet'
 import { WriteLine } from '../meal/WriteLine'
 import { singleTap } from '../singleTap'
 import { StepHeading } from '../StepHeading'
@@ -80,7 +79,7 @@ function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId:
         <Offer week={week} catchUp={catchUp} step={step} />
       ) : card === null ? (
         <>
-          <StepHeading id="done">{texts.catchUp.done}</StepHeading>
+          <StepHeading id="done">{only === undefined ? texts.catchUp.done : texts.catchUp.mealDone(momentIn(week.today, only.day, only.meal))}</StepHeading>
           <Button variant="blanc" onClick={singleTap(onClose)}>
             {texts.catchUp.close}
           </Button>
@@ -101,14 +100,15 @@ function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId:
  * le membre du foyer dont ce sont les repas.
  */
 function SayIt({ week, personId, card, open, onClose }: { week: Week; personId: string; card: CatchUpCard; open: boolean; onClose: () => void }) {
-  const target = { day: card.day, meal: card.meal, portion_id: card.portion?.portion_id ?? null }
   return (
-    <PopoteSheet
+    <SaySheet
+      me={week.me}
+      target={{ day: card.day, block: card.meal, portionId: card.portion?.portion_id ?? null, personId }}
+      when={momentIn(week.today, card.day, card.meal)}
+      name={catchUpName(week, personId)}
       open={open}
       onClose={onClose}
-      heading={{ title: todayTexts.other.title, line: texts.catchUp.sayLine(momentIn(week.today, card.day, card.meal), catchUpName(week, personId)) }}
-      shortcuts={null}
-      target={personId === week.me ? target : { ...target, person_id: personId }}
+      onNoted={onClose}
     />
   )
 }

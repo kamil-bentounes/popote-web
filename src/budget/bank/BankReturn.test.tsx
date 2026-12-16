@@ -85,6 +85,12 @@ function mount(entries: string[] = [FROM_BANK], initialIndex = entries.length - 
 
 const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 const bubbleText = () => plain(screen.queryAllByRole('status').find((region) => region.classList.contains('bulle'))?.textContent ?? '')
+/** La fin d'un renouvellement : « C'est reparti ! » seul, sous le titre de l'accès renouvelé, sans compte d'opérations lues. */
+const renewalAlone = () => {
+  expect(screen.getByRole('heading', { level: 2, name: 'L’accès renouvelé' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'La première lecture' })).toBeNull()
+  expect(screen.queryByText(/opérations? lues?|est branché\./)).toBeNull()
+}
 // Une seule région annoncée dans la page : la bulle de Popote (le bandeau du réseau est hors de `#contenu`).
 const liveRegions = () => [...document.querySelectorAll('#contenu [role="status"], #contenu [role="alert"], #contenu output')]
 const connectButton = () => screen.getByRole('button', { name: 'Brancher le compte joint' })
@@ -128,6 +134,8 @@ describe('brancher le compte joint : le retour de la banque', () => {
     expect(document.title).toBe('Retour de la banque · Popote')
     expect(screen.getByRole('heading', { level: 1, name: 'Brancher le compte joint' })).toBeTruthy()
     expect(bubbleText()).toBe('Deux comptes ! Lequel je regarde ?')
+    // Le retour de la banque est un premier chargement : le focus va au titre de l'étape affichée (§ 18).
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Le compte joint' }))
     const radios = screen.getAllByRole('radio') as HTMLInputElement[]
     expect(radios.map((radio) => radio.labels?.[0]?.textContent)).toEqual(['Finit par 4821', 'Finit par 0937'])
     expect(radios.every((radio) => !radio.checked)).toBe(true)
@@ -169,7 +177,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     await user.click(await accountChoice())
     await user.click(screen.getByRole('button', { name: connect }))
     await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
-    expect(await screen.findByText('212 opérations lues')).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Voir mon budget' })).toBeTruthy()
   }
 
   it('après Renouveler, l’écran dit le renouvellement, et la lecture finie « C’est reparti ! » et la nouvelle date de fin', async () => {
@@ -186,6 +194,8 @@ describe('brancher le compte joint : le retour de la banque', () => {
     await chooseAndConfirm(user, 'Renouveler l’accès')
     expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 1er novembre 2027.')
     expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeTruthy()
+    // Les opérations sont déjà là : ce n'est pas une première lecture, la bulle seule dit la suite (§ 11.4).
+    renewalAlone()
   })
 
   it('après Reprendre le joint de l’autre, l’écran dit la reprise, et la lecture finie ce qu’elle a lu', async () => {
@@ -201,6 +211,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Reprendre le compte joint' })).toBeTruthy()
     await chooseAndConfirm(user, 'Reprendre le compte joint')
     expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
+    expect(screen.getByText('212 opérations lues')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: 'Reprendre le compte joint' })).toBeTruthy()
   })
 
@@ -327,6 +338,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     mount([`${RETURN}?state=${RETURN_TOKEN}&error=access_denied`])
     expect(await screen.findByText('Tu as dit non à ta banque.', undefined, { timeout: 4000 })).toBeTruthy()
     expect(bubbleText()).toBe('Tu as dit non à ta banque. Rien n’est branché.')
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Tu as dit non à ta banque. Rien n’est branché.' }))
     expect(returns).toEqual([{ state: RETURN_TOKEN, error: 'access_denied' }])
     expect(screen.getByRole('heading', { level: 1, name: 'Brancher le compte joint' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe('/budget/banque')
@@ -414,6 +426,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     )
     mount([`${RETURN}?issue=received`])
     expect(await screen.findByRole('progressbar', { name: 'Je lis vos 90 derniers jours…' }, { timeout: 4000 })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'La première lecture' }))
     await waitFor(() => expect(bubbleText()).toBe('C’est branché ! Je range ce soir, et tu valides.'), { timeout: 8000 })
     expect(screen.getByRole('link', { name: 'Voir mon budget' })).toBeTruthy()
   }, 15_000)
@@ -606,17 +619,19 @@ describe('brancher un compte perso : le retour de la banque', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
     await user.click(connectPersonal())
     await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
-    expect(await screen.findByText('57 opérations lues')).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Voir mon budget' })).toBeTruthy()
     expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 20 mai 2027.')
     expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
+    renewalAlone()
   })
 
   it('recharger pendant la lecture d’un renouvellement finit encore sur « C’est reparti ! »', async () => {
     connections = [jointInPlace(), inPlace(), personal({ state: 'reading', accounts: chosen([CURRENT]) })]
     answersPersonalReading()
     mount([`${RETURN}?issue=received&usage=personal&geste=renew&remplace=${RENEWED}`])
-    expect(await screen.findByText('57 opérations lues', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Voir mon budget' }, { timeout: 4000 })).toBeTruthy()
     expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 20 mai 2027.')
     expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
+    renewalAlone()
   })
 })

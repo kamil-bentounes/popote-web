@@ -138,7 +138,7 @@ function fakeApi({
     http.get(`${API}/budget/operations`, ({ request }) => {
       const query = new URL(request.url).searchParams
       api.operationReads.push(query)
-      if (query.get('status') === 'validated') return HttpResponse.json(page(api.validated))
+      if (query.get('status') === 'validated') return HttpResponse.json(page(api.validated.filter((one) => [null, one.scope as string].includes(query.get('scope')))))
       api.toSortReads += 1
       // Sans `scope`, l'API rend le joint et le perso de la personne, mêlés, le plus récent d'abord.
       return HttpResponse.json(page([...api.toSort.household, ...api.toSort.personal].toSorted((one, other) => other.date.localeCompare(one.date))))
@@ -146,7 +146,7 @@ function fakeApi({
     http.get(`${API}/budget/label-choices`, ({ request }) => {
       const id = new URL(request.url).searchParams.get('operation_id')
       api.choiceReads.push(id)
-      const personal = api.toSort.personal.some((one) => one.id === id)
+      const personal = [...api.toSort.personal, ...api.validated].some((one) => one.id === id && one.scope === 'personal')
       return HttpResponse.json({ choices: personal ? myLabels : everyLabel })
     }),
     http.get(`${API}/budget/advances`, () => HttpResponse.json({ advances: api.advances })),
@@ -197,9 +197,10 @@ function fakeApi({
     ),
     http.post(`${API}/budget/operations/:id/household-answers`, async ({ request, params }) => {
       const { answer } = (await note(request)) as { answer: 'yes' | 'no' }
-      const current = api.toSort.personal.find((one) => one.id === params.id)
+      // Comme l'API : un débit de mon perso, à ranger ou validé, que la question soit posée ou non, pas déjà « pour le foyer ».
+      const current = [...api.toSort.personal, ...api.validated].find((one) => one.id === params.id && one.scope === 'personal')
       if (current === undefined) return problem(404, 'introuvable')
-      if (current.question !== 'for_household') return problem(409, 'deja_pour_le_foyer')
+      if (current.label?.kind === 'for_household') return problem(409, 'deja_pour_le_foyer')
       // « Oui » n'écrit rien : l'API rend le brouillon du bloc d'avance, au montant positif de l'opération.
       if (answer === 'yes')
         return HttpResponse.json({
@@ -315,13 +316,13 @@ function fakeApi({
   return api
 }
 
-function mount({ reduced = false } = {}) {
+function mount({ reduced = false, address = '/budget/operations' } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   const routeur = creeRouteur({
     queryClient,
-    history: createMemoryHistory({ initialEntries: ['/budget/operations'] }),
+    history: createMemoryHistory({ initialEntries: [address] }),
   })
   const rendu = render(
     <StrictMode>
@@ -856,6 +857,25 @@ describe('l’écran « À ranger »', () => {
       expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
       expect(plain(labelOf('CB BURGER EXPRESS 2341').textContent)).toBe('Fast-food à emporter')
     })
+
+    it('l’autre l’a rangée autrement entre-temps (412) : l’écran dit son choix et n’écrase rien, sans « Réessayer »', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household.map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), estimated: false } : one))
+      await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
+      expect(plain(labelOf('CB BURGER EXPRESS 2341').textContent)).toBe('Courses')
+      expect(within(row('CB BURGER EXPRESS 2341')).queryByRole('button', { name: 'Réessayer' })).toBeNull()
+      expect(api.sent).toHaveLength(1)
+    })
+
+    it('l’autre l’a rangée pareil entre-temps (412) : c’est noté, rien n’est renvoyé', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household.map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(FAST_FOOD, 'Fast-food à emporter'), estimated: false } : one))
+      await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
+      await waitFor(() => expect(plain(labelOf('CB BURGER EXPRESS 2341').textContent)).toBe('Fast-food à emporter'))
+      expect(writeLine('CB BURGER EXPRESS 2341')).toBe('')
+      expect(api.sent).toHaveLength(1)
+    })
   })
 
   describe('corriger après coup (B14)', () => {
@@ -883,8 +903,30 @@ describe('l’écran « À ranger »', () => {
     it('montre les opérations validées du compte joint, dans le mois ouvert du budget, la plus récente en haut', async () => {
       const { api } = await opens({ validated: [validated({ id: '00000000-0000-4000-8000-000000000b22', bank_label: 'CB BOULANGERIE' })] })
       await screen.findByRole('region', { name: 'Les dernières opérations' })
-      const read = api.operationReads.find((query) => query.get('status') === 'validated')!
-      expect(Object.fromEntries(read)).toEqual({ status: 'validated', scope: 'household', month: '2026-11' })
+      const reads = api.operationReads.filter((query) => query.get('status') === 'validated').map((query) => Object.fromEntries(query))
+      // Sans `scope` : le joint et mon compte perso, d'une lecture ; les vingt lignes par défaut de l'API n'y suffiraient pas.
+      expect(reads).toEqual([{ status: 'validated', month: '2026-11', limit: '100' }])
+    })
+
+    it('une opération validée de mon compte perso se rouvre aussi, sous « Mon compte », et se corrige', async () => {
+      const mended = mine({ id: '00000000-0000-4000-8000-000000000b24', bank_label: 'CB PHARMACIE DU PONT', label: unplanned, status: 'validated', version: 3 })
+      const { api, user } = await opens({ validated: [mended] })
+      const latest = await screen.findByRole('region', { name: 'Les dernières opérations' })
+      expect(within(latest).getByRole('heading', { name: 'Mon compte', level: 3 })).toBeTruthy()
+      await user.click(labelOf('CB PHARMACIE DU PONT'))
+      expect(await choiceNames('CB PHARMACIE DU PONT')).toEqual(['Santé', 'Salle de sport', 'C’était pour le foyer', 'Virement vers le compte joint', 'Pas prévu', 'Autre'])
+      await user.click(within(await choices('CB PHARMACIE DU PONT')).getByRole('button', { name: 'Santé' }))
+      await waitFor(() => expect(plain(labelOf('CB PHARMACIE DU PONT').textContent)).toBe('Santé validée'))
+      expect(api.sent[0]).toMatchObject({ path: `/budget/operations/${mended.id}`, ifMatch: '"v3"' })
+    })
+
+    it('arrivé depuis une ligne des dernières opérations : ses choix sont ouverts, le focus sur son étiquette', async () => {
+      const lunch = validated({ id: '00000000-0000-4000-8000-000000000b25', bank_label: 'CB BURGER EXPRESS 1121' })
+      fakeApi({ validated: [lunch] })
+      mount({ address: `/budget/operations?operation=${lunch.id}` })
+      await screen.findByText('CB BURGER EXPRESS 1121', {}, { timeout: 4000 })
+      expect(await choiceNames('CB BURGER EXPRESS 1121')).toContain('Fast-food à emporter')
+      expect(within(row('CB BURGER EXPRESS 1121')).getByRole('button', { expanded: true })).toHaveFocus()
     })
 
     it('le point du mois validé pendant que l’écran est ouvert : le refus de l’API (409) est dit, sans « Réessayer »', async () => {
@@ -934,7 +976,7 @@ describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
   it('ses étiquettes sont lues pour elle : ses charges « à moi », jamais un virement reçu pour un débit ; la correction part comme au joint', async () => {
     const { api, user } = await opens({ toSort: operationList({ household: [], personal: [pharmacy] }) })
     await user.click(labelOf('CB PHARMACIE DES QUAIS'))
-    expect(await choiceNames('CB PHARMACIE DES QUAIS')).toEqual(['Santé', 'Salle de sport', 'Virement vers le compte joint', 'Pas prévu', 'Autre'])
+    expect(await choiceNames('CB PHARMACIE DES QUAIS')).toEqual(['Santé', 'Salle de sport', 'C’était pour le foyer', 'Virement vers le compte joint', 'Pas prévu', 'Autre'])
     expect(api.choiceReads).toEqual([pharmacy.id])
     await user.click(within(await choices('CB PHARMACIE DES QUAIS')).getByRole('button', { name: 'Santé' }))
     await waitFor(() => expect(plain(labelOf('CB PHARMACIE DES QUAIS').textContent)).toBe('Santé'))
@@ -947,6 +989,33 @@ describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
         body: { label: { kind: 'post', charge_id: HEALTH, seat_id: null }, remember_rule: true },
       },
     ])
+  })
+
+  it('« C’était pour le foyer », choisi sans que Popote ait rien demandé, ouvre le récapitulatif de l’avance, sans rien ranger', async () => {
+    const { api, user } = await opens({ toSort: operationList({ household: [], personal: [pharmacy] }) })
+    await choose(user, 'CB PHARMACIE DES QUAIS', 'C’était pour le foyer')
+    const recap = (await within(row('CB PHARMACIE DES QUAIS')).findByText('Le compte joint te doit', { exact: false })).closest('[tabindex="-1"]')
+    expect(plain(recap?.textContent)).toBe('Courses, 18 €. Payé par toi, de ton compte perso. Le compte joint te doit 18 €.')
+    expect(document.activeElement).toBe(recap)
+    expect(api.sent).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/operations/${pharmacy.id}/household-answers`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { answer: 'yes' },
+      },
+    ])
+  })
+
+  it('« C’était pour le foyer » ne se propose ni à une opération déjà pour le foyer, ni quand Popote le demande déjà', async () => {
+    const paid = mine({ id: '00000000-0000-4000-8000-000000000b34', bank_label: 'CB MARCHE', label: { kind: 'for_household', charge_id: null, charge_label: null, seat_id: null, seat_name: null } })
+    const asked = mine({ id: '00000000-0000-4000-8000-000000000b35', bank_label: 'CB CARREFOUR CITY', label: null, question: 'for_household', estimated: false })
+    const { user } = await opens({ toSort: operationList({ household: [], personal: [paid, asked] }) })
+    await user.click(labelOf('CB MARCHE'))
+    expect(await choiceNames('CB MARCHE')).not.toContain('C’était pour le foyer')
+    await user.click(labelOf('CB CARREFOUR CITY'))
+    expect(await choiceNames('CB CARREFOUR CITY')).not.toContain('C’était pour le foyer')
   })
 
   it('un crédit du compte perso ne propose ni ses charges, ni « Virement vers le compte joint »', async () => {

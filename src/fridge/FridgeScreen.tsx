@@ -25,6 +25,8 @@ const MINT_SUN = 'bg-[repeating-conic-gradient(var(--color-menthe)_0_12deg,var(-
 
 const columnHeadingId = (place: Place) => `place-heading-${place}`
 
+type Opener = { kind: 'dish'; place: Place; dishId: string } | { kind: 'add' }
+
 /**
  * Le frigo (spec du monde Semaine et Frigo, § 8) : Popote, sa bulle et ses boutons, trois coins en onglets, la porte qui s'ouvre sur
  * le frigo ; sur PC, les trois coins ouverts côte à côte, chacun sous son titre (§ 12). Tout vient de l'état que rend l'API, jusqu'à
@@ -34,8 +36,9 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   const { data: view } = useFridge(arrival)
   const wide = useWideScreen()
   const [selected, setSelected] = useState<Place>('fridge')
-  // Un plat au frigo et au congélateur a une carte dans chaque coin : seule celle qu'on a touchée reprend le focus.
-  const [opened, setOpened] = useState<{ place: Place; dishId: string } | null>(null)
+  // Ce qui a ouvert la dernière feuille à adresse (la fiche d'un plat, Ajouter) : la coque lui rend le focus au retour sur le frigo.
+  // Un plat au frigo et au congélateur a une carte dans chaque coin : seule celle qu'on a touchée le reprend.
+  const [opener, setOpener] = useState<Opener | null>(null)
   const [openedProduct, setOpenedProduct] = useState<{ place: Place; product: Product } | null>(null)
   const [catchUp, setCatchUp] = useState<{ target: CatchUpTarget; open: boolean } | null>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
@@ -68,6 +71,8 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
             to="/frigo/ajouter"
             search={true}
             state={{ fromFridge: true }}
+            onClick={() => setOpener({ kind: 'add' })}
+            data-focus-arrivee={opener?.kind === 'add' || undefined}
             aria-label={texts.add.open}
             className="lien ml-auto grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-jaune p-0 shadow-dur-petit"
           >
@@ -113,8 +118,8 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
                   place={place}
                   view={view}
                   opening={{
-                    openedDishId: opened?.place === place ? opened.dishId : null,
-                    onOpen: (dishId) => setOpened({ place, dishId }),
+                    openedDishId: opener?.kind === 'dish' && opener.place === place ? opener.dishId : null,
+                    onOpen: (dishId) => setOpener({ kind: 'dish', place, dishId }),
                     onOpenProduct: (product) => setOpenedProduct({ place, product }),
                   }}
                 />

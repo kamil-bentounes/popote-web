@@ -1,18 +1,11 @@
 name: Bout en bout
 # Le front contre la vraie API locale et sa base (docs/bout-en-bout.md). Hors de `resultat` : ce contrôle n'est pas exigé
-# tant qu'il n'a pas fait ses preuves ; il dit si le front et l'API s'entendent encore, il ne bloque rien. Sur une demande de
-# fusion, seulement quand le harnais change (le job occupe un runner une dizaine de minutes, parmi les 20 partagés avec
-# popote-api) ; chaque envoi sur main et chaque matin rejouent tout, un écart venu de l'API compris.
+# tant qu'il n'a pas fait ses preuves ; il dit si le front et l'API s'entendent encore, il ne bloque rien. Jamais sur une
+# demande de fusion (le job occupe un runner une dizaine de minutes, parmi les 20 partagés avec popote-api ; le banc de
+# `ci.yml` couvre déjà le front) : chaque envoi sur main et chaque matin rejouent tout, un écart venu de l'API compris.
 on:
   push:
     branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - .github/workflows/bout-en-bout.yml
-      - e2e/bout-en-bout/**
-      - playwright.bout-en-bout.config.ts
-      - scripts/bout-en-bout.sh
   schedule:
     - cron: "41 5 * * *"
   workflow_dispatch:
@@ -25,7 +18,7 @@ on:
 permissions: {}
 concurrency:
   group: bout-en-bout-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 jobs:
   bout-en-bout:
     runs-on: ubuntu-24.04

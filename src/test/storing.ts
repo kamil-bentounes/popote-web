@@ -124,7 +124,8 @@ export function fakeStoring(
       const body = (await request.json()) as { dressing_version: number; cooked_on: string; placements: StoragePlacement[] }
       writes.push({ method: 'POST', path: 'storages', key: request.headers.get('Idempotency-Key'), body })
       if (stored !== null) return HttpResponse.json({ portion_ids: stored })
-      if (body.dressing_version !== dressing.current().version) return problem(409, 'dressage_change', { dressing: dressing.current() })
+      if (body.dressing_version !== dressing.current().version)
+        return problem(409, 'dressage_change', { dressing: dressing.current(), changed_by: dressing.changedBy() })
       if (outOfBounds(body.cooked_on)) return problem(422, 'cuit_le_invalide')
       const expected = placementsOf()
       const once = expected.every(({ recipe_id, person_id, fridge, freezer }) => {

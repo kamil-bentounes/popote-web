@@ -97,6 +97,7 @@ const etape = (step_id: string, cook_ref: number | null, start_min: number, dura
   recipe_ids: [recipe],
   start_min,
   temperature: null,
+  text: null,
 })
 const PLAN = {
   version: 'plan-1',
@@ -194,7 +195,7 @@ const apercu = (cooked_on: string) => ({
 })
 
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici, la session à l'étape donnée. */
-async function simuleLApi(page: Page, state: string) {
+async function simuleLApi(page: Page, state: string, { crew = EQUIPAGE, plan = PLAN }: { crew?: unknown; plan?: unknown } = {}) {
   await page.route('**/api/**', async (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
     if (pathname === '/api/v1/me') return route.fulfill({ json: SAM })
@@ -203,8 +204,8 @@ async function simuleLApi(page: Page, state: string) {
     if (pathname === `/api/v1/cooking-sessions/${ID}`) return route.fulfill({ json: session(state) })
     if (pathname === `/api/v1/cooking-sessions/${ID}/menu-proposals`) return route.fulfill({ json: PROPOSITION })
     if (pathname === '/api/v1/recipes') return route.fulfill({ json: { items: TITRES.map((_, rang) => recette(rang)), next_cursor: null } })
-    if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: EQUIPAGE })
-    if (pathname === `/api/v1/cooking-sessions/${ID}/plans/current`) return route.fulfill({ json: PLAN, headers: { ETag: '"plan-1"' } })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: crew })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/plans/current`) return route.fulfill({ json: plan, headers: { ETag: '"plan-1"' } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) {
       const json = searchParams.get('cook_id') === 'c2' ? cuisineDeLea(cuisine()) : cuisine()
       return route.fulfill({ json, headers: { ETag: '"k1"' } })
@@ -379,6 +380,35 @@ test('le plan, de 900 à 1440 px à côté de Popote : la frise garde la largeur
   await verifieLaPage(page)
 })
 
+test('le plan à 900 px avec un invité au prénom de 40 caractères : la colonne des noms reste étroite, chaque étape lisible', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  const guest = 'Marie-Bernadette Christine-Augustine Dup'
+  await simuleLApi(page, 'ready', {
+    crew: { ...EQUIPAGE, cooks: [...EQUIPAGE.cooks, { person_id: null, name: guest }] },
+    plan: {
+      ...PLAN,
+      plan: {
+        ...PLAN.plan,
+        cooks: [...PLAN.plan.cooks, { ref: 2, person_id: null, name: guest }],
+        steps: [...PLAN.plan.steps, etape(`${LASAGNES}:3`, 2, 0, 20, LASAGNES)],
+      },
+    },
+  })
+  await page.setViewportSize({ width: 900, height: 900 })
+  await page.goto(`/cuisiner/session/${ID}/plan`)
+  const frise = page.getByRole('region', { name: 'La frise' })
+  await expect(frise.getByRole('listitem')).toHaveCount(PLAN.plan.steps.length + 1)
+  await pose(page)
+
+  const noms = frise.locator('ul[aria-hidden="true"]')
+  await expect(noms).toContainText(guest)
+  expect((await boite(noms)).largeur, 'la colonne des noms').toBeLessThanOrEqual(96)
+  const coupees = await frise.getByRole('list', { name: 'Les étapes, dans l’ordre' }).getByRole('button').evaluateAll((briques) =>
+    briques.filter((brique) => brique.scrollWidth > brique.clientWidth).map((brique) => brique.textContent),
+  )
+  expect(coupees, 'aucune étape coupée').toEqual([])
+})
+
 test('la cuisine : toute la largeur, une colonne par cuisinier, les minuteurs à droite', async ({ page }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(page, 'cooking')
@@ -386,7 +416,8 @@ test('la cuisine : toute la largeur, une colonne par cuisinier, les minuteurs à
   const moi = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2, name: 'Émince les oignons.' }) })
   const elle = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2, name: 'Rince le riz.' }) })
   await expect(elle).toBeVisible()
-  await expect(page.getByText('Léa : Rince le riz.')).toHaveCount(0)
+  // Sa carte, et pas la ligne du téléphone (« À Léa : Rince le riz. », lu au lecteur d'écran, est de la carte).
+  await expect(page.getByText('Léa : Rince le riz.', { exact: true })).toHaveCount(0)
   await verifieLaPage(page)
 
   const maCarte = await boite(moi)

@@ -13,7 +13,7 @@ import { Retour } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
-import { householdTitle } from './household/name'
+import { currentName } from './household/name'
 import { SettingsTopics } from './SettingsTopics'
 
 const initial = (name: string) => (Array.from(name)[0] ?? '').toLocaleUpperCase('fr')
@@ -70,7 +70,7 @@ function HouseholdIdentity({ myName }: { myName: string }) {
   return (
     <Identity name={myName} tone={me === undefined ? undefined : memberTone(me.color_slot)}>
       <p className="mt-1 flex flex-wrap items-center gap-1.5 text-libelle text-gris">
-        <span className="min-w-0 break-words">{householdTitle(household, myName)}</span>
+        <span className="min-w-0 break-words">{currentName(household, myName)}</span>
         {household.members.map((member) => {
           const name = member.first_name ?? (member.is_me ? myName : textes.unnamed)
           return <Avatar key={member.id} name={name} letter={initial(name)} tone={memberTone(member.color_slot)} className="size-8 text-[15px] shadow-none" />

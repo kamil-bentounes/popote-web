@@ -3589,7 +3589,7 @@ export interface paths {
         };
         /**
          * Mes clés d'accès
-         * @description Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore.
+         * @description Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore. `opened_this_session` désigne la clé qui a ouvert cette session : la retirer déconnecte cet appareil.
          */
         get: operations["list_my_passkeys"];
         put?: never;
@@ -7364,6 +7364,11 @@ export interface components {
             last_used_at: string | null;
             /** Name */
             name: string;
+            /**
+             * Opened This Session
+             * @description Vrai si cette clé a ouvert la session qui fait la requête : la retirer la ferme aussi.
+             */
+            opened_this_session: boolean;
             /** Transports */
             transports: string[];
         };
@@ -8849,6 +8854,11 @@ export interface components {
             state: "fridge" | "freezer" | "taken_out" | "to_discard";
             /** Urgency */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
+            /**
+             * Values Estimated
+             * @description Les valeurs nutritionnelles de la part sont estimées, pas lues.
+             */
+            values_estimated: boolean;
             /**
              * Values Unknown
              * @description La recette n'avait pas de valeurs au dressage de la part : ses zéros ne disent rien.

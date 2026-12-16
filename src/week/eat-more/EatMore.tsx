@@ -1,13 +1,13 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { ReplacementOffer } from '../../api/ressources/today'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { urgencyWord } from '../../fridge/phrases'
 import type { Phrase } from '../../textes/budget'
 import { etats } from '../../textes/etats'
-import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
 import { momentIn } from '../meal/phrases'
+import { SaySheet } from '../meal/SaySheet'
 import { WriteLine } from '../meal/WriteLine'
 import { singleTap } from '../singleTap'
 import { StepHeading } from '../StepHeading'
@@ -29,7 +29,7 @@ export function EatMore({ target, onBack, onDone }: { target: EatMoreTarget; onB
       ) : step.kind === 'recap' ? (
         <Recap eatMore={eatMore} />
       ) : (
-        <Pick eatMore={eatMore} onBack={onBack} />
+        <Pick eatMore={eatMore} target={target} onBack={onBack} onDone={onDone} />
       )}
       <WriteLine change={eatMore} />
     </div>
@@ -46,8 +46,9 @@ function Said({ phrase }: { phrase: Phrase | null }) {
   )
 }
 
-function Pick({ eatMore, onBack }: { eatMore: EatMoreState; onBack: () => void }) {
+function Pick({ eatMore, target, onBack, onDone }: { eatMore: EatMoreState; target: EatMoreTarget; onBack: () => void; onDone: (phrase: Phrase) => void }) {
   const { fridge, shelves, allCookedAfter } = eatMore
+  const [saying, setSaying] = useState(false)
   const onFridge = shelves.filter((shelf) => shelf.place === 'fridge')
   const onFreezer = shelves.filter((shelf) => shelf.place === 'freezer')
   return (
@@ -74,10 +75,23 @@ function Pick({ eatMore, onBack }: { eatMore: EatMoreState; onBack: () => void }
           <Shelf title={texts.eatMore.freezer} shelves={onFreezer} eatMore={eatMore} />
         </>
       )}
-      <section className="flex flex-col gap-1">
+      {/* Les plats sont sur les étagères : la saisie n'offre que les habitudes, et Popote pour le reste. */}
+      <section className="flex flex-col items-start gap-2">
         <h4 className="font-extrabold">{texts.eatMore.otherThing}</h4>
-        <p className="text-note">{todayTexts.soon.listening}</p>
+        <Button variant="blanc" size="petit" onClick={() => setSaying(true)}>
+          {texts.eatMore.sayIt}
+        </Button>
       </section>
+      <SaySheet
+        me={target.me}
+        target={{ day: target.day, block: target.meal, portionId: null, personId: target.me }}
+        when={momentIn(target.today, target.day, target.meal)}
+        name={null}
+        dishes={false}
+        open={saying}
+        onClose={() => setSaying(false)}
+        onNoted={() => onDone(texts.eatMore.noted)}
+      />
       <Button busy={eatMore.reading} disabled={!eatMore.ready} onClick={eatMore.review}>
         {texts.eatMore.done}
       </Button>
