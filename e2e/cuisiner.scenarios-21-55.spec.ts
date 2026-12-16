@@ -197,7 +197,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   await expect(sheet.getByText('Je retire du placard ce que la session a pris.')).toBeVisible()
   await sheet.getByRole('button', { name: 'Voir' }).click()
   await sheet.getByRole('button', { name: 'Oignons : 5, il en reste 2' }).click()
-  await sheet.getByRole('textbox', { name: 'Oignons : il en reste combien ?' }).fill('3')
+  await sheet.getByRole('textbox', { name: 'Oignons : il en reste combien, en pièces ?' }).fill('3')
   await sheet.getByRole('button', { name: 'Garder' }).click()
   await sheet.getByRole('button', { name: 'Arrêter la session' }).click()
 
@@ -333,7 +333,17 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
 
   await expect.poll(() => keptKitchens(page)).toHaveLength(1)
   const [kept] = await keptKitchens(page)
-  expect(Object.keys(kept!).sort()).toEqual(['household', 'kitchen', 'lastDone', 'pending', 'person', 'readOn', 'savedOn', 'session'])
+  expect(Object.keys(kept!).sort()).toEqual([
+    'household',
+    'kitchen',
+    'labels',
+    'lastDone',
+    'pending',
+    'person',
+    'readOn',
+    'savedOn',
+    'session',
+  ])
   expect(kept).toMatchObject({ household: SAM.household.id, person: SAM.id, session: sessionId(1), pending: [] })
   // Le « Fait » de Sam, sur sa propre carte : sa clé de geste, rien d'autre.
   expect(kept!.lastDone).toEqual({ gestureKey: expect.stringMatching(/^[0-9a-f-]{36}$/), cookId: null })

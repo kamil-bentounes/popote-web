@@ -88,6 +88,14 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     expect(found?.kitchen.ahead[0]?.ingredients).toEqual([line])
   })
 
+  it('garde le jour de la session et ses recettes, sans un champ que l’API ajouterait', async () => {
+    const recipe = { recipe_id: 'r1', title: 'Curry', image_id: null, servings: 3, recipe_servings: 4 }
+    const widened = { day: null, created_on: '2026-11-13', recipes: [{ ...recipe, kcal: 600 }], target_servings: 10, version: 3 }
+    await keepKitchen({ ...keptKitchen('s1'), labels: widened })
+
+    expect((await keptKitchenOf('s1'))?.labels).toEqual({ day: null, created_on: '2026-11-13', recipes: [recipe] })
+  })
+
   it('une cuisine gardée par une version d’avant les « Fait » annulables se relit sans aucun, et se garde de nouveau', async () => {
     await keepKitchen(keptKitchen('s1'))
     const { undoable_dones: _undoableDones, ...before } = screenOf()

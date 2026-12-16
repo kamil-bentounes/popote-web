@@ -19,6 +19,7 @@ const SAID = {
   weighed: texts.weighedSaid,
   outdated: texts.outdated,
   failed: texts.failed,
+  pantryChanged: kitchen.storing.pantryChanged,
   tooFar: kitchen.storing.tooFar,
 }
 const said = (event: DressingEvent | StoringEvent) => (typeof event === 'string' ? SAID[event] : kitchen.storing.changed(event.changedBy))

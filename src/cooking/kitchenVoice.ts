@@ -91,9 +91,29 @@ export function understood(heard: string): VoiceRequest | null {
  */
 export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
   const asked = singular(food)
-  const named = lines.map((line) => ({ line, name: singular(normalized(line.food?.name.split(',')[0] ?? line.text)) }))
+  const named = lines.map((line) => ({ line, name: nameOf(line) }))
   return (named.find(({ name }) => name === asked) ?? named.find(({ name }) => name.startsWith(`${asked} `)))?.line
 }
+
+interface NamedLine {
+  text: string
+  food: { name: string } | null
+}
+
+/**
+ * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte quand elle n'en
+ * a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »).
+ */
+export function linesNamedIn<Line extends NamedLine>(text: string, lines: readonly Line[]): Line[] {
+  const said = ` ${singular(normalized(text))} `
+  return lines.filter((line) => {
+    const name = nameOf(line)
+    const [first = ''] = name.split(' ')
+    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && said.includes(` ${first} `))
+  })
+}
+
+const nameOf = (line: NamedLine) => singular(normalized(line.food?.name.split(',')[0] ?? line.text))
 
 function normalized(text: string) {
   return text
