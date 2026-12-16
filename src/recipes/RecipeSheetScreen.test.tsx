@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import type { Preference, RecipeItem, RecipeSheet } from '../api/ressources/recipes'
 import { creeRouteur } from '../router'
@@ -610,6 +610,9 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
   }
   const THURSDAY = session(1, { day: '2026-11-19' })
   const SATURDAY = session(2, { day: '2026-11-21', target_servings: 6 })
+  // Le lundi 16 novembre 2026 : jeudi et samedi sont dans la semaine qui vient.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-16T09:00:00Z') }))
+  afterEach(() => vi.useRealTimers())
 
   it('dans la session au menu, aux parts choisies ; Popote le dit et mène au menu', async () => {
     const cooking = withCooking([THURSDAY, session(3, { state: 'shopping' })])
@@ -649,6 +652,15 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
       { method: 'POST', path: `recipes/${sessionId(2)}`, key: KEY, body: { recipe_id: ID, servings: 4 } },
     ])
     expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(2)}/menu`)
+  })
+
+  it('deux menus du même nom : l’heure où chacun est né les sépare', async () => {
+    withCooking([session(1, { created_at: '2026-11-13T10:40:00Z' }), session(2, { created_at: '2026-11-13T13:05:00Z' })])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    const sheet = await screen.findByRole('dialog', { name: 'Dans quel menu\u202f?' })
+    const choices = within(sheet).getAllByRole('button', { name: /^Session/ })
+    expect(choices.map((choice) => read(choice))).toEqual(['Session du 13 nov., 11 h 40 10 parts', 'Session du 13 nov., 14 h 05 10 parts'])
   })
 
   it('déjà au menu : Popote le dit, et mène au menu où elle est', async () => {

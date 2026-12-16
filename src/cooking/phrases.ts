@@ -1,6 +1,6 @@
 import type { CookingBubble, OpenSession } from '../api/ressources/cooking'
 import type { MembreDuFoyer } from '../api/ressources/foyer'
-import { formatWeekdayName } from '../budget/calendar'
+import { daysBetween, formatWeekdayName } from '../budget/calendar'
 import type { Phrase } from '../textes/budget'
 import { cooking as texts } from '../textes/cooking'
 import { plan as planTexts } from '../textes/plan'
@@ -10,11 +10,12 @@ import { plan as planTexts } from '../textes/plan'
 const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' })
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' })
 
-/** « 15 nov. », « 1er déc. » */
-function formatShortDay(day: string): string {
+/** « 15 nov. », « 1er déc. » ; « 1er janv. 2099 » quand ce n'est pas l'année d'aujourd'hui. */
+function formatShortDay(day: string, today: string): string {
   const date = new Date(`${day}T00:00:00Z`)
   const number = date.getUTCDate()
-  return `${number === 1 ? '1er' : number} ${monthFormat.format(date)}`
+  const year = day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.getUTCFullYear()}`
+  return `${number === 1 ? '1er' : number} ${monthFormat.format(date)}${year}`
 }
 
 const NBSP = '\u00a0'
@@ -26,9 +27,36 @@ export function formatTime(instant: string): string {
   return parts.minute === '00' ? `${hour}${NBSP}h` : `${hour}${NBSP}h${NBSP}${parts.minute}`
 }
 
-/** « Session de dimanche » d'après le jour prévu ; sans jour, « Session du 15 nov. », le jour où elle est née (§ 4.2). */
-export const sessionName = ({ day, created_on }: Pick<OpenSession, 'day' | 'created_on'>): string =>
-  day === null ? texts.sessionOf(formatShortDay(created_on)) : texts.sessionOn(formatWeekdayName(day))
+// Au-delà d'une semaine, le nom du jour ne dit plus lequel : deux dimanches s'appelleraient pareil.
+const WEEK = 7
+
+/**
+ * « Session de dimanche » d'après le jour prévu, s'il tombe dans la semaine qui vient ; sinon « Session du 15 nov. », ce jour-là
+ * ou, sans jour, celui où elle est née (§ 4.2). `today` est le jour de Paris où on la lit.
+ */
+export function sessionName({ day, created_on }: Pick<OpenSession, 'day' | 'created_on'>, today: string): string {
+  if (day === null) return texts.sessionOf(formatShortDay(created_on, today))
+  const ahead = daysBetween(today, day)
+  return ahead >= 0 && ahead < WEEK ? texts.sessionOn(formatWeekdayName(day)) : texts.sessionOf(formatShortDay(day, today))
+}
+
+type NamedSession = Pick<OpenSession, 'id' | 'day' | 'created_on' | 'created_at'>
+
+/**
+ * Le nom de chaque session d'une liste : deux sessions du même nom y prennent l'heure où elles sont nées, que leur rang, rangé par
+ * étape, ne donnerait pas de façon stable. Une session hors de la liste (annulée entre-temps) garde son nom seul.
+ */
+export function sessionNames(sessions: readonly NamedSession[], today: string): (session: NamedSession) => string {
+  const counts = new Map<string, number>()
+  for (const session of sessions) {
+    const name = sessionName(session, today)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return (session) => {
+    const name = sessionName(session, today)
+    return (counts.get(name) ?? 0) > 1 ? texts.sessionAt(name, formatTime(session.created_at)) : name
+  }
+}
 
 /** Ce que dit la bulle (§ 5). */
 export function bubblePhrase(bubble: CookingBubble): Phrase {
