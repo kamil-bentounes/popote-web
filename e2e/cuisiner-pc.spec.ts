@@ -386,7 +386,8 @@ test('la cuisine : toute la largeur, une colonne par cuisinier, les minuteurs à
   const moi = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2, name: 'Émince les oignons.' }) })
   const elle = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2, name: 'Rince le riz.' }) })
   await expect(elle).toBeVisible()
-  await expect(page.getByText('Léa : Rince le riz.')).toHaveCount(0)
+  // Sa carte, et pas la ligne du téléphone (« À Léa : Rince le riz. », lu au lecteur d'écran, est de la carte).
+  await expect(page.getByText('Léa : Rince le riz.', { exact: true })).toHaveCount(0)
   await verifieLaPage(page)
 
   const maCarte = await boite(moi)
