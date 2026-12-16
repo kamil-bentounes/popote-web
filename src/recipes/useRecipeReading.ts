@@ -104,7 +104,8 @@ export function useRecipeReading(opened: (draftId: string) => void) {
 
   const { error, variables } = mutation
   const failure = error === null || variables === undefined || estRefus(error, 409, 'requete_en_cours') ? null : failureOf(error, variables)
-  return { read, busy: mutation.isPending, failure }
+  // L'échec oublié, la même source redonnée rejoue encore son identifiant : `last` le garde.
+  return { read, busy: mutation.isPending, failure, forget: mutation.reset }
 }
 
 /** « L'écrire moi-même » : un brouillon vide, ouvert sans modèle ni quota ; une reprise rejoue la même clé et le même identifiant. */

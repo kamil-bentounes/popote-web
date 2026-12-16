@@ -284,7 +284,7 @@ export const kitchen = {
     heavy: (proposed: number): Phrase => ({ strong: 'C’est copieux.', after: ` J’en fais ${proposed}\u202f?` }),
     yes: 'Oui',
     weigh: 'Peser le plat',
-    weight: 'Le plat cuit, sans son récipient',
+    weight: (title: string) => `Le plat de ${quoted(title)}, cuit, sans son récipient`,
     weightHelp: 'En grammes.',
     weightBounds: (max: string) => `Un nombre entier de grammes, de 1 à ${max}.`,
     send: 'C’est pesé',
@@ -293,8 +293,8 @@ export const kitchen = {
     weighedSaid: { strong: 'Pesé\u202f!', after: ' Les poids sont justes maintenant.' } satisfies Phrase,
     changeSplit: 'Changer le partage',
     changeCount: 'Changer le nombre',
-    /** Le nom du bouton : avec deux recettes, deux « Changer le partage » se distinguent par leur plat. */
-    changeOf: (label: string, title: string) => `${label} de ${quoted(title)}`,
+    /** Le nom d'un bouton : avec deux recettes, deux « Peser le plat » ou « Changer le partage » se distinguent par leur plat. */
+    ofDish: (label: string, title: string) => `${label} de ${quoted(title)}`,
     splitTitle: (title: string) => `${title}\u202f: combien pour chacun\u202f?`,
     countTitle: (title: string) => `${title}\u202f: combien de barquettes\u202f?`,
     fewer: (name: string) => `Une de moins pour ${name}`,

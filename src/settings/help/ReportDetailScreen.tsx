@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { estRefus } from '../../api/erreurs'
 import { nouvelleCle } from '../../api/idempotence'
 import { bugReportOptions, useAddWord, type AddWordVariables, type BugReport } from '../../api/ressources/bug-reports'
@@ -38,6 +38,7 @@ export function ReportDetailScreen({ id }: { id: string }) {
   const [text, setText] = useState('')
   const [textError, setTextError] = useState<'wordEmpty' | 'wordTooLong' | null>(null)
   const [draft, setDraft] = useState<AddWordVariables | null>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
   const fieldId = useId()
   const wordsId = useId()
 
@@ -48,6 +49,7 @@ export function ReportDetailScreen({ id }: { id: string }) {
     const length = characters(said)
     if (length === 0 || length > WORD_MAX) {
       setTextError(length === 0 ? 'wordEmpty' : 'wordTooLong')
+      field.current?.focus()
       return
     }
     const word = draft !== null && draft.word.text === said ? draft : { cle: nouvelleCle(), word: { id: crypto.randomUUID(), text: said } }
@@ -56,6 +58,8 @@ export function ReportDetailScreen({ id }: { id: string }) {
       onSuccess: () => {
         setText('')
         setDraft(null)
+        // Le bouton, retenu pendant l'envoi, a pu perdre le focus : le champ attend le mot suivant.
+        field.current?.focus()
       },
     })
   }
@@ -109,6 +113,7 @@ export function ReportDetailScreen({ id }: { id: string }) {
           <div className="champ" data-erreur={textError === null ? undefined : ''}>
             <label htmlFor={fieldId}>{help.detail.wordLabel}</label>
             <textarea
+              ref={field}
               id={fieldId}
               value={text}
               onChange={(event) => {

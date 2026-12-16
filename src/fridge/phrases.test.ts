@@ -118,7 +118,7 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
       person_id: SAM,
       portion_version: 1,
     }
-    expect(said({ ...fate, noted: 'eaten_other' })).toEqual({ strong: 'Et ta part de lasagnes\u202f?', text: 'Et ta part de lasagnes\u202f? Tu as mangé dehors.' })
+    expect(said({ ...fate, noted: 'eaten_other' })).toEqual({ strong: 'Et ta part de lasagnes\u202f?', text: 'Et ta part de lasagnes\u202f? Tu as mangé autre chose.' })
     expect(said({ ...fate, noted: 'nothing_eaten' }).text).toBe('Et ta part de lasagnes\u202f? Tu n’as rien mangé.')
     expect(said({ ...fate, noted: null, dish_short_name: 'endives' }).text).toBe('Et ta part d’endives\u202f?')
     expect(said({ ...fate, noted: null, portion_ids: portionIds(2) }).text).toBe('Et tes 2 parts de lasagnes\u202f?')

@@ -194,6 +194,13 @@ describe('le virement du mois', () => {
     expect(button('Lui rappeler')).not.toBeNull()
   })
 
+  it('reçu, et Léa a annoncé le sien : la bulle le dit, sans « Lui rappeler »', async () => {
+    await opens(receivedOtherPending({ state: 'announced', announced_at: '2026-12-02T07:00:00Z', announced_source: 'declared' }))
+    expect(bubbleText()).toBe('691 € bien reçus. Léa a annoncé le sien : je regarde ce soir s’il est arrivé.')
+    expect(rowTexts()[1]).toBe('LLéa372 €Annoncé')
+    expect(button('Lui rappeler')).toBeNull()
+  })
+
   it('reçu en partie : « Reçu 650 € sur 691 € »', async () => {
     await opens(due({ state: 'partly_received', received: euros(65_000) }))
     expect(rowTexts()[0]).toBe('STon virement691 €Reçu 650 € sur 691 €')
@@ -500,6 +507,22 @@ describe('le virement du mois', () => {
       await opens(due({ state: 'received', received: euros(69_100), received_on: '2026-12-02' }, {}, { today: '2026-12-06', bubble: bubble({ situation: 'all_sorted' }) }))
       expect(screen.getByRole('heading', { name: /Pour finir décembre/ })).toBeTruthy()
       expect(screen.queryByRole('heading', { name: /Sur le compte joint|Pour tout/ })).toBeNull()
+    })
+
+    it('à partir du 6, la dernière phrase de « Pour finir » dit le virement qui manque encore (§ 6)', async () => {
+      const base = budgetState()
+      const notes = [
+        ['missing_other_transfer', 'Il manque le virement de Léa.'],
+        ['other_paid_missing_mine', 'Léa a versé sa part. Il manque la tienne.'],
+        ['awaiting_both_transfers', 'Il manque vos deux virements de décembre.'],
+      ] as const
+      for (const [note, line] of notes) {
+        const { unmount } = await opens(due({}, {}, { today: '2026-12-06', to_finish: { ...base.to_finish!, note } }))
+        expect(screen.getByRole('heading', { name: /Pour finir décembre/ })).toBeTruthy()
+        const details = screen.getByText((_, element) => element?.tagName === 'P' && element.textContent!.startsWith('Soit '))
+        expect(details.textContent).toMatch(new RegExp(`\\. ${line}$`))
+        unmount()
+      }
     })
   })
 

@@ -50,11 +50,22 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
     ],
     ['7, à ranger', { bubble: bubble({ situation: 'to_sort', count: 4 }) }, '[4 opérations] à ranger ce soir.'],
     ['7, une seule à ranger', { bubble: bubble({ situation: 'to_sort', count: 1 }) }, '[1 opération] à ranger ce soir.'],
-    ['8, la banque muette', { bubble: bubble({ situation: 'bank_unreachable' }) }, '[Ta banque ne répond pas.] Tes chiffres datent d’hier soir. Je réessaie cette nuit.'],
     ['9, rien', {}, '[Tout est rangé.] 299 € pour finir novembre.'],
     ['en pause', { bubble: bubble({ situation: 'paused' }) }, '[Le budget est en pause.] Il reprend quand vous serez deux.'],
   ])('%s', (_case, overrides, expected) => {
     expect(text(budgetState(overrides))).toBe(expected)
+  })
+
+  // La phrase dit de quand datent les chiffres : la lecture que la pastille « Lu à » montre, jamais un « hier soir » écrit d'avance.
+  it.each<[string, string | null, string]>([
+    ['lus hier soir (spec § 6)', '2026-11-12T20:00:00Z', '[Ta banque ne répond pas.] Tes chiffres datent d’hier soir. Je réessaie cette nuit.'],
+    ['lus hier matin', '2026-11-12T08:35:00Z', '[Ta banque ne répond pas.] Tes chiffres datent d’hier, 9 h 35. Je réessaie cette nuit.'],
+    ['lus ce matin', '2026-11-13T08:35:00Z', '[Ta banque ne répond pas.] Tes chiffres datent de 9 h 35. Je réessaie cette nuit.'],
+    ['lus plus tôt', '2026-11-01T20:00:00Z', '[Ta banque ne répond pas.] Tes chiffres datent du 1er nov. Je réessaie cette nuit.'],
+    ['jamais lus', null, '[Ta banque ne répond pas.] Je réessaie cette nuit.'],
+  ])('8, la banque muette, chiffres %s', (_case, readAt, expected) => {
+    const state = budgetState({ bubble: bubble({ situation: 'bank_unreachable' }) })
+    expect(text({ ...state, to_finish: state.to_finish && { ...state.to_finish, read_at: readAt } })).toBe(expected)
   })
 
   it('dit « Bonjour » à celle qui doit verser quand l’autre a déjà versé', () => {

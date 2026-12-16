@@ -31,5 +31,11 @@ function rewrite(line: Amount & { text: string }, after: Amount): string {
   return written + after.unit + rest.slice(line.unit.length)
 }
 
+/** Si la ligne commence par sa quantité (« 800 g de courgettes ») : rien n'a à la redire à côté d'elle. */
+export function writesItsQuantity(line: Amount & { text: string }): boolean {
+  const number = LEADING_NUMBER.exec(line.text)
+  return number !== null && parseNumber(number[1]!) === line.quantity
+}
+
 const startsWithWord = (text: string, word: string) =>
   text.toLocaleLowerCase('fr').startsWith(word.toLocaleLowerCase('fr')) && !/^\p{L}/u.test(text.slice(word.length))

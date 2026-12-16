@@ -7,7 +7,8 @@ import { classes } from '../ui/classes'
 import { Coche, Plus, Poignee } from '../ui/icones'
 import { asEdit, moving, replacing, without, type FullEdit } from './draftEdit'
 import { IngredientForm, ServingsForm, StepForm, TitleForm } from './DraftEditors'
-import { formatDuration } from './format'
+import { formatDuration, formatQuantity } from './format'
+import { writesItsQuantity } from './lineText'
 import { InventedBand, Values } from './RecipeFacts'
 import { STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
 
@@ -85,14 +86,15 @@ export function DraftTicket({ draft, busy, onEdit, marks = UNMARKED }: DraftTick
     <article ref={ticket} aria-label={texts.ticket} className="bloc flex flex-col gap-4 p-5">
       {draft.source === 'invented' && <InventedBand className="rounded-petit">{invention.untested}</InventedBand>}
       <div className="flex flex-col gap-2">
-        <h1 className="titre text-titre-l break-words">
+        {/* `wrap-anywhere`, pas `break-words` : avec ce dernier, le bouton prend la largeur du plus long mot, et un titre sans espace déborde. */}
+        <h1 className="titre text-titre-l wrap-anywhere">
           {editing === 'title' ? (
             (draft.title ?? texts.untitled)
           ) : (
             <button
               type="button"
               data-edit="title"
-              className={classes(TOUCHABLE, 'break-words', marks.changed.title && CHANGED)}
+              className={classes(TOUCHABLE, marks.changed.title && CHANGED)}
               onClick={() => edit('title')}
             >
               {draft.title ?? texts.untitled}
@@ -248,7 +250,15 @@ function IngredientLine({ line, toBuy, changed }: { line: DraftIngredient; toBuy
   return (
     <>
       <span className="flex min-w-0 flex-auto flex-col">
-        <span className="break-words">{line.text}</span>
+        <span className="break-words">
+          {line.text}
+          {line.quantity !== null && !writesItsQuantity(line) && (
+            <>
+              {' '}
+              <strong>{formatQuantity(line.quantity, line.unit)}</strong>
+            </>
+          )}
+        </span>
         {line.food !== null && <span className="text-note break-words texte-doux">{line.food.name}</span>}
         {changed && <span className="sr-seul">{invention.changed}</span>}
       </span>

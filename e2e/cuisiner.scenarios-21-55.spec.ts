@@ -529,7 +529,7 @@ test('37. Sam pèse un plat à plus du double de l’estimation : Popote demande
   const estimated = await containerWeights(lasagna)
 
   await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
-  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('2500')
+  await lasagna.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('2500')
   await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(lasagna.getByText('sans le récipient ?')).toHaveText(/^2\s500\sg, sans le récipient\s\?$/)
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 422/)])
@@ -565,7 +565,7 @@ test('38. Léa change le dressage pendant que Sam touche « Tout ranger » : rie
   await expect.poll(() => end.storages.length).toBe(1)
   const curryOnLea = dressingCard(lea.page, 2)
   await curryOnLea.getByRole('button', { name: 'Peser le plat' }).click()
-  await curryOnLea.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1000')
+  await curryOnLea.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('1000')
   await curryOnLea.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(curryOnLea.getByRole('paragraph').first()).toContainText('pesé')
   release()
