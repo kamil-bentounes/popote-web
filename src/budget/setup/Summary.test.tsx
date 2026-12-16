@@ -43,15 +43,16 @@ const steps = () => within(screen.getByRole('list', { name: 'Les étapes' })).ge
 const rail = () => within(screen.getByRole('list', { name: 'Les thèmes' })).getAllByRole('listitem').map((item) => plain(item.textContent))
 const planWrites = (api: { sent: Sent[] }) => api.sent.filter((sent) => sent.path === '/budget/plan')
 // Motion saute à l'état final en test : le calque des confettis ne vit qu'un instant, on le guette dès qu'il paraît.
-function watchConfetti() {
-  let flew = false
+function watchFor(selector: string) {
+  let seen = false
   const observer = new MutationObserver(() => {
-    flew ||= document.querySelector('[data-confettis="en-vol"]') !== null
+    seen ||= document.querySelector(selector) !== null
   })
   observer.observe(document.body, { childList: true, subtree: true })
   onTestFinished(() => observer.disconnect())
-  return () => flew
+  return () => seen
 }
+const watchConfetti = () => watchFor('[data-confettis="en-vol"]')
 
 // Le foyer de Sam et Léa au bout des sept thèmes : deux charges à deux (l'une par trimestre), deux à Sam, une à Léa.
 const said = [
@@ -239,6 +240,27 @@ describe('« Poser le budget » : le récapitulatif', () => {
     expect(steps()[2]).toBe('Partage')
     await user.click(allGood())
     await waitFor(() => expect(bubbleText()).toBe('170 € par mois. Reste à voir qui verse quoi.'))
+    expect(planWrites(api).map((sent) => sent.ifMatch)).toEqual(['"v5"', '"v6"'])
+  })
+
+  it('validé par l’autre après son changement, le récapitulatif périmé se réaffiche à jour : ni tampon ni fête avant de le revoir', async () => {
+    const { api, user } = await summary()
+    const flew = watchConfetti()
+    const stamped = watchFor('.tampon')
+    // Léa ajoute l'internet puis touche « C'est tout bon » pendant que Sam relit l'ancien récapitulatif.
+    const internet = charge({ id: '00000000-0000-4000-8000-0000000000e7', label: 'Internet', code: 'internet', amount: euros(3_000) })
+    api.draft = { ...api.draft, plan_version: 6, step: 'share', theme: null, charges: [...api.draft.charges, internet] }
+    await user.click(allGood())
+    await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer le budget. Je te montre.'))
+    expect(plain(ticket().textContent)).toBe('À deux 170 € par mois Électricité 60 € par mois Copropriété 240 € par trimestre Internet 30 € par mois')
+    expect(steps()).toEqual(['Revenus, faite', 'Charges, en cours', 'Partage', 'Banque'])
+    expect(stamped()).toBe(false)
+    expect(flew()).toBe(false)
+    await user.click(allGood())
+    await within(ticket()).findByText('Validé')
+    await waitFor(() => expect(flew()).toBe(true))
+    expect(bubbleText()).toBe('170 € par mois. Reste à voir qui verse quoi.')
+    expect(steps()[2]).toBe('Partage, en cours')
     expect(planWrites(api).map((sent) => sent.ifMatch)).toEqual(['"v5"', '"v6"'])
   })
 
