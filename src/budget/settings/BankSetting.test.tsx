@@ -48,6 +48,7 @@ describe('La carte « Banque »', () => {
     const { container } = await opens()
     await waitFor(() => expect(bankText()).toContain(SAM_S_BANK))
     expect(await within(bank()).findByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+    expect(within(bank()).getByRole('link', { name: 'Changer de banque' })).toHaveAttribute('href', '/budget/banque/changer')
     expect(within(bank()).getByRole('button', { name: 'Débrancher' })).toBeInTheDocument()
     expect(within(bank()).queryByRole('link', { name: 'Reprendre' })).not.toBeInTheDocument()
     await verifieAxe(container)
@@ -58,6 +59,7 @@ describe('La carte « Banque »', () => {
     await waitFor(() => expect(bankText()).toContain('Caisse d’Épargne Bretagne Pays de Loire. Compte joint, branché par Sam. Tu peux le reprendre. Accès donné jusqu’au 12 mai 2027.'))
     expect(within(bank()).getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
     expect(within(bank()).queryByRole('link', { name: 'Renouveler' })).not.toBeInTheDocument()
+    expect(within(bank()).queryByRole('link', { name: 'Changer de banque' })).not.toBeInTheDocument()
     expect(within(bank()).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument()
   })
 

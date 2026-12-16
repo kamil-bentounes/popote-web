@@ -24,7 +24,7 @@ function summaryOf({ bank, partner }: BudgetState): string {
 
 /**
  * La ligne « Banque » des réglages (spec du monde Budget, § 11.2, § 11.4 et § 12) : la banque du compte joint, qui l'a branchée et
- * jusqu'à quand. L'accès est à celui qui l'a donné : lui seul le renouvelle ou le débranche, l'autre peut le reprendre.
+ * jusqu'à quand. L'accès est à celui qui l'a donné : lui seul le renouvelle, change de banque ou le débranche, l'autre peut le reprendre.
  */
 export function BankSetting() {
   const { data: state, isError, refetch } = useQuery(budgetOptions)
@@ -45,9 +45,14 @@ export function BankSetting() {
           </Link>
         )}
         {joint && (
-          <Link to="/budget/banque/renouveler" className="lien">
-            {texts.renew}
-          </Link>
+          <>
+            <Link to="/budget/banque/renouveler" className="lien">
+              {texts.renew}
+            </Link>
+            <Link to="/budget/banque/changer" className="lien">
+              {texts.changeBank}
+            </Link>
+          </>
         )}
         {state.bank.can_take_over && (
           <Link to="/budget/banque/reprendre" className="lien">
