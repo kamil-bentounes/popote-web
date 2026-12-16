@@ -25,6 +25,7 @@ export const budgetSettings = {
     connect: 'Brancher le compte joint',
     renew: budget.renew,
     takeOver: budget.takeOver,
+    changeBank: 'Changer de banque',
     disconnect: 'Débrancher',
     confirm: {
       strong: 'Débrancher ta banque\u202f?',

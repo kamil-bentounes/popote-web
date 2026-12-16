@@ -4,14 +4,15 @@ import type { ReturnIssue } from './BankReturn'
 import type { Purpose } from './BankLayout'
 
 /**
- * L'adresse nettoyée du retour : l'issue, et la demande qu'elle termine (le compte, le geste, l'accès qu'il remplace). Elle seule
- * la garde d'un rechargement à l'autre : le jeton ne se rejoue pas et rien ne s'écrit dans le navigateur.
+ * L'adresse nettoyée du retour : l'issue, et la demande qu'elle termine (le compte, le geste, l'accès qu'il remplace, la banque ou la
+ * caisse choisie). Elle seule la garde d'un rechargement à l'autre : le jeton ne se rejoue pas et rien ne s'écrit dans le navigateur.
  */
 export interface ReturnSearch {
   issue?: ReturnIssue
   usage?: AccountUse
   geste?: Purpose
   remplace?: string
+  banque?: string
 }
 
 /**
@@ -25,12 +26,12 @@ export async function exchange(params: URLSearchParams): Promise<ReturnSearch> {
   const error = params.get('error')
   try {
     const returned = await returnFromBank({ state, ...(code !== null && { code }), ...(error !== null && { error }) })
-    // « Changer de banque » ne part pas de ce front : un tel retour se lit sans le geste, comme une adresse qui n'en dit pas.
     return {
       issue: returned.outcome,
       usage: returned.account_use,
-      ...(returned.purpose !== 'change_bank' && { geste: returned.purpose }),
+      geste: returned.purpose,
       ...(returned.supersedes !== null && { remplace: returned.supersedes }),
+      banque: returned.aspsp.name,
     }
   } catch (erreur) {
     if (erreur instanceof ErreurApi && (erreur.status === 404 || erreur.status === 410)) return { issue: 'lost' }
