@@ -10,10 +10,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import type { Appareil } from '../api/ressources/appareils'
 import type { Empreinte } from '../api/ressources/cles'
 import { keepKitchen, keptKitchenOf } from '../cooking/kitchen-store'
-import { cleConnueIci, oublieLaCle } from '../entrer/empreinte'
+import { cleConnueIci, oublieLaCle, retiensLaCle } from '../entrer/empreinte'
 import { oublieLaSession, retiensLaSession, sessionVueIci } from '../etats/session-vue'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
+import { entrer } from '../textes/entrer'
+import { session } from '../textes/session'
 import { dureeLisible } from '../etats/duree-lisible'
 import { erreurs } from '../textes/erreurs'
 import { limite } from '../textes/limite'
@@ -51,8 +53,28 @@ const IL_Y_A = (jours: number) => new Date(Date.now() - jours * 86_400_000).toIS
 const ICI: Appareil = { id: 's-ici', browser: 'chrome', os: 'android', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(0), opened_with: 'cle', current: true }
 const PC: Appareil = { id: 's-pc', browser: 'chrome', os: 'windows', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(1), opened_with: 'code', current: false }
 const IPHONE: Appareil = { id: 's-iphone', browser: 'safari', os: 'ios', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(12), opened_with: 'code', current: false }
-const CLE_TEL: Empreinte = { id: 'k-tel', name: 'Téléphone de Sam', created_at: IL_Y_A(30), last_used_at: IL_Y_A(1), device_type: 'multi_device', backed_up: true, transports: ['internal'], opened_this_session: false }
-const CLE_PC: Empreinte = { id: 'k-pc', name: 'Clé du 12/11/2026', created_at: IL_Y_A(10), last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['internal'], opened_this_session: false }
+const CLE_TEL: Empreinte = {
+  id: 'k-tel',
+  name: 'Téléphone de Sam',
+  created_at: IL_Y_A(30),
+  last_used_at: IL_Y_A(1),
+  device_type: 'multi_device',
+  backed_up: true,
+  transports: ['internal'],
+  opened_this_session: false,
+}
+const CLE_PC: Empreinte = {
+  id: 'k-pc',
+  name: 'Clé du 12/11/2026',
+  created_at: IL_Y_A(10),
+  last_used_at: null,
+  device_type: 'single_device',
+  backed_up: false,
+  transports: ['internal'],
+  opened_this_session: false,
+}
+/** La clé avec laquelle Sam est entré sur cet appareil : la retirer ferme sa session. */
+const CLE_D_ICI: Empreinte = { ...CLE_TEL, opened_this_session: true }
 
 const refuse = (statut: number, code: string) => HttpResponse.json({ title: 'x', code }, { status: statut, headers: PROBLEME })
 const ferme = () => new HttpResponse(null, { status: 204 })
@@ -391,6 +413,48 @@ describe('retirer une empreinte', () => {
     await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
     expect(retirer('Clé du 12/11/2026')).toHaveFocus()
     await waitFor(() => expect(lecturesDesAppareils).toBe(2))
+  })
+
+  it('celle qui a ouvert cette session le dit avant, et « Retirer » le rappelle', async () => {
+    apiDuCompte({ empreintes: [CLE_D_ICI, CLE_PC] })
+    monte()
+    await titre()
+    const [ici, pc] = lignesDEmpreinte()
+    expect(ici).toHaveTextContent(plain(textes.ouvreCetteSession))
+    expect(pc).not.toHaveTextContent(plain(textes.ouvreCetteSession))
+    expect(retirer(CLE_D_ICI.name)).toHaveAccessibleDescription(expect.stringContaining(textes.ouvreCetteSession))
+    expect(retirer(CLE_PC.name)).toHaveAccessibleDescription(textes.pasEncoreUtilisee)
+  })
+
+  it('celle qui a ouvert cette session, retirée : « Entrer » dit pourquoi et demande l’adresse, et rien de la session ne reste', async () => {
+    apiDuCompte({ empreintes: [CLE_D_ICI, CLE_PC] })
+    navigateurAvecCles()
+    retiensLaCle()
+    retiensLaSession()
+    await keepKitchen(keptKitchen('s1'))
+    let lecturesDesAppareils = 0
+    serveur.use(
+      http.delete(`${API}/me/passkeys/:id`, () => ferme()),
+      http.get(`${API}/me/sessions`, () => ((lecturesDesAppareils += 1), HttpResponse.json({ items: [ICI, PC], next_cursor: null }))),
+    )
+    const user = userEvent.setup()
+    const { routeur, queryClient } = monte()
+    await titre()
+    await user.click(retirer(CLE_D_ICI.name))
+
+    // La porte dit la raison, puis la retire de l'adresse ; entré à nouveau, on revient ici.
+    expect(await screen.findByText(session.retiree)).toHaveRole('status')
+    expect(routeur.state.location.pathname).toBe('/entrer')
+    expect(routeur.state.location.search).toEqual({ retour: '/compte' })
+    // La porte de l'adresse, et non celle de l'empreinte retenue, que l'API refuserait maintenant.
+    expect(screen.getByRole('textbox', { name: entrer.email })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: entrer.recevoirUnCodeParMail })).toBeNull()
+    expect(cleConnueIci()).toBe(false)
+    expect(sessionVueIci()).toBe(false)
+    // La session est fermée : rien n'est relu avec elle, et ce qui a été lu s'en va.
+    expect(lecturesDesAppareils).toBe(1)
+    await waitFor(() => expect(queryClient.getQueryData(['moi'])).toBeUndefined())
+    expect(await keptKitchenOf('s1')).toBeNull()
   })
 
   it('la dernière : « Aucune empreinte sur tes appareils. », le focus au titre du bloc', async () => {
