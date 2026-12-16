@@ -306,7 +306,7 @@ describe('Les charges perso dans les réglages', () => {
     noNote()
   })
 
-  it('passer la sienne « à deux » la pose à deux, ce qui se propose à Léa, puis retire la sienne', async () => {
+  it('passer la sienne « à deux » la pose à deux, ce qui se propose à Léa, et retire la sienne, d’un seul appel', async () => {
     const { api, user } = await opens()
     await opensPersonal(user)
     await user.click(pill('Les tiennes', 'Forfait mobile 20 €, à toi, cochée'))
@@ -314,8 +314,7 @@ describe('Les charges perso dans les réglages', () => {
     await waitFor(() => expect(plain(note().textContent)).toContain('C’est proposé à Léa.'))
     await waitFor(() => expect(plain(card('Les tiennes').textContent)).toContain('Aucune pour l’instant.'))
     expect(charges(api).map(({ method, path, body }) => [method, path, body])).toEqual([
-      ['POST', '/budget/charges', expect.objectContaining({ scope: 'shared', owner_seat_id: null, code: 'mobile_plan', amount: euros(2_000) })],
-      ['DELETE', `/budget/charges/${MOBILE}`, null],
+      ['POST', `/budget/charges/${MOBILE}/moves`, expect.objectContaining({ scope: 'shared', owner_seat_id: null, code: 'mobile_plan', amount: euros(2_000) })],
     ])
     await waitFor(() => expect(settingText('Charges à deux')).toContain('4 charges, 1 090 € par mois'))
   })
