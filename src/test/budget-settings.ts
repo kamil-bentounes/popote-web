@@ -297,6 +297,29 @@ export function fakeSettings(
       const { refused } = writeCharge(current.scope === 'shared', remove, { type: 'charge_removed', charge_id: current.id, charge: chargeJson(current) })
       return refused ?? new HttpResponse(null, { status: 204 })
     }),
+    // Comme l'API : la neuve posée et l'ancienne retirée d'un bloc ; un refus de l'une ou de l'autre ne change rien. La proposition
+    // rendue est celle de la pose, sinon celle du retrait.
+    http.post(`${API}/budget/charges/:id/moves`, async ({ request, params }) => {
+      await note(request)
+      const current = api.setup.charges.find((charge) => charge.id === params.id)
+      if (!current) return problem(404, 'charge_introuvable')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
+      const said = (await request.json()) as ChargeSaid
+      const charge = withMonthly({ owner_seat_id: null, code: null, due_month: null, ...said, version: 1 })
+      const before = { setup: api.setup, current: api.current, accepted }
+      const posed = writeCharge(said.scope === 'shared', (charges) => [...charges, charge], { type: 'charge_added', charge_id: charge.id, charge: chargeJson(charge) })
+      const removed = posed.refused
+        ? posed
+        : writeCharge(current.scope === 'shared', (charges) => charges.filter((other) => other.id !== current.id), { type: 'charge_removed', charge_id: current.id, charge: chargeJson(current) })
+      if (removed.refused) {
+        api.setup = before.setup
+        api.current = before.current
+        accepted = before.accepted
+        return removed.refused
+      }
+      const outcome = posed.outcome?.proposal_id || posed.outcome?.auto_accepted ? posed.outcome : removed.outcome
+      return HttpResponse.json({ ...charge, ...outcome }, { status: 201 })
+    }),
     // Comme l'API : des pages de `limit`, la suivante désignée par un curseur opaque (ici, la position de sa première règle).
     http.get(`${API}/budget/label-rules`, ({ request }) => {
       const query = new URL(request.url).searchParams

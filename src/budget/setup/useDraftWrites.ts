@@ -8,6 +8,7 @@ import { proposalOptions } from '../../api/ressources/budget-proposals'
 import {
   deleteCharge,
   fetchFreshSetup,
+  moveCharge,
   patchCharge,
   patchDraft,
   postCharge,
@@ -36,7 +37,7 @@ export type DraftWrite =
   | { kind: 'charge'; charge: ChargeSaid; key: CleIdempotence }
   | { kind: 'charge-change'; id: string; change: ChargeChange; key: CleIdempotence }
   | { kind: 'charge-remove'; id: string }
-  // Une charge qui change de mains : l'API ne déplace pas une charge d'une personne à l'autre, elle en pose une neuve puis retire l'ancienne.
+  // Une charge qui change de mains : l'API pose la neuve et retire l'ancienne d'un bloc.
   | { kind: 'charge-move'; id: string; charge: ChargeSaid; key: CleIdempotence }
   // La règle, à la version des parts affichées (`planVersion`) : les montants validés sont ceux qu'on a lus. `customBps` : « Autre ».
   | { kind: 'share'; rule: ShareRule; customBps: number | null; planVersion: number }
@@ -233,11 +234,8 @@ async function send(write: DraftWrite, setup: Setup): Promise<Written> {
       return { patch: without(write.id) }
     }
     case 'charge-move': {
-      // La neuve d'abord : une panne entre les deux laisse deux charges à reprendre, jamais aucune. Rejouée, sa clé ne la double pas.
-      const posted = chargeOf(await postCharge(write.charge, write.key))
-      const known = setup.charges.find((charge) => charge.id === write.id)
-      if (known) await remove(write.id, known.version)
-      return { patch: (draft) => upsert(posted)(without(write.id)(draft)), charge: posted.id }
+      const moved = chargeOf(await moveCharge(write.id, write.charge, versionOf(setup, write.id), write.key))
+      return { patch: (draft) => upsert(moved)(without(write.id)(draft)), charge: moved.id }
     }
     case 'share': {
       const { share_rule, plan_version } = await putShare(write.rule, write.customBps, write.planVersion)
