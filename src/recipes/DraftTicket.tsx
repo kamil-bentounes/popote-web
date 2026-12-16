@@ -7,7 +7,8 @@ import { classes } from '../ui/classes'
 import { Coche, Plus, Poignee } from '../ui/icones'
 import { asEdit, moving, replacing, without, type FullEdit } from './draftEdit'
 import { IngredientForm, ServingsForm, StepForm, TitleForm } from './DraftEditors'
-import { formatDuration } from './format'
+import { formatDuration, formatQuantity } from './format'
+import { writesItsQuantity } from './lineText'
 import { InventedBand, Values } from './RecipeFacts'
 import { STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
 
@@ -248,7 +249,15 @@ function IngredientLine({ line, toBuy, changed }: { line: DraftIngredient; toBuy
   return (
     <>
       <span className="flex min-w-0 flex-auto flex-col">
-        <span className="break-words">{line.text}</span>
+        <span className="break-words">
+          {line.text}
+          {line.quantity !== null && !writesItsQuantity(line) && (
+            <>
+              {' '}
+              <strong>{formatQuantity(line.quantity, line.unit)}</strong>
+            </>
+          )}
+        </span>
         {line.food !== null && <span className="text-note break-words texte-doux">{line.food.name}</span>}
         {changed && <span className="sr-seul">{invention.changed}</span>}
       </span>
