@@ -13791,6 +13791,12 @@ export interface components {
              */
             ask_still_current: boolean;
             /**
+             * Created At
+             * Format: date-time
+             * @description L'instant où elle est née : deux sessions nées le même jour s'en distinguent.
+             */
+            created_at: string;
+            /**
              * Created On
              * Format: date
              * @description Le jour de Paris où la session est née.
@@ -20545,6 +20551,11 @@ export interface components {
              * Format: uuid
              */
             recipe_id: string;
+            /**
+             * Title
+             * @description Le titre que la session a gardé du plat : sans photo, l'écran en montre l'initiale.
+             */
+            title: string | null;
         };
         /**
          * TimeOrigin

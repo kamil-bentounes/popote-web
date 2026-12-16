@@ -2,7 +2,7 @@ import { onlineManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionState } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, SAM, session, sessionId } from '../test/cooking'
@@ -12,10 +12,15 @@ import { fakePlan } from '../test/plan'
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
+  // Le vendredi 13 novembre 2026 : le nom d'une session dépend du jour où on la lit.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-13T09:00:00Z') })
   onlineManager.setOnline(true)
   server.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
 })
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  vi.useRealTimers()
+})
 afterAll(() => server.close())
 
 const ID = sessionId(1)
