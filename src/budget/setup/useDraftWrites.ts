@@ -215,7 +215,7 @@ async function send(write: DraftWrite, setup: Setup): Promise<Written> {
         patch: (draft) =>
           draft.places.some((place) => place.id === id)
             ? { ...draft, places: draft.places.map((place) => (place.id === id ? { ...place, display_name, linked } : place)) }
-            : { ...draft, places: [...draft.places, { id, slot, display_name, linked, is_me: false, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] },
+            : { ...draft, places: [...draft.places, { id, slot, display_name, linked, is_me: false, color_slot: null, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] },
       }
     }
     case 'charge': {

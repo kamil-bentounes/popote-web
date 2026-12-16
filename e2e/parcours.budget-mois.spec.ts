@@ -543,7 +543,9 @@ test.describe('le compte perso de Sam, débranché', () => {
     await expect(accounts).toContainText('Ton compte perso : •••• 5310.')
     await accounts.getByRole('button', { name: 'Comptes perso' }).click()
     await accounts.getByRole('button', { name: 'Débrancher •••• 5310' }).click()
-    await accounts.getByRole('group').getByRole('button', { name: 'Débrancher' }).click()
+    // Le WebKit mobile du banc fait défiler la page jusqu'à la confirmation focalisée bien après le focus, puis la laisse redescendre
+    // pendant quelques secondes : un clic y appuie sur le bouton et relâche à côté. Le clavier confirme sans dépendre de la position.
+    await accounts.getByRole('group').getByRole('button', { name: 'Débrancher' }).press('Enter')
     await expect(accounts).toContainText('Aucun compte perso branché.')
     expect(world.writesTo('/budget/bank-connections')).toEqual([{ method: 'DELETE', path: `/budget/bank-connections/${world.personalConnectionId}`, body: {} }])
 

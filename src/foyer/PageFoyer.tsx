@@ -41,7 +41,8 @@ const nomDeLInvitee = (invitation: Invitation) => invitation.first_name ?? invit
  * « Notre foyer » (spec « Entrer », § 4.5) : les deux places, et la feuille qui invite dans la place libre. Une invitation envoyée se fête
  * la feuille fermée (le `<dialog>` modal couvre tout le reste) : l'enveloppe s'envole, les confettis partent de la place, la marmite le dit,
  * et le focus va au prénom de l'invitée, là où était le bouton « Inviter ». Puis le bloc de suivi : la liste relue toutes les 30 s dit
- * l'ouverture (la marmite l'annonce, sans prendre le focus) et l'arrivée (la place est la sienne, les confettis repartent, le foyer est relu).
+ * l'ouverture (la marmite l'annonce, sans prendre le focus) et l'arrivée (la place est la sienne, le focus reste sur son prénom, les
+ * confettis repartent, le foyer est relu).
  * Au retour d'un retrait, la bulle dit que l'autre n'est plus dans le foyer, et prend le focus : le geste a mené ici.
  */
 export function PageFoyer() {
@@ -250,7 +251,8 @@ function LaPlace({ place, couleur, emailDeMoi, responsable, surInviter, ref, nom
             className="size-21.5 text-[40px]"
           />
         )}
-        <p ref={nomRef} tabIndex={nomRef ? -1 : undefined} className="titre max-w-full text-[22px] break-words">
+        {/* Focalisable même quand la place n'est plus à prendre : le focus posé sur le nom de l'invitée y reste à son arrivée. */}
+        <p ref={nomRef} tabIndex={-1} className="titre max-w-full text-[22px] break-words">
           {nom}
         </p>
         <PastilleDeLaPlace place={place} surInviter={surInviter} inviterRef={inviterRef} />

@@ -97,3 +97,21 @@ export function describe(me: Person, people: readonly [Person, Person]): Answer<
     scheduled_deletion_at: null,
   }
 }
+
+/** `GET /household` : l'en-tête du Budget y lit la couleur de chacun, la première à Sam, la deuxième à Léa, comme leurs places. */
+export function householdOf(me: Person, people: readonly [Person, Person]): Answer<'/api/v1/household', 'get'> {
+  return {
+    id: 'f1',
+    name: 'Foyer de Sam et Léa',
+    custom_name: null,
+    name_version: 1,
+    seats: 2,
+    members: people.map((person, index) => ({
+      id: person.id,
+      first_name: person.firstName,
+      role: index === 0 ? 'owner' : 'member',
+      is_me: person === me,
+      color_slot: index + 1,
+    })),
+  }
+}

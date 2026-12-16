@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Setup } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
-import { euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
+import { euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft, tonesIn } from '../../test/budget'
 import { API, bubbleText, fakeDraft as fakeApi, mount, plain, SAM, type Sent } from '../../test/budget-setup'
 
 const serveur = setupServer()
@@ -50,6 +50,11 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect((income('Sam') as HTMLInputElement).value).toBe('')
     expect((income('Léa') as HTMLInputElement).placeholder).toBe('?')
     expect(quiet()).toBe('')
+  })
+
+  it('chaque colonne a la couleur de sa personne au foyer ; une place encore sans personne, la première libre', async () => {
+    await opens(setupDraft({ places: [seat({ color_slot: 4 }), partnerSeat({ color_slot: null })] }))
+    expect(tonesIn(screen.getByRole('region', { name: 'Les revenus' }))).toEqual(['rose', 'jaune'])
   })
 
   it('note les deux revenus, chacun sur la version lue, puis passe aux charges', async () => {
