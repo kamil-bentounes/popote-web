@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react'
 import type { ColdPlace, FridgeDish, Product } from '../api/ressources/fridge'
 import { fridge as texts, type Place } from '../textes/fridge'
 import { classes } from '../ui/classes'
-import { dishTags, productText, urgencyTone, urgencyWord } from './phrases'
+import { dishTags, productQuantity, productText, urgencyTone, urgencyWord } from './phrases'
 
 // La couleur ne fait que confirmer le mot (§ 4.3) : rose pour « à jeter », jaune pour le dernier jour, lilas pour « à sortir ».
 const TONE = { discard: 'bg-rose-pale', last_day: 'bg-jaune-pale' } as const
@@ -50,7 +50,7 @@ function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: s
             {dish.short_name.charAt(0)}
           </span>
           <span className={classes('flex min-w-0 flex-col gap-0.5 text-pastille font-extrabold text-gris', layout === 'tile' && 'px-2 pt-1 pb-2')}>
-            <span className="truncate font-titre text-tampon text-encre first-letter:uppercase">{dish.short_name}</span>
+            <span className="font-titre text-tampon text-encre wrap-break-word first-letter:uppercase">{dish.short_name}</span>
             <span>{texts.card.portions(dish.portions)}</span>
             {/* Une pastille qui passe à la ligne garde ses bords arrondis sur chaque ligne. */}
             <span>
@@ -72,16 +72,21 @@ function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: s
   )
 }
 
-/** Un produit : un bouton qui ouvre sa feuille, et que le frigo retrouve par `data-product-id` quand elle se ferme. */
-function ProductLabel({ product, className, onOpen }: { product: Product; className: string; onOpen: (product: Product) => void }) {
+/**
+ * Un produit : un bouton qui ouvre sa feuille, et que le frigo retrouve par `data-product-id` quand elle se ferme. Sur une étiquette
+ * de hauteur fixe (`fixedHeight`, le placard et ses planches), la quantité a sa ligne et le nom, coupé à ce qui reste, lui cède la place.
+ */
+function ProductLabel({ product, className, onOpen, fixedHeight = false }: { product: Product; className: string; onOpen: (product: Product) => void; fixedHeight?: boolean }) {
   const text = productText(product)
+  const quantity = productQuantity(product)
   return (
     <li className="flex">
       <button type="button" data-product-id={product.product_id} className={classes('flex min-h-(--cible) min-w-(--cible) cursor-pointer items-center text-left text-encre', className)} onClick={() => onOpen(product)}>
         <span className="sr-seul">{product.to_check ? `${text}, ${texts.toCheck}` : text}</span>
         {/* Un mot plus long que l'étiquette se coupe plutôt que d'en sortir. */}
-        <span aria-hidden="true" className="flex min-w-0 flex-wrap items-center gap-1 wrap-anywhere">
-          {text}
+        <span aria-hidden="true" className={classes('flex min-w-0 gap-1 wrap-anywhere', fixedHeight ? 'flex-col items-start' : 'flex-wrap items-center')}>
+          <span className={classes(fixedHeight && (product.to_check ? 'line-clamp-1' : 'line-clamp-2'))}>{product.label}</span>
+          {quantity !== null && <span>{quantity}</span>}
           {product.to_check && <span className="pastille bg-jaune-pale py-0 text-pastille">{texts.toCheck}</span>}
         </span>
       </button>
@@ -220,6 +225,7 @@ export function PantryShelves({ products, onOpenProduct }: { products: readonly 
               key={product.product_id}
               product={product}
               onOpen={onOpenProduct}
+              fixedHeight
               className={classes(
                 'relative h-22 w-full rounded-[12px] border-[length:var(--trait-fin)] border-encre bg-papier px-2.5 pt-3.5 font-titre text-tampon leading-tight shadow-[0_4px_0_var(--color-encre)]',
                 "before:absolute before:-top-2.5 before:left-1/2 before:h-4 before:w-11 before:-translate-x-1/2 before:rounded-[3px] before:border-2 before:border-encre before:bg-jaune/85 before:content-['']",

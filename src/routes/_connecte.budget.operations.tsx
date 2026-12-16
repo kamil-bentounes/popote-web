@@ -15,7 +15,12 @@ export const Route = createFileRoute('/_connecte/budget/operations')({
       .then(({ month }) => queryClient.prefetchQuery(validatedOptions(month)))
       .catch(() => undefined)
   },
-  component: OperationsScreen,
+  // L'opération dont on arrive, pour la corriger : ses choix s'ouvrent.
+  validateSearch: (search: Record<string, unknown>): { operation?: string } =>
+    typeof search.operation === 'string' ? { operation: search.operation } : {},
+  component: function OperationsRoute() {
+    return <OperationsScreen arrived={Route.useSearch().operation} />
+  },
   head: () => ({ meta: [{ title: navigation.titreARanger }] }),
   errorComponent: ErreurRoute,
 })

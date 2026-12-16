@@ -5,6 +5,7 @@ import { useBudget, type BudgetState } from '../api/ressources/budget'
 import { foyerOptions } from '../api/ressources/foyer'
 import { useMoi } from '../api/ressources/moi'
 import { budget as texts, type Phrase } from '../textes/budget'
+import { operations } from '../textes/budget-operations'
 import { Avatar } from '../ui/Avatar'
 import { Block } from '../ui/Block'
 import { Enter } from '../ui/Enter'
@@ -154,6 +155,16 @@ function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
               <Link to="/budget/perso" className="lien flex items-center justify-between gap-2 px-3 py-2.25 text-libelle text-encre no-underline">
                 <span>{texts.posts.myAccount}</span>
                 {state.personal.mine.to_sort > 0 && <span className="pastille">{texts.posts.myAccountToSort(state.personal.mine.to_sort)}</span>}
+              </Link>
+            </Block>
+          </Enter>
+        )}
+        {/* Au téléphone, le tableau de PC n'est pas là : on rouvre les opérations du mois pour les corriger (§ 8). */}
+        {!wide && state.bank.state !== 'none' && (
+          <Enter rang={3}>
+            <Block className="p-0">
+              <Link to="/budget/operations" className="lien flex items-center justify-between gap-2 px-3 py-2.25 text-libelle text-encre no-underline">
+                {operations.latestHeading}
               </Link>
             </Block>
           </Enter>

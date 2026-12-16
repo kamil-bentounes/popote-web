@@ -41,6 +41,12 @@ function reminderTarget(state: BudgetState) {
   return state.bubble?.situation === 'transfer_received_other_pending' ? transferFor(state, false, ['to_pay', 'late', 'partly_received']) : undefined
 }
 
+/** Le rappel du jour (un seul, § 7) : celui que cet écran vient d'envoyer, ou un parti avant (page rechargée, autre appareil). */
+function reminderSaid(transfer: Recorded, writes: BudgetWrites): Phrase | null {
+  if (writes.reminded(transfer.id)) return texts.reminded
+  return transfer.reminded_today ? texts.remindedToday : null
+}
+
 /** La bulle de l'écran Budget : la phrase de l'API (ou ce qu'une écriture vient de faire), ses boutons, la ligne d'une écriture. */
 /**
  * `question` (une avance à confirmer, puis la réponse) prend la place de la phrase, de son lien et de ses boutons. `proposal` : la
@@ -62,7 +68,7 @@ export function BudgetBubble({
   question?: ReactNode
 }) {
   const reminder = state && reminderTarget(state)
-  const said = state === undefined ? null : reminder && writes.reminded(reminder.id) ? texts.reminded : (monthPaid(state) ?? phrase)
+  const said = state === undefined ? null : ((reminder && reminderSaid(reminder, writes)) ?? monthPaid(state) ?? phrase)
   useFocusAfterWrite(writes, state)
   return (
     <div className="bulle min-w-0 flex-auto text-texte">
@@ -95,7 +101,7 @@ function BubbleActions({ state, writes, proposal }: { state: BudgetState; writes
     }
     case 'transfer_received_other_pending': {
       const partner = reminderTarget(state)
-      return partner && !writes.reminded(partner.id) ? <Action writes={writes} wish={{ kind: 'remind', transferId: partner.id }} variant="blanc" label={texts.remind} /> : null
+      return partner && reminderSaid(partner, writes) === null ? <Action writes={writes} wish={{ kind: 'remind', transferId: partner.id }} variant="blanc" label={texts.remind} /> : null
     }
     case 'share_to_confirm':
       if (state.my_share?.state !== 'to_confirm') return null

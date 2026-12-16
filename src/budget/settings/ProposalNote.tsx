@@ -9,7 +9,7 @@ import { Block } from '../../ui/Block'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
 import { formatMonth } from '../calendar'
-import { refusedChange } from '../proposalChanges'
+import { catchUpSentence, refusedChange } from '../proposalChanges'
 import { StrongPhrase } from '../StrongPhrase'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -68,7 +68,9 @@ function Mine({ proposal, setup, partner, onWithdrawn }: { proposal: Proposal; s
   return (
     <>
       <p>
-        <StrongPhrase phrase={texts.proposal.proposed(partner, formatMonth(proposal.effective_month.slice(0, 7)), transfersOf(proposal, setup, partner))} />
+        <StrongPhrase
+          phrase={texts.proposal.proposed(partner, formatMonth(proposal.effective_month.slice(0, 7)), transfersOf(proposal, setup, partner), catchUpSentence(proposal))}
+        />
       </p>
       <Button variant="blanc" size="petit" className="self-start" busy={withdrawal.busy} onClick={withdraw}>
         {texts.proposal.withdraw}
