@@ -41,8 +41,9 @@ const nomDeLInvitee = (invitation: Invitation) => invitation.first_name ?? invit
  * « Notre foyer » (spec « Entrer », § 4.5) : les deux places, et la feuille qui invite dans la place libre. Une invitation envoyée se fête
  * la feuille fermée (le `<dialog>` modal couvre tout le reste) : l'enveloppe s'envole, les confettis partent de la place, la marmite le dit,
  * et le focus va au prénom de l'invitée, là où était le bouton « Inviter ». Puis le bloc de suivi : la liste relue toutes les 30 s dit
- * l'ouverture (la marmite l'annonce, sans prendre le focus) et l'arrivée (la place est la sienne, le focus reste sur son prénom, les
- * confettis repartent, le foyer est relu).
+ * l'ouverture (la marmite l'annonce, sans prendre le focus) et l'arrivée (la place est la sienne, le focus reste sur son prénom ou y
+ * va si le geste qui le tenait s'en va avec le suivi, les confettis repartent, le foyer est relu, et la marmite dit le prénom du membre,
+ * que l'invitée a pu corriger en arrivant).
  * Au retour d'un retrait, la bulle dit que l'autre n'est plus dans le foyer, et prend le focus : le geste a mené ici.
  */
 export function PageFoyer() {
@@ -65,13 +66,16 @@ export function PageFoyer() {
     const apres = avant && invitations.find((invitation) => invitation.id === avant.id)
     if (apres?.status === 'accepted') {
       setArrivee(apres)
-      setBulle(textes.bulleArrivee(nomDeLInvitee(apres)))
     } else if (apres?.status === 'opened' && avant?.status !== 'opened') {
       setBulle(textes.bulleOuverte(nomDeLInvitee(apres)))
     }
   }
-  // Le foyer relu la compte parmi les membres : la place n'a plus à l'attendre.
-  if (arrivee !== undefined && foyer.members.length >= foyer.seats) setArrivee(undefined)
+  // Le foyer relu la compte parmi les membres : la place n'a plus à l'attendre, et la marmite dit le prénom qu'elle s'est donné.
+  if (arrivee !== undefined && foyer.members.length >= foyer.seats) {
+    const arrivante = foyer.members.find((membre) => !membre.is_me)
+    setArrivee(undefined)
+    setBulle(textes.bulleArrivee(arrivante?.first_name ?? nomDeLInvitee(arrivee)))
+  }
   const places = placesDuFoyer(foyer, invitations, arrivee)
   const suivie = invitationSuivie(places)
   const [feuilleOuverte, setFeuilleOuverte] = useState(false)
@@ -92,7 +96,7 @@ export function PageFoyer() {
   const rangAPrendre = places.findIndex((place) => place.type !== 'membre')
 
   const sousTitre = suivie
-    ? textes.estInvitee(nomDeLInvitee(suivie))
+    ? (suivie.status === 'expired' ? textes.lienExpire : textes.estInvitee)(nomDeLInvitee(suivie))
     : places.some((place) => place.type === 'libre')
       ? textes.unePlaceLibre
       : textes.auComplet
@@ -107,6 +111,8 @@ export function PageFoyer() {
   const feteLArrivee = useEffectEvent((invitation: Invitation) => {
     if (arriveeFetee.current === invitation.id) return
     arriveeFetee.current = invitation.id
+    // Le suivi est parti avec le geste qui avait le focus (« Copier le lien »…), que le navigateur a laissé tomber sur `body`.
+    if (document.activeElement === document.body) nomDeLaPlace.current?.focus()
     fete()
     void queryClient.invalidateQueries({ queryKey: foyerOptions.queryKey })
   })
@@ -189,7 +195,6 @@ export function PageFoyer() {
                 invitation={suivie}
                 nom={nomDeLInvitee(suivie)}
                 surRenvoyee={() => setBulle(textes.bulleJeLuiEcris)}
-                surLienCopie={() => setBulle(textes.bulleLienCopie)}
                 surRetiree={() => surRetiree(suivie)}
               />
             </div>
@@ -287,7 +292,7 @@ function PastilleDeLaPlace({ place, surInviter, inviterRef }: { place: Place; su
         </Button>
       )
     case 'invitee':
-      return <Badge tone="menthe">{textes.invitee}</Badge>
+      return place.invitation.status === 'expired' ? <Badge>{textes.expiree}</Badge> : <Badge tone="menthe">{textes.invitee}</Badge>
     case 'arrivee':
       return <Badge tone="menthe">{textes.dansLeFoyer}</Badge>
     case 'membre':
@@ -302,7 +307,8 @@ interface Refus {
 
 /**
  * La feuille d'invitation. Le prénom vide et l'adresse mal formée sont refusés ici ; le reste, par l'API (`422`, sur le champ qu'elle
- * désigne). Une clé d'idempotence par envoi : les reprises automatiques d'un même envoi la gardent, une saisie corrigée en prend une neuve.
+ * désigne, ou sur l'adresse quand c'est celle de l'hôte : `invitation_a_soi_meme`). Une clé d'idempotence par envoi : les reprises
+ * automatiques d'un même envoi la gardent, une saisie corrigée en prend une neuve.
  */
 function FormulaireDInvitation({ surEnvoyee }: { surEnvoyee: (invitation: Invitation) => void }) {
   const queryClient = useQueryClient()
@@ -333,6 +339,7 @@ function FormulaireDInvitation({ surEnvoyee }: { surEnvoyee: (invitation: Invita
       const creee = await invitation.mutateAsync({ cle: nouvelleCle(), demande: { first_name: prenom, email } })
       surEnvoyee(invitationEnvoyee(creee, prenom, email))
     } catch (cause) {
+      if (estRefus(cause, 422, 'invitation_a_soi_meme')) return refuse({ email: textes.tonAdresse })
       const champs = cause instanceof ErreurApi && cause.status === 422 ? champsRefuses(cause) : {}
       if (champs.prenom || champs.email) return refuse(champs)
       if (estRefus(cause, 409, 'foyer_complet')) void queryClient.invalidateQueries({ queryKey: foyerOptions.queryKey })

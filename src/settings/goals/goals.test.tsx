@@ -213,6 +213,24 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(apercus).toEqual([])
   })
 
+  it('« Enregistrer » avec un champ refusé ne demande rien : le focus va au premier champ en erreur', async () => {
+    const { envois } = api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+
+    await tape(user, 'Énergie', 'kcal', 'abc')
+    await tape(user, 'Protéines', 'g', '1e3')
+    await user.click(bouton(textes.save))
+    expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
+    expect(screen.queryByRole('button', { name: textes.confirm.yes })).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(champ('Énergie', 'kcal'))
+    await user.type(champ('Énergie', 'kcal'), '{Escape}')
+    await user.click(bouton(textes.save))
+    expect(document.activeElement).toBe(champ('Protéines', 'g'))
+    expect(envois).toEqual([])
+  })
+
   it('« Enregistrer » demande d’abord, et le focus va à « Oui » ; « Non » n’écrit rien, rend la bulle et le focus à « Enregistrer »', async () => {
     const { envois } = api()
     const user = userEvent.setup()
@@ -418,6 +436,22 @@ describe('« Aide-moi à choisir » : calculé dans le navigateur, rien n’en p
     expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
     expect(document.activeElement).toBe(bouton(textes.save))
     expect(envois).toEqual([])
+  })
+
+  it('« Je prends » efface les saisies refusées : les champs disent la proposition, sans erreur', async () => {
+    api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+
+    await tape(user, 'Énergie', 'kcal', 'abc')
+    await tape(user, 'Protéines', 'g', '1e3')
+    await repond(user, aide.aim.lose, aide.activity.some, '82')
+    await user.click(bouton(aide.proposal.take))
+    expect(champ('Énergie', 'kcal')).toHaveValue('2\u202f200')
+    expect(champ('Protéines', 'g')).toHaveValue('150')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(champ('Énergie', 'kcal')).not.toHaveAttribute('aria-invalid')
   })
 
   it('40 kg, « Peu », « Tenir mon poids » : 1 200 kcal, et le minimum est dit', async () => {

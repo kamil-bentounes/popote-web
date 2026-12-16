@@ -72,6 +72,8 @@ export const cooking = {
   sessions: 'Les sessions ouvertes',
   sessionOn: (weekday: string) => `Session de ${weekday}`,
   sessionOf: (day: string) => `Session du ${day}`,
+  /** Deux sessions du même nom : l'heure où chacune est née. */
+  sessionAt: (name: string, time: string) => `${name}, ${time}`,
   /** L'état d'une session sur sa carte : les mots de la spec, § 4.2. */
   state: {
     menu: 'Menu',
@@ -82,7 +84,7 @@ export const cooking = {
     to_store: 'À ranger',
   } satisfies Record<OpenState, string>,
   servings: parts,
-  more: (session: string) => `Plus d’actions pour la ${session}`,
+  more: (session: string) => `Plus d’actions pour la ${session.charAt(0).toLocaleLowerCase('fr')}${session.slice(1)}`,
   newSession: 'Nouvelle session',
   menuOpen: {
     title: 'Tu as déjà un menu en cours.',
@@ -92,6 +94,7 @@ export const cooking = {
   },
 
   myRecipes: 'Mes recettes',
+  latestRecipes: 'Les dernières recettes',
   allRecipes: 'Toutes les recettes',
   addRecipe: 'Ajouter une recette',
 

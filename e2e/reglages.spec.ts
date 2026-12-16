@@ -644,7 +644,7 @@ test('notre foyer : le nom, les deux avatars, la palette ouverte, à 320 px comm
   })
   await page.goto('/reglages/foyer')
   await expect(page.getByRole('heading', { name: 'Notre foyer', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('nom-du-foyer')).toHaveText('Foyer Sam et Léa')
+  await expect(page.getByTestId('nom-du-foyer')).toHaveText('Sam et Léa')
   await verifieLaPage(page)
 
   const avatar = page.getByRole('button', { name: 'Changer la couleur de Sam' })

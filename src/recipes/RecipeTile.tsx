@@ -16,14 +16,25 @@ const TILE = classes(
 /**
  * Une vignette de la liste (§ 7.1) : la photo, le titre, le temps pour toi, l'énergie d'une part et, avec le frigo, ce qui manque.
  * Toute la vignette ouvre la fiche, mais le lien est le titre (étendu sur la vignette) : son nom est le titre, pas tout ce qu'elle dit.
- * Ce que la vignette porte en plus (`children`, « + » au menu) passe au-dessus du lien étendu.
+ * Ce que la vignette porte en plus (`children`, « + » au menu) passe au-dessus du lien étendu. Le titre est un `h2` sous celui de
+ * l'écran, un `h3` sous celui d'une section (`heading`).
  */
-export function RecipeTile({ recipe, rank, children }: { recipe: RecipeItem; rank: number; children?: ReactNode }) {
+export function RecipeTile({
+  recipe,
+  rank,
+  heading: Heading = 'h2',
+  children,
+}: {
+  recipe: RecipeItem
+  rank: number
+  heading?: 'h2' | 'h3'
+  children?: ReactNode
+}) {
   return (
     <Enter as="li" rang={rank} className="min-w-0">
       <article className={TILE}>
         <RecipePicture recipe={recipe} className="aspect-4/3 rounded-petit border-[length:var(--trait)] border-encre text-titre-l" />
-        <h2 className="titre text-texte wrap-break-word hyphens-auto">
+        <Heading className="titre text-texte wrap-break-word hyphens-auto">
           <Link
             to="/recettes/$id"
             params={{ id: recipe.id }}
@@ -31,7 +42,7 @@ export function RecipeTile({ recipe, rank, children }: { recipe: RecipeItem; ran
           >
             {recipe.title ?? texts.untitled}
           </Link>
-        </h2>
+        </Heading>
         <p className="mt-auto flex flex-col text-note texte-doux">
           {recipe.active_min !== null && <span>{texts.forYou(formatDuration(recipe.active_min))}</span>}
           {recipe.kcal !== null && <span>{formatKcal(recipe.kcal)}</span>}

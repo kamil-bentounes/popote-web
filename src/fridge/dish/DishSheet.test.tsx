@@ -508,13 +508,22 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button(gestures.more))
       await within(sheet()).findByRole('button', { name: count })
     }
-    expect(within(sheet()).getByText('Je les retire de mardi midi, mardi soir et jeudi midi.')).toBeInTheDocument()
+    expect(within(sheet()).getByText('Je les retire de mardi midi, de votre mardi soir et de jeudi midi.')).toBeInTheDocument()
+  })
+
+  it('le repas de l’autre membre qu’un geste vide se dit à son nom, avant (§ 9)', async () => {
+    gestureApi({ selection: () => [PLANNED] })
+    const { user } = await opensWith(PLANNED)
+
+    await user.click(button('Jeter'))
+
+    expect(await within(sheet()).findByText('Je la retire du mardi soir de Léa.')).toBeInTheDocument()
   })
 
   it.each([
     [gestures.release, true],
     ['Non, je la ressortirai', false],
-  ])('congeler une part prévue demande d’abord « Je la retire de mardi soir ? » : « %s »', async (answer, release) => {
+  ])('congeler une part prévue demande d’abord « Je la retire du mardi soir de Léa ? » : « %s »', async (answer, release) => {
     const api = gestureApi({ selection: () => [PLANNED] })
     const { user } = await opensWith(PLANNED, MINE)
     await user.click(button('Congeler'))
@@ -524,7 +533,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
     await user.click(button('Congeler 1 part'))
 
-    expect(within(sheet()).getByText('Je la retire de mardi soir ?')).toHaveFocus()
+    expect(within(sheet()).getByText('Je la retire du mardi soir de Léa ?')).toHaveFocus()
     expect(api.sent).toEqual([])
     await user.click(button(answer))
     await waitFor(() => expect(api.sent).toHaveLength(1))
@@ -641,8 +650,8 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button('Sortir'))
       await user.click(await within(sheet()).findByRole('button', { name: gestures.more }))
       await user.click(await within(sheet()).findByRole('button', { name: 'Sortir 2 parts' }))
-      // Deux parts, un seul repas : il se dit une fois.
-      await waitFor(() => expect(said()).toBe('2 parts sorties ! Je les retire de samedi soir.'))
+      // Deux parts, un seul repas, le sien et celui de Léa : il se dit une fois, pour les deux.
+      await waitFor(() => expect(said()).toBe('2 parts sorties ! Je les retire de votre samedi soir.'))
 
       await user.click(button(week.catchUp.no))
 
@@ -1044,7 +1053,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button(gestures.more))
 
       expect(await within(sheet()).findByRole('button', { name: 'Manger 2 parts ce soir' })).toBeInTheDocument()
-      expect(within(sheet()).getByText('Je la retire de mardi soir.')).toBeInTheDocument()
+      expect(within(sheet()).getByText('Je la retire du mardi soir de Léa.')).toBeInTheDocument()
     })
 
     it('le repas montré pas lu : rien ne se mange, et « Réessayer » le relit', async () => {
@@ -1340,7 +1349,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await corrects(user, 'Il y en a moins')
 
-      expect(await within(sheet()).findByText('Je la retire de mardi soir.')).toBeInTheDocument()
+      expect(await within(sheet()).findByText('Je la retire du mardi soir de Léa.')).toBeInTheDocument()
       expect(api.selections).toEqual(['remove 1'])
       await user.click(button(gestures.more))
 

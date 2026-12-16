@@ -1,16 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { choicesOptions, type ChosenLabel, type Operation } from '../../api/ressources/budget-operations'
+import { postHouseholdAnswer, type AdvanceDraft } from '../../api/ressources/budget-personal'
 import { operations as texts } from '../../textes/budget-operations'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { DoublePayment } from '../advances/DoublePayment'
+import { useWrite } from '../advances/useWrite'
 import { formatSignedAmount } from '../amount'
 import { formatOperationDay } from '../calendar'
 import { ChargeSuggestion } from './ChargeSuggestion'
-import { asksToAdd, fitsDirection, labelText, personalQuestionOf, sameLabel, type Said } from './labels'
+import { HouseholdAdvanceDraft } from './HouseholdAdvanceDraft'
+import { asksToAdd, fitsDirection, labelText, offersForHousehold, personalQuestionOf, sameLabel, type Said } from './labels'
 import { PersonalQuestion } from './PersonalQuestion'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
@@ -24,6 +27,8 @@ interface RowProps {
   onOpen?: (operation: Operation) => void
   /** Un geste de la ligne a rangé l'opération (la charge « à moi » ajoutée, l'avance notée) : Popote le dit, la ligne s'en va. */
   onSay?: (said: Said) => void
+  /** Arrivée depuis cette opération (l'écran Budget, « Mon compte ») : ses choix s'ouvrent, le focus sur son étiquette. */
+  arrived?: boolean
 }
 
 /**
@@ -31,8 +36,8 @@ interface RowProps {
  * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé pendant que l'écran est
  * ouvert, l'API refuse la correction, et la ligne le dit.
  */
-export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onSay }: RowProps) {
-  const [open, setOpen] = useState(false)
+export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onSay, arrived = false }: RowProps) {
+  const [open, setOpen] = useState(arrived)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
   const question = personalQuestionOf(operation)
@@ -41,14 +46,32 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé.
   const proposed = operation.estimated ? texts.label.estimated : operation.status === 'to_sort' && operation.label?.kind === 'fixed' ? texts.label.fixedCharge : null
   const failure = writes.failureOf(operation.id)
+  // « C'était pour le foyer » choisi parmi les étiquettes : l'API rend le brouillon de l'avance, que le bloc récapitule (§ 8.1).
+  const [draft, setDraft] = useState<AdvanceDraft | null>(null)
+  const forHousehold = useWrite(
+    `for-household-choice-${operation.id}`,
+    (answer: 'yes', key) => postHouseholdAnswer(operation.id, answer, key),
+    (advanceDraft) => setDraft(advanceDraft),
+  )
+  const offered = onSay !== undefined && !celebrated && offersForHousehold(operation)
+
+  useEffect(() => {
+    if (arrived) labelRef.current?.focus()
+  }, [arrived])
 
   const close = () => {
     setOpen(false)
     labelRef.current?.focus()
   }
   const choose = (label: ChosenLabel) => {
+    setDraft(null)
     if (operation.label === null || !sameLabel(operation.label, label)) writes.choose(operation, list, label)
     close()
+  }
+  // Le bloc qui s'ouvre prend le focus sur son récapitulatif.
+  const chooseForHousehold = () => {
+    setOpen(false)
+    forHousehold.start('yes')
   }
   const toggle = () => {
     if (!open) onOpen?.(operation)
@@ -114,15 +137,35 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
           </button>
         )}
       </div>
-      {open && <Choices id={choicesId} operation={operation} onChoose={choose} onKeyDown={onKeyDown} />}
+      {open && <Choices id={choicesId} operation={operation} onChoose={choose} onForHousehold={offered ? chooseForHousehold : undefined} onKeyDown={onKeyDown} />}
       {list === 'to_sort' && !celebrated && <DoublePayment operation={operation} />}
       <WriteLine
         name={operation.id}
         pending={writes.pendingFor(operation.id)}
         failure={failure?.status}
+        said={failure?.status === 'taken' ? failure.said : undefined}
         onRetry={() => failure && writes.retry(failure)}
         onVerify={() => failure && writes.verify(failure)}
       />
+      {offered && (
+        <WriteLine
+          name={`for-household-choice-${operation.id}`}
+          pending={forHousehold.pending}
+          failure={forHousehold.failure}
+          onRetry={forHousehold.retry}
+          onVerify={forHousehold.retry}
+        />
+      )}
+      {onSay && draft && (
+        <HouseholdAdvanceDraft
+          operation={operation}
+          draft={draft}
+          onNoted={(advance) => {
+            setDraft(null)
+            onSay({ kind: 'advanced', advance })
+          }}
+        />
+      )}
       {onSay && list === 'to_sort' && !celebrated && question && (
         <PersonalQuestion operation={operation} question={question} labelRef={labelRef} onAdvanced={(advance) => onSay({ kind: 'advanced', advance })} />
       )}
@@ -152,11 +195,14 @@ function Choices({
   id,
   operation,
   onChoose,
+  onForHousehold,
   onKeyDown,
 }: {
   id: string
   operation: Operation
   onChoose: (label: ChosenLabel) => void
+  /** « C'était pour le foyer », proposé avant « Virement vers le compte joint » et les étiquettes qui ne rangent pas une charge. */
+  onForHousehold?: () => void
   onKeyDown: (event: KeyboardEvent) => void
 }) {
   const { data, isError, refetch } = useQuery(choicesOptions(operation.id))
@@ -177,23 +223,33 @@ function Choices({
       </p>
     )
   }
+  const shown = data.choices.filter((choice) => fitsDirection(choice.kind, operation.direction))
+  const charges = shown.filter((choice) => choice.kind === 'post' || choice.kind === 'fixed')
+  const others = shown.filter((choice) => choice.kind !== 'post' && choice.kind !== 'fixed')
+  const item = (choice: ChosenLabel) => (
+    <li key={`${choice.kind}-${choice.charge_id ?? ''}-${choice.seat_id ?? ''}`}>
+      <Button
+        variant="blanc"
+        size="petit"
+        aria-pressed={operation.label !== null && sameLabel(operation.label, choice)}
+        onClick={() => onChoose(choice)}
+        onKeyDown={onKeyDown}
+      >
+        {labelText(choice)}
+      </Button>
+    </li>
+  )
   return (
     <ul id={id} aria-label={texts.choices} className="mt-2.25 flex flex-wrap gap-1.75">
-      {data.choices
-        .filter((choice) => fitsDirection(choice.kind, operation.direction))
-        .map((choice) => (
-          <li key={`${choice.kind}-${choice.charge_id ?? ''}-${choice.seat_id ?? ''}`}>
-            <Button
-              variant="blanc"
-              size="petit"
-              aria-pressed={operation.label !== null && sameLabel(operation.label, choice)}
-              onClick={() => onChoose(choice)}
-              onKeyDown={onKeyDown}
-            >
-              {labelText(choice)}
-            </Button>
-          </li>
-        ))}
+      {charges.map(item)}
+      {onForHousehold && (
+        <li>
+          <Button variant="blanc" size="petit" aria-pressed={false} onClick={onForHousehold} onKeyDown={onKeyDown}>
+            {texts.forHousehold.choice}
+          </Button>
+        </li>
+      )}
+      {others.map(item)}
     </ul>
   )
 }
