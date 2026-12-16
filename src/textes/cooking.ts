@@ -72,6 +72,8 @@ export const cooking = {
   sessions: 'Les sessions ouvertes',
   sessionOn: (weekday: string) => `Session de ${weekday}`,
   sessionOf: (day: string) => `Session du ${day}`,
+  /** Deux sessions du même nom : l'heure où chacune est née. */
+  sessionAt: (name: string, time: string) => `${name}, ${time}`,
   /** L'état d'une session sur sa carte : les mots de la spec, § 4.2. */
   state: {
     menu: 'Menu',
@@ -82,7 +84,7 @@ export const cooking = {
     to_store: 'À ranger',
   } satisfies Record<OpenState, string>,
   servings: parts,
-  more: (session: string) => `Plus d’actions pour la ${session}`,
+  more: (session: string) => `Plus d’actions pour la ${session.charAt(0).toLocaleLowerCase('fr')}${session.slice(1)}`,
   newSession: 'Nouvelle session',
   menuOpen: {
     title: 'Tu as déjà un menu en cours.',
@@ -191,10 +193,10 @@ export const cooking = {
     estimate: (amount: string) => `≈ ${amount}`,
     /**
      * La raison d'une carte, d'une liste fermée. « Avec tes … » est proposé ainsi : l'API rend l'aliment, pas sa quantité ni son
-     * genre.
+     * genre. Elle l'écrit avec une capitale, comme une ligne de la liste ; après le deux-points, c'est un nom commun.
      */
     reason: {
-      withStock: (food: string) => `Avec ce qui reste\u202f: ${food}`,
+      withStock: (food: string) => `Avec ce qui reste\u202f: ${food.charAt(0).toLocaleLowerCase('fr') + food.slice(1)}`,
       protein: (grams: string) => `${grams} de protéines par part`,
       neverTried: (duration: string) => `Jamais essayée, ${duration} pour toi`,
       liked: 'Vous avez aimé',

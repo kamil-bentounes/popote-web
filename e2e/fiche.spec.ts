@@ -180,6 +180,22 @@ async function auDessusDeLaBarre(page: Page) {
 }
 
 /**
+ * Rien de la fiche ne se voit sous la barre des parts collée en bas : ni entre elle et la barre de Popote sur un téléphone, ni entre elle
+ * et le bas de l'écran sur PC. En haut de la fiche, les ingrédients passent sous ce bas.
+ */
+async function rienSousLaBarre(page: Page) {
+  await page.evaluate(() => scrollTo(0, 0))
+  return page.getByRole('group', { name: 'Parts' }).evaluate((parts) => {
+    const barre = parts.closest('.sticky')!
+    const boite = barre.getBoundingClientRect()
+    const popote = document.querySelector('.barre-popote')
+    const bas = popote !== null && popote.getBoundingClientRect().width > 0 ? popote.getBoundingClientRect().top : innerHeight
+    const x = boite.left + boite.width / 2
+    return [boite.bottom + 1, (boite.bottom + bas) / 2, bas - 1].every((y) => barre.contains(document.elementFromPoint(x, y)))
+  })
+}
+
+/**
  * Le texte d'une étape garde la largeur de sa ligne : au moins 16 rem, ou tout ce qui reste après son numéro (et la poignée du
  * brouillon) ; la pastille et la durée passent dessous plutôt que de l'écraser. Les étapes reprises font souvent cinq phrases.
  */
@@ -214,6 +230,7 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await etapesLisibles(page)
   const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.sticky')!.getBoundingClientRect().toJSON() as DOMRect)
   expect(await isClearOfPopote(page, parts), 'la barre des parts ne couvre pas Popote').toBe(true)
+  expect(await rienSousLaBarre(page), 'la fiche ne se voit pas sous la barre des parts').toBe(true)
   expect(await tropPetits(page)).toEqual([])
   await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
@@ -252,6 +269,22 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
 
 /** Les valeurs d'une part en fourchette, plus larges que les valeurs exactes : celles d'une recette où les œufs se comptent à la pièce. */
 const EN_FOURCHETTE = { ...BASQUAISE.values, fiber_g: valeur(3.1, 2.8, 3.4), carb_g: valeur(71.8, 70.2, 73.6), fat_g: valeur(16.8, 16.4, 17.2) }
+
+test('le brouillon d’un titre de 200 lettres sans espace : il se replie dans le récapitulatif, rien ne déborde', async ({ page, context }) => {
+  await simuleLApi(context)
+  const titre = 'Clafoutis'.repeat(22) + 'xx'
+  await context.route(`**/api/v1/recipe-drafts/${BROUILLON_ID}`, (route) => route.fulfill({ json: { ...BROUILLON, title: titre } }))
+  await page.goto(`/recettes/brouillon/${BROUILLON_ID}`)
+  const recapitulatif = page.getByRole('article', { name: 'Le récapitulatif' })
+  await expect(recapitulatif.getByRole('heading', { level: 1, name: titre })).toBeVisible()
+  const deborde = await recapitulatif.evaluate((carte) => {
+    const texte = document.createRange()
+    texte.selectNodeContents(carte.querySelector('h1')!)
+    return [...texte.getClientRects()].some((ligne) => ligne.right > carte.getBoundingClientRect().right + 0.5)
+  })
+  expect(deborde).toBe(false)
+  await expectNoHorizontalScroll(page)
+})
 
 for (const [ecran, chemin, corps] of [
   ['la fiche', `/recettes/${ID}`, { ...BASQUAISE, values: EN_FOURCHETTE }],

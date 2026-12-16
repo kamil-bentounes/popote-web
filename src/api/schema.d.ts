@@ -4765,7 +4765,7 @@ export interface paths {
         post?: never;
         /**
          * Retirer une ligne de la liste
-         * @description Retire l'article de la liste, coché ou non ; il n'est plus « Toujours ». Un article qu'une recette du menu demande ne se retire pas : `200` `remove_recipe` nomme ces recettes, à retirer du menu. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une ligne qui n'est plus sur la liste rend `200` `already_done` quelle que soit la version ; une version périmée : `409 ligne_changee` avec la liste à jour.
+         * @description Retire l'article de la liste, coché ou non ; il n'est plus « Toujours ». Un article qu'une recette du menu demande ne se retire pas : `200` `remove_recipe` nomme ces recettes, à retirer du menu ; pris en entier, il ne manque plus à aucune recette et se retire, ce qu'il a mis au placard le met dans « Déjà chez toi ». `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une ligne qui n'est plus sur la liste rend `200` `already_done` quelle que soit la version ; une version périmée : `409 ligne_changee` avec la liste à jour.
          */
         delete: operations["remove_shopping_line"];
         options?: never;
@@ -13811,6 +13811,12 @@ export interface components {
              */
             ask_still_current: boolean;
             /**
+             * Created At
+             * Format: date-time
+             * @description L'instant où elle est née : deux sessions nées le même jour s'en distinguent.
+             */
+            created_at: string;
+            /**
              * Created On
              * Format: date
              * @description Le jour de Paris où la session est née.
@@ -20576,6 +20582,11 @@ export interface components {
              * Format: uuid
              */
             recipe_id: string;
+            /**
+             * Title
+             * @description Le titre que la session a gardé du plat : sans photo, l'écran en montre l'initiale.
+             */
+            title: string | null;
         };
         /**
          * TimeOrigin

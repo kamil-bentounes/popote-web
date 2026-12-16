@@ -7,6 +7,7 @@ import { MicrophoneButton } from './MicrophoneButton'
 import type { TalkBarHandle } from './open-popote'
 import { PopoteColumn } from './PopoteColumn'
 import { PopoteSheet } from './PopoteSheet'
+import { usePopoteResting } from './usePopoteView'
 import { VoiceMode } from './VoiceMode'
 
 /** Ce qui avait le focus chez Popote quand la largeur a passé le seuil. */
@@ -40,6 +41,8 @@ export function TalkBar({
   prompt?: () => void
 }) {
   const column = useWideScreen() && !alwaysBar
+  // Sous chaque écran, la barre ne lit pas la limite : elle suit ce que la colonne, la feuille ou le mode vocal en ont lu.
+  const resting = usePopoteResting(false)
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [columnSeen, setColumnSeen] = useState(column)
@@ -73,7 +76,7 @@ export function TalkBar({
     else if (place === 'conversation') (column ? field : bar).current?.focus()
   }, [column])
 
-  const shownMicrophone = microphone === undefined ? <MicrophoneButton ref={microphoneButton} onClick={() => setVoiceOpen(true)} /> : microphone
+  const shownMicrophone = microphone === undefined ? <MicrophoneButton ref={microphoneButton} disabled={resting} onClick={() => setVoiceOpen(true)} /> : microphone
   return (
     <>
       {column ? (
@@ -99,8 +102,9 @@ export function TalkBar({
         <VoiceMode
           onClose={() => {
             setVoiceOpen(false)
-            // Le focus revient au micro qui l'a ouvert, que le navigateur le rende à la fermeture du dialogue ou non.
-            microphoneButton.current?.focus()
+            // Le focus revient au micro qui l'a ouvert, que le navigateur le rende à la fermeture du dialogue ou non ; à la barre
+            // quand Popote, au repos, l'a éteint.
+            ;(resting && !column ? bar : microphoneButton).current?.focus()
           }}
           onWrite={() => {
             if (!column) {

@@ -135,7 +135,8 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await within(card()).findByRole('button', { name: named('Taxe foncière 75 €, à toi, cochée') })
     await user.click(cardButton())
     await screen.findByRole('heading', { level: 2, name: 'Crédits' })
-    await waitFor(() => expect(bubbleText()).toBe('3 de notées. Copropriété : je compte 80,34 € par mois. Taxe foncière : je compte 75 € par mois.'))
+    // Le thème qui s'ouvre se nomme après ce qui vient d'être noté (§ 5.2).
+    await waitFor(() => expect(bubbleText()).toBe('3 de notées. Copropriété : je compte 80,34 € par mois. Taxe foncière : je compte 75 € par mois. Les crédits.'))
 
     // Revenir au thème passé, puis au thème en cours : ce qui a été noté est dit, chacun dit ce qu'il dit d'habitude.
     await user.click(screen.getByRole('button', { name: 'Logement, fait' }))
@@ -155,7 +156,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await within(card()).findByRole('button', { name: named('Taxe foncière 75 €, à deux, cochée') })
     await user.click(cardButton())
     await screen.findByRole('heading', { level: 2, name: 'Crédits' })
-    await waitFor(() => expect(bubbleText()).toBe('1 de notée. Taxe foncière : je compte 75 € par mois.'))
+    await waitFor(() => expect(bubbleText()).toBe('1 de notée. Taxe foncière : je compte 75 € par mois. Les crédits.'))
   })
 
   it('après un thème aux seules charges par mois, rien à convertir : Popote ouvre le thème suivant', async () => {
@@ -537,6 +538,22 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(plain(cardButton().textContent)).toBe('Rien d’autre')
   })
 
+  it('le crédit du logement et la copro notés : Crédits s’ouvre sur ce qui est converti, son nom, puis ce qu’il a déjà', async () => {
+    const { user } = await opens()
+    await user.click(pill('Loyer ou crédit'))
+    await user.click(within(line('Loyer ou crédit')).getByRole('radio', { name: 'Crédit' }))
+    await user.type(amount('Loyer ou crédit'), '850')
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    await user.click(pill('Copropriété'))
+    await user.type(amount('Copropriété'), '240')
+    await user.click(within(line('Copropriété')).getByRole('radio', { name: 'janv.' }))
+    await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
+    await within(card()).findByRole('button', { name: named('Copropriété 80 €, à deux, cochée') })
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    await waitFor(() => expect(bubbleText()).toBe('2 de notées. Copropriété : je compte 80 € par mois. Les crédits. Celui du logement, je l’ai déjà.'))
+  })
+
   it('un loyer reste au logement : Crédits ne le montre pas', async () => {
     const { api, user } = await opens()
     await user.click(pill('Loyer ou crédit'))
@@ -552,6 +569,24 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(plain(cardButton().textContent)).toBe('Rien ici')
   })
 
+  it('« Loyer » rouvert redemande « loyer, ou crédit ? » : passer au crédit pose le crédit du logement, puis retire le loyer', async () => {
+    const rent = charge({ label: 'Loyer', code: 'rent', amount: euros(90_000) })
+    const { api, user } = await opens(chargesDraft({ charges: [rent] }))
+    await user.click(pill('Loyer 900 €, à deux, cochée'))
+    const kind = within(line('Loyer')).getByRole('group', { name: 'Loyer, ou crédit\u202f?' })
+    expect(within(kind).getAllByRole('radio').map((radio) => [radio.getAttribute('value'), (radio as HTMLInputElement).checked])).toEqual([
+      ['rent', true],
+      ['credit', false],
+    ])
+    await user.click(within(kind).getByRole('radio', { name: 'Crédit' }))
+    await user.type(amount('Loyer'), '{Enter}')
+    await within(card()).findByRole('button', { name: named('Crédit du logement 900 €, à deux, cochée') })
+    expect(charges(api).map(({ method, path, body }) => [method, path, body])).toEqual([
+      ['POST', '/budget/charges', expect.objectContaining({ code: 'home_loan', label: 'Crédit du logement', theme: 1, scope: 'shared', amount: euros(90_000) })],
+      ['DELETE', `/budget/charges/${rent.id}`, null],
+    ])
+  })
+
   it('un crédit du logement dit dans Crédits revient dans Logement, à la place de « Loyer ou crédit »', async () => {
     const { user } = await opens(chargesDraft({ theme: 2, charges: [charge({ id: CAR_LOAN, label: 'Crédit du logement', code: 'home_loan', theme: 2, amount: euros(45_000) })] }))
     await user.click(screen.getByRole('button', { name: 'Logement, fait' }))
@@ -559,6 +594,9 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(pills()[0]).toBe('Crédit du logement 450 €, à deux, déjà dite dans Crédits')
     expect(pills()).not.toContain('Loyer ou crédit')
     expect(bubbleText()).toBe('Le logement. Le crédit du logement, je l’ai déjà.')
+    // Dit dans Crédits, c'est un crédit : rouvert ici, il ne redemande pas « loyer, ou crédit ? ».
+    await user.click(pill('Crédit du logement 450 €, à deux, déjà dite dans Crédits'))
+    expect(within(line('Crédit du logement')).queryByRole('group', { name: 'Loyer, ou crédit\u202f?' })).toBeNull()
   })
 })
 

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import type { Preference, RecipeItem, RecipeSheet } from '../api/ressources/recipes'
 import { creeRouteur } from '../router'
@@ -357,6 +357,20 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(button('Une part de plus')).toBeDisabled()
   })
 
+  it('une recette pour plus de vingt parts se montre telle qu’écrite, mais ne propose au menu que vingt parts ; − part de vingt', async () => {
+    const { reads } = fakeApi({ ...BASQUAISE, recipe_servings: 30, servings: 30 })
+    const { user } = await opens()
+    expect(read(summary()[2]!)).toBe('pour 30 parts')
+    expect(button('Ajouter\u202f: 20 parts')).toBeInTheDocument()
+    expect(screen.getByText('Un menu en prend 20 au plus.')).toBeInTheDocument()
+    expect(button('Une part de plus')).toBeDisabled()
+
+    await user.click(button('Une part de moins'))
+    await waitFor(() => expect(reads).toEqual([null, '19']))
+    expect(await screen.findByRole('button', { name: 'Ajouter\u202f: 19 parts' })).toBeInTheDocument()
+    expect(screen.queryByText('Un menu en prend 20 au plus.')).not.toBeInTheDocument()
+  })
+
   it('une adresse avec des parts, pour une recette qui n’en écrit plus, montre la fiche telle qu’elle est', async () => {
     const { reads } = fakeApi({ ...BASQUAISE, servings: null, recipe_servings: null, servings_origin: null })
     await opens(`/recettes/${ID}?servings=6`)
@@ -402,6 +416,15 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     mount('/recettes/pas-une-recette')
     expect(await screen.findByRole('heading', { name: 'Page introuvable' })).toBeInTheDocument()
     expect(reads).toEqual([])
+  })
+
+  it('une recette supprimée ou d’un autre foyer : une page qui le dit et ramène aux recettes, sans erreur ni « Signaler »', async () => {
+    serveur.use(http.get(`${API}/recipes/${ID}`, () => problem(404, 'recette_introuvable')))
+    mount()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cette recette n’existe plus' })).toBeInTheDocument()
+    expect(screen.getByText('Elle a été supprimée, ou n’est pas dans votre foyer.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Retour aux recettes' })).toHaveAttribute('href', '/recettes')
+    expect(screen.queryByRole('button', { name: 'Signaler' })).not.toBeInTheDocument()
   })
 
   it('« Plus jamais » la retire, et se défait depuis la fiche', async () => {
@@ -610,6 +633,9 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
   }
   const THURSDAY = session(1, { day: '2026-11-19' })
   const SATURDAY = session(2, { day: '2026-11-21', target_servings: 6 })
+  // Le lundi 16 novembre 2026 : jeudi et samedi sont dans la semaine qui vient.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-16T09:00:00Z') }))
+  afterEach(() => vi.useRealTimers())
 
   it('dans la session au menu, aux parts choisies ; Popote le dit et mène au menu', async () => {
     const cooking = withCooking([THURSDAY, session(3, { state: 'shopping' })])
@@ -651,6 +677,15 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
     expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(2)}/menu`)
   })
 
+  it('deux menus du même nom : l’heure où chacun est né les sépare', async () => {
+    withCooking([session(1, { created_at: '2026-11-13T10:40:00Z' }), session(2, { created_at: '2026-11-13T13:05:00Z' })])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    const sheet = await screen.findByRole('dialog', { name: 'Dans quel menu\u202f?' })
+    const choices = within(sheet).getAllByRole('button', { name: /^Session/ })
+    expect(choices.map((choice) => read(choice))).toEqual(['Session du 13 nov., 11 h 40 10 parts', 'Session du 13 nov., 14 h 05 10 parts'])
+  })
+
   it('déjà au menu : Popote le dit, et mène au menu où elle est', async () => {
     const retained = { recipe_id: ID, title: BASQUAISE.title ?? '', image_id: null, servings: 4, recipe_servings: 4 }
     withCooking([{ ...THURSDAY, recipes: [retained] }])
@@ -658,6 +693,15 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
     await user.click(button('Ajouter\u202f: 4 parts'))
     expect(await screen.findByText(plain('Elle est déjà au menu : Session de jeudi.'))).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(1)}/menu`)
+  })
+
+  it('une session sans jour, dont le nom finit déjà par un point, ne prend pas un second point', async () => {
+    withCooking([session(1, { day: null, created_on: '2026-12-16' })])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText(plain('C’est au menu : Session du 16 déc.'))).toBeInTheDocument()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText(plain('Elle est déjà au menu : Session du 16 déc.'))).toBeInTheDocument()
   })
 
   it('un menu plein le dit', async () => {
@@ -774,9 +818,9 @@ describe('« Corriger » depuis la fiche', () => {
 
     await user.click(button('Corriger'))
 
-    expect(await screen.findByText('Tu l’as déjà corrigée : corrige plutôt ta version.')).toBeInTheDocument()
+    expect(await screen.findByText(plain('Elle a déjà été corrigée : corrige plutôt votre version.'))).toBeInTheDocument()
     expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
-    await user.click(screen.getByRole('link', { name: 'Voir ta version' }))
+    await user.click(screen.getByRole('link', { name: 'Voir votre version' }))
     await waitFor(() => expect(heading()).toHaveTextContent('Ma basquaise'))
   })
 

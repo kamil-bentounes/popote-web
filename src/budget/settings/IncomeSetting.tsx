@@ -25,7 +25,7 @@ interface IncomeSend {
 export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
   const queryClient = useQueryClient()
   const me = setup.places.find((place) => place.is_me)
-  const { editing, opener, open, close } = useEditing()
+  const { editing, opener, row, open, close } = useEditing(waiting === null)
 
   const write = useSettingsWrite<IncomeSend>({
     scope: 'budget-settings-income',
@@ -45,6 +45,7 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
 
   return (
     <SettingRow
+      ref={row}
       name={texts.incomes.name}
       summary={amounts.length > 0 ? texts.incomes.perMonth(amounts) : undefined}
       // Seul le sien se change : sans place à soi, la ligne dit seulement.
@@ -58,13 +59,16 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
 }
 
 function IncomeForm({ saved, busy, onSave, onCancel }: { saved: number | null; busy: boolean; onSave: (cents: number) => void; onCancel: () => void }) {
-  const [typed, setTyped] = useState(saved === null ? '' : formatAmount(saved))
+  const shown = saved === null ? '' : formatAmount(saved)
+  const [typed, setTyped] = useState(shown)
   const [invalid, setInvalid] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    // Un revenu repris de l'ancienne appli peut avoir des centimes : laissé tel quel, il ne change pas, il n'est pas refusé.
+    if (saved !== null && typed === shown) return onCancel()
     const cents = parseIncome(typed)
     setInvalid(cents === null)
     if (cents === null) return

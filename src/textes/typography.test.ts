@@ -25,4 +25,8 @@ describe('la typographie des textes de l’écran', () => {
     expect(texts.length).toBeGreaterThan(0)
     expect(texts.filter((text) => / [?!:;»]|« /.test(text))).toEqual([])
   })
+
+  it.each([...catalogs, 'src/notifications/Subjects.tsx'])('%s : une insécable entre l’heure et son « h » : « (10 h) » ne se coupe pas en deux lignes', (path) => {
+    expect(textsOf(path).filter((text) => /\d h\b|\bh \d/.test(text))).toEqual([])
+  })
 })

@@ -81,7 +81,7 @@ function IncomeField({ seat, taken, writes }: { seat: Seat; taken: readonly (num
         placeholder={texts.incomes.unknown}
         value={typed ?? (saved === null ? '' : formatAmount(saved))}
         readOnly={!seat.income_editable}
-        aide={seat.income_editable || name === null ? undefined : texts.incomes.theirsToSay(name)}
+        aide={seat.income_editable || name === null || saved !== null ? undefined : texts.incomes.theirsToSay(name)}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={() => save(false)}
         erreur={invalid || failure?.status === 'invalid' ? texts.incomes.invalid : undefined}

@@ -29,8 +29,9 @@ const samePlan = (card: MealCard): GuestPlan => (card.kind === 'portion' ? { kin
 /**
  * La feuille d'un repas (§ 5.2), au nom du moment (« Mardi soir ») : ce qui y est prévu, puis « Un autre plat », « Autre chose », « Je ne
  * mange pas là », « Vider », « Déplacer » et « Pour qui ? ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée (« Je ne
- * mange pas là » : pour moi seul) ; « Déplacer » ferme la feuille pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis,
- * « + Manger autre chose en plus » (§ 6.1) : les jours passés se notent depuis leur détail.
+ * mange pas là » : pour moi seul) ; sur un repas vide à deux, « Pour qui ? » dit d'abord pour lesquels. « Déplacer » ferme la feuille
+ * pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis, « + Manger autre chose en plus » (§ 6.1) : les jours passés se
+ * notent depuis leur détail.
  */
 export function MealSheet({ week, change }: { week: Week; change: MealChangeState }) {
   const { target } = change
@@ -49,8 +50,14 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   const [left, setLeft] = useState<View | null>(null)
   const focusIfLeft = (opened: View) => (left === opened ? focusOnMount : undefined)
   const { meal, entry } = target
-  const write = (persons: MealGuest[], dishNames?: ReadonlyMap<string, string>) => change.change(week, persons, dishNames)
-  const all = (plan: GuestPlan) => write(guests(meal, entry.personIds, plan))
+  // Une ligne sans carte à plusieurs (un repas vide pour les deux) n'a rien à changer de convives : « Pour qui ? » y choisit pour qui
+  // part le choix suivant, eux tous d'abord.
+  const choosesFor = entry.card === null && entry.personIds.length > 1
+  const [forIds, setForIds] = useState(entry.personIds)
+  const write = (from: string, persons: MealGuest[], dishNames?: ReadonlyMap<string, string>) => change.change(week, persons, from, dishNames)
+  const all = (from: string, plan: GuestPlan) => write(from, guests(meal, forIds, plan))
+  // Pendant qu'un changement part, le bouton qui l'a fait partir tourne, les autres attendent sans rond.
+  const hold: Hold = (from) => ({ busy: change.sending === from, pause: change.busy && change.sending !== from })
   // « Je ne mange pas là » ne parle que de moi : sur une ligne à deux, l'autre garde son repas. Sur la ligne d'un autre, le bouton
   // le nomme.
   const mine = entry.personIds.includes(week.me)
@@ -67,12 +74,13 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
       <Panel change={change} onBack={back}>
         <Dishes
           target={target}
+          personIds={forIds}
           week={week}
           busy={change.busy}
           onChoose={(choice) => {
             // La part montrée est celle d'un seul convive : à deux, le serveur choisit celle de chacun.
-            const plan: GuestPlan = { kind: 'portion', dish_id: choice.dish.dish_id, ...(entry.personIds.length === 1 && { portion_id: choice.portion_id }) }
-            write(guests(meal, entry.personIds, plan), new Map([[choice.dish.dish_id, choice.dish.short_name]]))
+            const plan: GuestPlan = { kind: 'portion', dish_id: choice.dish.dish_id, ...(forIds.length === 1 && { portion_id: choice.portion_id }) }
+            write(`dish ${choice.dish.dish_id}`, guests(meal, forIds, plan), new Map([[choice.dish.dish_id, choice.dish.short_name]]))
           }}
         />
       </Panel>
@@ -85,7 +93,7 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   if (view === 'other') {
     return (
       <Panel change={change} onBack={back}>
-        <OtherThing busy={change.busy} onChoose={(label) => all({ kind: 'other', label })} />
+        <OtherThing hold={hold} onChoose={(from, label) => all(from, { kind: 'other', label })} />
       </Panel>
     )
   }
@@ -95,6 +103,9 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         <span className="font-extrabold">{entry.text}</span>
         {entry.details.length > 0 && <span className="text-note text-gris">{entry.details.join(' · ')}</span>}
       </p>
+      {choosesFor && (
+        <ForWhomRow week={week} personIds={entry.personIds} pressed={(ids) => sameIds(ids, new Set(forIds))} hold={() => ({ busy: false, pause: change.busy })} onChoose={setForIds} />
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Button ref={focusIfLeft('dishes')} variant="jaune" onClick={() => setView('dishes')}>
           {texts.meal.otherDish}
@@ -102,16 +113,16 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         <Button ref={focusIfLeft('other')} variant="blanc" onClick={() => setView('other')}>
           {texts.meal.otherThing}
         </Button>
-        <Button variant="blanc" busy={change.busy} onClick={() => write(guests(meal, awayIds, { kind: 'away' }))}>
+        <Button variant="blanc" {...hold('away')} onClick={() => write('away', guests(meal, awayIds, { kind: 'away' }))}>
           {awayText}
         </Button>
         {(entry.kind === 'dish' || entry.kind === 'away') && (
-          <Button variant="blanc" busy={change.busy} onClick={() => all({ kind: 'empty' })}>
+          <Button variant="blanc" {...hold('clear')} onClick={() => all('clear', { kind: 'empty' })}>
             {texts.meal.clear}
           </Button>
         )}
         {entry.card !== null && (
-          <Button variant="blanc" busy={change.busy} onClick={change.startMove}>
+          <Button variant="blanc" pause={change.busy} onClick={change.startMove}>
             {texts.meal.move}
           </Button>
         )}
@@ -121,7 +132,7 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
           {texts.eatMore.open}
         </Button>
       )}
-      {target.together && entry.card !== null && <ForWhom week={week} target={target} card={entry.card} busy={change.busy} onChange={write} />}
+      {target.together && entry.card !== null && <ForWhom week={week} target={target} card={entry.card} hold={hold} onChange={write} />}
     </Panel>
   )
 }
@@ -141,14 +152,34 @@ function Panel({ change, onBack, children }: { change: MealChangeState; onBack?:
   )
 }
 
-/** « Pour qui ? » : retirer quelqu'un vide sa case (sa part redevient libre), l'ajouter lui donne le même plat ou le même mot. */
-function ForWhom({ week, target, card, busy, onChange }: { week: Week; target: MealTarget; card: MealCard; busy: boolean; onChange: (persons: MealGuest[]) => void }) {
+type Hold = (from: string) => { busy: boolean; pause: boolean }
+
+/** Les boutons de « Pour qui ? » : « Vous deux » (tous ceux de `personIds`), puis chacun d'eux ; `pressed` dit le choix en cours. */
+function ForWhomRow({ week, personIds, pressed, hold, onChoose }: { week: Week; personIds: readonly string[]; pressed: (ids: readonly string[]) => boolean; hold: Hold; onChoose: (ids: readonly string[]) => void }) {
+  const options = [
+    { name: texts.meal.both, ids: personIds },
+    ...week.people.filter((person) => personIds.includes(person.person_id)).map((person) => ({ name: person.first_name, ids: [person.person_id] })),
+  ]
+  return (
+    <fieldset>
+      <legend className="mb-2 font-extrabold">{texts.meal.forWhom}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map(({ name, ids }) => (
+          <Button key={name} size="petit" variant={pressed(ids) ? 'jaune' : 'blanc'} aria-pressed={pressed(ids)} {...hold(`for ${ids.join(' ')}`)} onClick={() => onChoose(ids)}>
+            {name}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+const sameIds = (ids: readonly string[], others: ReadonlySet<string>) => ids.length === others.size && ids.every((id) => others.has(id))
+
+/** « Pour qui ? » d'une carte : retirer quelqu'un vide sa case (sa part redevient libre), l'ajouter lui donne le même plat ou le même mot. */
+function ForWhom({ week, target, card, hold, onChange }: { week: Week; target: MealTarget; card: MealCard; hold: Hold; onChange: (from: string, persons: MealGuest[]) => void }) {
   const current = new Set(target.entry.personIds)
   const everyone = week.people.map((person) => person.person_id)
-  const options = [
-    { name: texts.meal.both, ids: everyone },
-    ...week.people.map((person) => ({ name: person.first_name, ids: [person.person_id] })),
-  ]
   const choose = (wanted: readonly string[]) => {
     const kept = new Set(wanted)
     const persons = everyone.flatMap((personId): MealGuest[] => {
@@ -156,28 +187,13 @@ function ForWhom({ week, target, card, busy, onChange }: { week: Week; target: M
       if (!current.has(personId) && kept.has(personId)) return guests(target.meal, [personId], samePlan(card))
       return []
     })
-    if (persons.length > 0) onChange(persons)
+    if (persons.length > 0) onChange(`for ${wanted.join(' ')}`, persons)
   }
-  return (
-    <fieldset>
-      <legend className="mb-2 font-extrabold">{texts.meal.forWhom}</legend>
-      <div className="flex flex-wrap gap-2">
-        {options.map(({ name, ids }) => {
-          const pressed = ids.length === current.size && ids.every((id) => current.has(id))
-          return (
-            <Button key={name} size="petit" variant={pressed ? 'jaune' : 'blanc'} aria-pressed={pressed} busy={busy} onClick={() => choose(ids)}>
-              {name}
-            </Button>
-          )
-        })}
-      </div>
-    </fieldset>
-  )
+  return <ForWhomRow week={week} personIds={everyone} pressed={(ids) => sameIds(ids, current)} hold={hold} onChoose={choose} />
 }
 
 /** « Un autre plat » : les plats qui ont une part libre et bonne pour ce repas, le frigo d'abord, chacun avec son mot d'urgence. */
-function Dishes({ target, week, busy, onChoose }: { target: MealTarget; week: Week; busy: boolean; onChoose: (choice: MealChoice) => void }) {
-  const { personIds } = target.entry
+function Dishes({ target, personIds, week, busy, onChoose }: { target: MealTarget; personIds: readonly string[]; week: Week; busy: boolean; onChoose: (choice: MealChoice) => void }) {
   // La part proposée est celle d'un convive : moi si j'en suis, sinon l'autre.
   const personId = personIds.includes(week.me) ? week.me : personIds[0]!
   const choices = useQuery(mealChoicesOptions(target.day, target.meal.meal, personId))
@@ -241,14 +257,14 @@ function Dishes({ target, week, busy, onChoose }: { target: MealTarget; week: We
 }
 
 /** « Autre chose » : « Resto », « Sandwich », « Chez des amis », ou un mot (bords retirés, 80 signes au plus). */
-function OtherThing({ busy, onChoose }: { busy: boolean; onChoose: (label: string) => void }) {
+function OtherThing({ hold, onChoose }: { hold: Hold; onChoose: (from: string, label: string) => void }) {
   const [word, setWord] = useState('')
   const label = word.trim()
   return (
     <>
       <div className="flex flex-wrap gap-2">
         {texts.meal.suggestions.map((suggestion) => (
-          <Button key={suggestion} variant="blanc" busy={busy} onClick={() => onChoose(suggestion)}>
+          <Button key={suggestion} variant="blanc" {...hold(`other ${suggestion}`)} onClick={() => onChoose(`other ${suggestion}`, suggestion)}>
             {suggestion}
           </Button>
         ))}
@@ -257,11 +273,11 @@ function OtherThing({ busy, onChoose }: { busy: boolean; onChoose: (label: strin
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          if (label !== '') onChoose(label)
+          if (label !== '') onChoose('word', label)
         }}
       >
         <Field label={texts.meal.word} autoComplete="off" maxLength={WORD_MAX_LENGTH} value={word} onChange={(event) => setWord(event.target.value)} />
-        <Button type="submit" busy={busy} disabled={label === ''}>
+        <Button type="submit" {...hold('word')} disabled={label === ''}>
           {texts.meal.confirm}
         </Button>
       </form>

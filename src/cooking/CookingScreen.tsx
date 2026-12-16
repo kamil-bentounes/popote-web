@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import { useCookingState, type CookingState, type OpenSession } from '../api/ressources/cooking'
 import { recentRecipesOptions } from '../api/ressources/recipes'
+import { parisToday } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { RecipeTile } from '../recipes/RecipeTile'
 import { cooking as texts } from '../textes/cooking'
@@ -14,7 +15,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
-import { bubbleAction, bubblePhrase } from './phrases'
+import { bubbleAction, bubblePhrase, sessionNames } from './phrases'
 import { isBeforeCooking } from './places'
 import { SessionCard } from './SessionCard'
 import { SessionSheet } from './SessionSheet'
@@ -35,6 +36,7 @@ export function CookingScreen() {
   const [managed, setManaged] = useState<OpenSession | null>(null)
   const [managing, setManaging] = useState(false)
   const menuSession = state?.sessions.find((session) => session.state === 'menu')
+  const nameOf = sessionNames(state?.sessions ?? [], parisToday())
 
   const startNew = () => {
     if (menuSession === undefined) void navigate({ to: '/cuisiner/nouvelle' })
@@ -72,6 +74,7 @@ export function CookingScreen() {
                   <li key={session.id}>
                     <SessionCard
                       session={session}
+                      name={nameOf(session)}
                       onMore={
                         isBeforeCooking(session.state)
                           ? () => {
@@ -95,6 +98,7 @@ export function CookingScreen() {
       {managed !== null && (
         <SessionSheet
           session={managed}
+          name={nameOf(managed)}
           open={managing}
           close={() => setManaging(false)}
           afterCancel={() => newSession.current?.focus()}

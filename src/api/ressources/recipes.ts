@@ -124,16 +124,19 @@ export const recipeSheetOptions = (id: string, servings: number | undefined) =>
     },
   })
 
+/** Une recette supprimée, ou d'un autre foyer : un cas normal (un lien gardé, l'historique), que la fiche dit elle-même. */
+export const isRecipeGone = (error: unknown) => error instanceof ErreurApi && error.status === 404
+
 /**
  * Sans suspendre : pendant que d'autres parts se lisent, la fiche d'avant reste à l'écran. La première lecture en panne remonte à la
- * frontière d'erreur de la route.
+ * frontière d'erreur de la route, sauf une recette qui n'existe plus.
  */
 export function useRecipeSheet(id: string, servings: number | undefined) {
   return useQuery({
     ...recipeSheetOptions(id, servings),
     // Les parts changées gardent la fiche d'avant à l'écran ; une autre recette, jamais (l'écran reste monté d'une fiche à l'autre).
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === id ? previous : undefined),
-    throwOnError: (_error, query) => query.state.data === undefined,
+    throwOnError: (error, query) => query.state.data === undefined && !isRecipeGone(error),
   })
 }
 

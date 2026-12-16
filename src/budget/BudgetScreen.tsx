@@ -123,7 +123,9 @@ interface BlocksProps {
 }
 
 function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
-  const notStarted = state.to_finish?.mode === 'not_started'
+  // Avant le début, les virements n'ont rien à dire, sauf le premier mois une fois préparé : la bulle en dit le montant, la
+  // liste ce qu'il comprend (§ 4, « Gardé pour plus tard »).
+  const transfersHidden = state.to_finish?.mode === 'not_started' && state.transfers_focus !== 'next'
   return (
     <>
       <div className={COLUMN}>
@@ -132,7 +134,7 @@ function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
             <TopBlock state={state} block={state.to_finish} focusOnArrival={focusOnArrival} />
           </Enter>
         )}
-        {state.setup.state !== 'paused' && !notStarted && (
+        {state.setup.state !== 'paused' && !transfersHidden && (
           <Enter rang={1} className={COLUMN}>
             <TieQuestion state={state} writes={writes} />
             <Transfers state={state} />

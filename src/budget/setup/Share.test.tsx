@@ -84,6 +84,13 @@ describe('« Poser le budget » : le partage', () => {
     expect(sum()).toBe('= 1 071 € par mois sur le compte joint, pour vos 3 charges.')
   }, 10_000)
 
+  it('la barre et la pastille de chacun ont sa couleur au foyer ; une place encore sans personne, la première libre', async () => {
+    await opens(shareDraft({ places: [seat({ income: euros(260_000), color_slot: 4 }), partnerSeat({ income: euros(140_000), color_slot: null })] }))
+    await computed()
+    const tones = [...card().querySelectorAll('i')].flatMap((mark) => /\bbg-(\w+)\b/.exec(mark.className)?.[1] ?? [])
+    expect(tones).toEqual(['rose', 'jaune', 'rose', 'jaune'])
+  })
+
   it('en mouvement réduit : le ticket tamponné, sans confettis, puis le partage', async () => {
     fakeDraft(serveur, chargesDraft({ plan_version: 7, theme: null, charges: said, forgotten: forgottenList() }))
     const user = userEvent.setup()
@@ -126,8 +133,10 @@ describe('« Poser le budget » : le partage', () => {
     expect(within(card()).getByRole('link', { name: 'Plus tard' }).getAttribute('href')).toBe('/budget')
     expect(within(card()).queryByRole('link', { name: 'Voir le budget' })).toBeNull()
     expect(steps()).toEqual(['Revenus, faite', 'Charges, faite', 'Partage, faite', 'Banque, en cours'])
-    // « C'est bon » part avec la pose : le focus passe à ce qui le remplace.
-    await waitFor(() => expect(connect).toHaveFocus())
+    // « C'est bon » part avec la pose : le focus passe au titre de l'étape suivante (§ 18), puis Tab mène à la banque.
+    await waitFor(() => expect(within(card()).getByRole('heading', { level: 2, name: 'La banque' })).toHaveFocus())
+    await user.tab()
+    expect(connect).toHaveFocus()
   })
 
   it('posé quand le compte joint est déjà branché (un budget reposé après une pause) : seulement « Voir le budget »', async () => {

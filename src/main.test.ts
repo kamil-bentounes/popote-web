@@ -37,6 +37,13 @@ describe('main.tsx', () => {
     expect(ecoute).toBeLessThan(rang('createRoot('))
   })
 
+  it('garde les dernières erreurs dès le démarrage : un signalement ouvert depuis un écran d’erreur les joint', () => {
+    // L'écran de signalement se charge à la demande : abonné à son import, il manquerait l'erreur qui y a mené.
+    const ecoute = rang('recentErrors.listen(evenements)')
+    expect(ecoute).toBeGreaterThan(-1)
+    expect(ecoute).toBeLessThan(rang('creeRouteur('))
+  })
+
   it('suit la prise de main d’un nouveau service worker dès le démarrage, avant le routeur et le premier rendu', () => {
     // Plus tard, la prise de main pourrait avoir eu lieu avant l'écoute : la page resterait sur l'ancienne version sans le savoir.
     const suivi = rang('watchTakeover(serviceWorkerContainer())')

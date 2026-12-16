@@ -26,6 +26,13 @@ function civilDay(day: string): Date {
   return new Date(`${day}T00:00:00Z`)
 }
 
+// Le premier jour du mois s'écrit « 1er » (« Vendredi 1er janv. »), qu'Intl écrit « 1 ».
+const withFirst = (format: Intl.DateTimeFormat, date: Date): string =>
+  format
+    .formatToParts(date)
+    .map((part) => (part.type === 'day' && part.value === '1' ? '1er' : part.value))
+    .join('')
+
 function civilMonth(month: string): Date {
   if (!MONTH.test(month)) throw new RangeError(`Mois invalide : ${month}`)
   return new Date(`${month}-01T00:00:00Z`)
@@ -33,15 +40,15 @@ function civilMonth(month: string): Date {
 
 /** « Vendredi 13 nov. » */
 export function formatDayHeader(day: string): string {
-  const text = headerFormat.format(civilDay(day))
+  const text = withFirst(headerFormat, civilDay(day))
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** « jeudi 12 » : le jour d'une opération. */
-export const formatWeekday = (day: string): string => weekdayFormat.format(civilDay(day))
+/** « jeudi 12 », « mardi 1er » : le jour d'une opération. */
+export const formatWeekday = (day: string): string => withFirst(weekdayFormat, civilDay(day))
 
 /** « lundi 30 novembre » : le jour d'une opération qui compte dans un autre mois que le sien. */
-export const formatWeekdayMonth = (day: string): string => weekdayMonthFormat.format(civilDay(day))
+export const formatWeekdayMonth = (day: string): string => withFirst(weekdayMonthFormat, civilDay(day))
 
 /** « dimanche » : le jour de la semaine seul. */
 export const formatWeekdayName = (day: string): string => weekdayNameFormat.format(civilDay(day))
@@ -99,17 +106,23 @@ export function formatReadAt(instant: string, today: string): ReadAt {
   yesterday.setUTCDate(yesterday.getUTCDate() - 1)
   if (readDay === today) return { day: 'today', time }
   if (readDay === yesterday.toISOString().slice(0, 10)) return { day: 'yesterday', time }
-  return { day: shortDayFormat.format(date), time }
+  return { day: withFirst(shortDayFormat, date), time }
 }
 
 /** Le jour de Paris d'un instant : « 2026-11-11 ». */
 export const parisDay = (instant: string): string => parisParts(instant).day
+
+/** Le jour d'aujourd'hui à Paris, celui du foyer. */
+export const parisToday = (): string => parisDay(new Date().toISOString())
 
 /** Le jour de Paris d'un instant, avec l'année : « 12 mai 2027 », « 1er novembre 2027 ». */
 export function formatInstantDay(instant: string): string {
   const { day } = parisParts(instant)
   return `${formatFirstDay(day)} ${day.slice(0, 4)}`
 }
+
+/** L'heure d'un instant, à Paris : 21 pour 21 h 07. */
+export const parisHour = (instant: string): number => Number(parisParts(instant).parts.hour)
 
 /** Le jour du mois d'un instant, à Paris : « Chiffres lus le 30 à 21 h ». */
 export function parisDayOfMonth(instant: string): number {

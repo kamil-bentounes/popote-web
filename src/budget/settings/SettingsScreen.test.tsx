@@ -139,6 +139,7 @@ describe('Changer son revenu', () => {
     expect(settingText('Revenus')).toContain('En attente de Léa')
     expect(settingText('Revenus')).toContain('2 800 € et 1 400 € nets par mois')
     expect(within(setting('Revenus')).queryByRole('button', { name: 'Revenus' })).not.toBeInTheDocument()
+    await waitFor(() => expect(setting('Revenus')).toHaveFocus())
     await verifieAxe(container)
   })
 
@@ -158,10 +159,17 @@ describe('Changer son revenu', () => {
     expect(incomeWrites(api)).toHaveLength(1)
   })
 
+  it('refuse un revenu avec des centimes sans rien envoyer : il se dit en euros entiers (§ 5.1)', async () => {
+    const { api, user } = await opens()
+    await proposes(user, '2 800,50')
+    expect(incomeField()).toHaveAccessibleDescription('Un montant en euros entiers, de 0 à 99 999 €.')
+    expect(incomeWrites(api)).toEqual([])
+  })
+
   it('refuse un montant illisible sans rien envoyer, et « Annuler » rend la ligne telle quelle, le focus sur la ligne', async () => {
     const { api, user } = await opens()
     await proposes(user, 'beaucoup')
-    expect(incomeField()).toHaveAccessibleDescription('Un montant de 0 à 99 999 €.')
+    expect(incomeField()).toHaveAccessibleDescription('Un montant en euros entiers, de 0 à 99 999 €.')
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'Annuler' }))
     expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
     expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toHaveFocus()
@@ -174,6 +182,16 @@ describe('Changer son revenu', () => {
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'Revenus' }))
     expect(plain((incomeField() as HTMLInputElement).value)).toBe('2 600 €')
     expect(incomeField()).toHaveFocus()
+    await user.click(within(setting('Revenus')).getByRole('button', { name: 'C’est bon' }))
+    expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
+    expect(incomeWrites(api)).toEqual([])
+  })
+
+  it('n’envoie rien non plus pour un revenu repris de l’ancienne appli avec ses centimes, laissé tel quel', async () => {
+    const setup = posedSetup()
+    const { api, user } = await opens({ setup: { ...setup, places: [seat({ ...setup.places[0], income: euros(213_456) }), setup.places[1]!] } })
+    await user.click(within(setting('Revenus')).getByRole('button', { name: 'Revenus' }))
+    expect(plain((incomeField() as HTMLInputElement).value)).toBe('2 134,56 €')
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'C’est bon' }))
     expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
     expect(incomeWrites(api)).toEqual([])
@@ -535,12 +553,46 @@ describe('Le partage', () => {
   const confirm = (user: ReturnType<typeof userEvent.setup>) => user.click(within(setting('Partage')).getByRole('button', { name: 'C’est bon' }))
   const parts = () => plain(within(setting('Partage')).getByRole('list', { name: 'Les parts' }).textContent)
 
-  it('dit la règle, chaque part en pour cent du compte joint, la sienne d’abord ; « Autre » sans parts lues, son seul nom', async () => {
+  it('dit la règle, chaque part en pour cent du compte joint, la sienne d’abord ; « Autre » aussi, avec les parts posées', async () => {
     const { unmount } = await opens({ setup: posedSetup({ share_rule: 'half' }) })
     await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
     unmount()
-    await opens({ setup: posedSetup({ share_rule: 'custom' }) })
-    expect(await within(setting('Partage')).findByText('Autre')).toBeInTheDocument()
+    await opens({ setup: posedSetup({ share_rule: 'custom' }), customBps: 6300 })
+    await waitFor(() => expect(settingText('Partage')).toContain('Autre : Sam 63 %, Léa 37 %'))
+  })
+
+  it('« Autre » s’ouvre sur les parts posées : un « C’est bon » sans rien toucher n’envoie rien', async () => {
+    const { api, user } = await opens({ setup: posedSetup({ share_rule: 'custom' }), customBps: 6300 })
+    expect(within(await change(user)).getByRole('radio', { name: 'Autre' })).toBeChecked()
+    expect(within(setting('Partage')).getByLabelText('Ta part')).toHaveValue('63')
+    expect(within(setting('Partage')).getByLabelText('La part de Léa')).toHaveValue('37')
+    await waitFor(() => expect(parts()).toContain('Sam verse 675 €'))
+    await confirm(user)
+    await waitFor(() => expect(within(setting('Partage')).getByRole('button', { name: 'Partage' })).toHaveFocus())
+    expect(shareWrites(api)).toEqual([])
+  })
+
+  it('« Autre » ne s’ouvre pas sans la part posée : la lecture en panne le dit, et « Réessayer » relit', async () => {
+    fakeSettings(serveur, { setup: posedSetup({ share_rule: 'custom' }), customBps: 6300 })
+    serveur.use(http.get(`${API}/budget/settings`, () => problem(503, 'indisponible'), { once: true }))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    await screen.findByRole('list', { name: 'Les réglages' }, { timeout: 4000 })
+    await user.click(within(setting('Partage')).getByRole('button', { name: 'Partage' }))
+    expect(await within(setting('Partage')).findByText('Je n’arrive pas à relire les parts.')).toBeInTheDocument()
+    expect(within(setting('Partage')).queryByRole('slider')).not.toBeInTheDocument()
+    await user.click(within(setting('Partage')).getByRole('button', { name: 'Réessayer' }))
+    expect(await within(setting('Partage')).findByLabelText('Ta part')).toHaveValue('63')
+  })
+
+  it('« Autre » posé hors du pour cent entier garde sa part tant qu’on ne touche pas aux curseurs', async () => {
+    const { api, user } = await opens({ setup: posedSetup({ share_rule: 'custom' }), customBps: 6350 })
+    await change(user)
+    expect(within(setting('Partage')).getByLabelText('Ta part')).toHaveValue('64')
+    await waitFor(() => expect(parts()).toContain('Sam verse'))
+    await confirm(user)
+    await waitFor(() => expect(within(setting('Partage')).getByRole('button', { name: 'Partage' })).toHaveFocus())
+    expect(shareWrites(api)).toEqual([])
   })
 
   it('se change en proposition : la règle part à la version lue, puis l’écran dit les nouveaux virements et attend Léa', async () => {
@@ -555,6 +607,8 @@ describe('Le partage', () => {
     expect(shareWrites(api)).toEqual([{ method: 'PUT', path: '/budget/share', ifMatch: '"v7"', key: null, body: { rule: 'half' } }])
     expect(settingText('Partage')).toContain('En attente de Léa')
     expect(within(setting('Partage')).queryByRole('button', { name: 'Partage' })).not.toBeInTheDocument()
+    // Son bouton parti avec la proposition, le focus va à la ligne qui dit qu'elle attend (§ 18).
+    await waitFor(() => expect(setting('Partage')).toHaveFocus())
   })
 
   it('« Autre » part avec la part de la première place, en points de base', async () => {
