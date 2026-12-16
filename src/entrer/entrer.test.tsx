@@ -140,13 +140,49 @@ describe('la porte', () => {
     expect(appels).toBe(1)
   })
 
-  it('« trop de demandes » : dit combien de temps attendre, sous le champ', async () => {
+  it('« trop de demandes » : une note dit le temps qu’il reste, le champ reste juste, « Continuer » attend pour cette adresse', async () => {
     const user = userEvent.setup()
-    serveur.use(http.post(`${API}/login-codes`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })))
+    let appels = 0
+    serveur.use(http.post(`${API}/login-codes`, () => ((appels += 1), refuse(429, 'trop_de_demandes', { 'Retry-After': '900' }))))
+    monte('/entrer')
+    const champ = await screen.findByLabelText(entrer.email)
+    await user.type(champ, 'sam@exemple.fr')
+    const continuer = screen.getByRole('button', { name: entrer.continuer })
+    await user.click(continuer)
+    expect(await screen.findByText(entrer.tropDeDemandes('15 minutes'))).toHaveRole('status')
+    expect(champ).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(continuer).toHaveAttribute('aria-disabled', 'true')
+    expect(continuer).toHaveFocus()
+    await user.click(continuer)
+    expect(appels).toBe(1)
+    // La pause est celle de cette adresse : une autre se demande (l'API dira si elle est en pause aussi).
+    await user.type(champ, 'm')
+    expect(continuer).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByText(entrer.sansMotDePasse)).toBeInTheDocument()
+  })
+
+  it('« trop de demandes » : la note décompte, à la minute au-dessus (jamais une attente plus courte que la vraie)', async () => {
+    const user = userEvent.setup()
+    serveur.use(http.post(`${API}/login-codes`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '61' })))
     monte('/entrer')
     await user.type(await screen.findByLabelText(entrer.email), 'sam@exemple.fr')
     await user.click(screen.getByRole('button', { name: entrer.continuer }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(entrer.tropDeDemandes('15 minutes'))
+    expect(await screen.findByText(entrer.tropDeDemandes('2 minutes'))).toHaveRole('status')
+    expect(await screen.findByText(entrer.tropDeDemandes('1 minute'), {}, { timeout: 3000 })).toHaveRole('status')
+  })
+
+  it('« trop de demandes » : la pause finie, la note d’avant revient et « Continuer » redemande', async () => {
+    const user = userEvent.setup()
+    let appels = 0
+    serveur.use(http.post(`${API}/login-codes`, () => ((appels += 1), refuse(429, 'trop_de_demandes', { 'Retry-After': '1' }))))
+    monte('/entrer')
+    await user.type(await screen.findByLabelText(entrer.email), 'sam@exemple.fr')
+    await user.click(screen.getByRole('button', { name: entrer.continuer }))
+    await screen.findByText(entrer.tropDeDemandes('1 minute'))
+    await screen.findByText(entrer.sansMotDePasse, {}, { timeout: 3000 })
+    await user.click(screen.getByRole('button', { name: entrer.continuer }))
+    expect(appels).toBe(2)
   })
 
   it('un 422 dit que l’adresse est mal formée ; une panne dit la phrase commune, jamais celle du serveur', async () => {
