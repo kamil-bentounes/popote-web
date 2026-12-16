@@ -62,15 +62,19 @@ function mealApi(options: { before: Week; after?: Week; choices?: (() => Respons
   const { before, after = before, choices = [() => HttpResponse.json({ choices: [choice('curry')] })] } = options
   const sent: Sent[] = []
   const choiceReads: URL[] = []
+  // La semaine que l'API sert : celle d'après, une fois le changement écrit (un retour du réseau la relit).
+  let served = before
   serveur.use(
-    http.get(`${API}/me/week`, () => HttpResponse.json(before)),
+    http.get(`${API}/me/week`, () => HttpResponse.json(served)),
     http.get(`${API}/meal-choices`, ({ request }) => {
       choiceReads.push(new URL(request.url))
       return choices[Math.min(choiceReads.length, choices.length) - 1]!()
     }),
     http.post(`${API}/meal-changes`, async ({ request }) => {
       sent.push({ key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
-      return options.changed?.() ?? HttpResponse.json(changedFrom(after), { status: 201 })
+      if (options.changed !== undefined) return options.changed()
+      served = after
+      return HttpResponse.json(changedFrom(after), { status: 201 })
     }),
   )
   return { sent, choiceReads }
@@ -124,7 +128,7 @@ describe('Changer un repas : la feuille (§ 5.2)', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('« Vider » n’est offert qu’à un repas prévu ou « pas là » ; « Pour qui ? » ni seul au foyer, ni sur un repas vide', async () => {
+  it('« Vider » n’est offert qu’à un repas prévu ou « pas là » ; « Pour qui ? » ni seul au foyer, ni sur le repas vide d’un seul', async () => {
     mealApi({ before: week({ meals: { 2: { dinner: [{ people: [SAM], state: 'planned', plan: gratin }] } } }) })
     const { user } = await opens()
 
@@ -184,8 +188,8 @@ describe('Changer un repas : un autre plat (§ 5.2)', () => {
       ],
     })
     await waitFor(() => expect(bubbleText()).toBe('Chili mardi soir. À sortir demain soir, du coup.'))
-    expect(document.activeElement?.closest('.bulle')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: chili, pour Sam et Léa, à sortir demain soir' })).toBeVisible()
+    // § 16, table du focus : un choix dans la feuille d'un repas amène à la carte de ce repas ; la bulle, annoncée, le dit.
+    expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: chili, pour Sam et Léa, à sortir demain soir' })).toHaveFocus()
   })
 
   it('pour un seul convive, la part montrée est celle qui se pose ; trop proche pour être sortie, elle se dit « encore congelée »', async () => {
@@ -338,7 +342,8 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
 
     await closed()
     expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'away' } }])
-    expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: pas là, pour Sam' })).toBeVisible()
+    // Le focus va à la ligne de ceux que le choix touche.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: pas là, pour Sam' })).toHaveFocus())
     expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: rien de prévu, pour Léa' })).toBeVisible()
   })
 
@@ -435,6 +440,40 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 0, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id } }])
   })
 
+  it('un repas vide pour les deux : « Pour qui ? » dit pour qui part le choix, « Vous deux » d’abord, et ne change rien tout seul', async () => {
+    const api = mealApi({ before: week(), after: tuesdayDinner({ people: [LEA], state: 'planned', plan: other('Resto') }) })
+    const { user, container } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+    expect(within(forWhom(sheet)).getByRole('button', { name: texts.meal.both })).toHaveAttribute('aria-pressed', 'true')
+    expect(await verifieAxe(container)).toEqual([])
+
+    await user.click(within(forWhom(sheet)).getByRole('button', { name: 'Léa' }))
+
+    expect(within(forWhom(sheet)).getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(forWhom(sheet)).getByRole('button', { name: texts.meal.both })).toHaveAttribute('aria-pressed', 'false')
+    expect(api.sent).toEqual([])
+    await tap(user, sheet, texts.meal.otherThing)
+    await tap(user, sheet, 'Resto')
+
+    await closed()
+    expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 0, plan: { kind: 'other', label: 'Resto' } }])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: Resto, pour Léa' })).toHaveFocus())
+  })
+
+  it('un repas vide pour les deux, « Pour qui ? » sur Léa : « Un autre plat » montre ses parts et pose celle qu’on touche', async () => {
+    const api = mealApi({ before: week() })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+    await user.click(within(forWhom(sheet)).getByRole('button', { name: 'Léa' }))
+    await tap(user, sheet, texts.meal.otherDish)
+
+    await user.click(await within(sheet).findByRole('button', { name: /^curry/ }))
+
+    await closed()
+    expect(api.choiceReads[0]?.searchParams.get('person_id')).toBe(LEA)
+    expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 0, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id, portion_id: choice('curry').portion_id } }])
+  })
+
   it('« Pour qui ? » sur « Resto » : passer à Léa vide la case de Sam et pose le même mot à Léa', async () => {
     const api = mealApi({ before: tuesdayDinner({ people: [SAM], state: 'planned', plan: other('Resto') }) })
     const { user } = await opens()
@@ -473,7 +512,7 @@ describe('Changer un repas : les refus et l’écriture (§ 5.2, § 16)', () => 
 
     await closed()
     await waitFor(() => expect(bubbleText()).toBe(phrase))
-    expect(screen.getByRole('button', { name: row })).toBeVisible()
+    expect(screen.getByRole('button', { name: row })).toHaveFocus()
   })
 
   it('« semaine_changee » de ma main (un autre appareil) : « Ce repas vient de changer. »', async () => {
@@ -564,6 +603,44 @@ describe('Changer un repas : les refus et l’écriture (§ 5.2, § 16)', () => 
 
     expect(await within(sheet).findByText(texts.write.pending)).toBeVisible()
     expect(api.sent).toEqual([])
+    onlineManager.setOnline(true)
+    await closed()
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('hors ligne, « Vider » : seul le bouton touché tourne, les autres attendent sans rond ; au retour du réseau, le focus va au repas', async () => {
+    mealApi({ before: tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: gratin }), after: week() })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: gratin, pour Sam et Léa')
+    onlineManager.setOnline(false)
+
+    await tap(user, sheet, texts.meal.clear)
+
+    expect(await within(sheet).findByText(texts.write.pending)).toBeVisible()
+    expect(within(sheet).getByRole('button', { name: texts.meal.clear })).toHaveAttribute('aria-busy', 'true')
+    for (const name of [texts.meal.away, texts.meal.move, texts.meal.both, 'Sam', 'Léa']) {
+      const held = within(sheet).getByRole('button', { name })
+      expect(held).not.toHaveAttribute('aria-busy')
+      expect(held).toHaveAttribute('aria-disabled', 'true')
+    }
+    onlineManager.setOnline(true)
+    await closed()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: rien de prévu' })).toHaveFocus())
+  })
+
+  it('« Autre chose » hors ligne : seule la suggestion touchée tourne', async () => {
+    const api = mealApi({ before: week({ household: [SAM] }) })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+    await tap(user, sheet, texts.meal.otherThing)
+    onlineManager.setOnline(false)
+
+    await tap(user, sheet, 'Resto')
+
+    expect(await within(sheet).findByText(texts.write.pending)).toBeVisible()
+    expect(within(sheet).getByRole('button', { name: 'Resto' })).toHaveAttribute('aria-busy', 'true')
+    expect(within(sheet).getByRole('button', { name: 'Sandwich' })).not.toHaveAttribute('aria-busy')
+    expect(within(sheet).getByRole('button', { name: 'Sandwich' })).toHaveAttribute('aria-disabled', 'true')
     onlineManager.setOnline(true)
     await closed()
     expect(api.sent).toHaveLength(1)

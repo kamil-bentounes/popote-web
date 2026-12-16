@@ -35,9 +35,20 @@ function initials(name: string): string {
 
 /**
  * Une recherche et la liste des banques (ou des caisses d'un groupe) que rend l'API : l'écran n'en garde aucune copie. Toucher une
- * banque la choisit.
+ * banque la choisit. `returnTo` : la banque choisie avant « Étape d'avant » ; le focus y revient si la liste la montre, sinon il
+ * reste au titre de l'étape.
  */
-export function BankList({ group, labels, onPick }: { group: string | null; labels: Labels; onPick: (bank: BankProposal) => void }) {
+export function BankList({
+  group,
+  labels,
+  returnTo,
+  onPick,
+}: {
+  group: string | null
+  labels: Labels
+  returnTo?: string
+  onPick: (bank: BankProposal) => void
+}) {
   const [typed, setTyped] = useState('')
   const query = useSettled(typed.trim())
   const [all, setAll] = useState(false)
@@ -62,6 +73,13 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
     const buttons = list.current?.querySelectorAll('button')
     if (buttons !== undefined) buttons[Math.min(index, buttons.length - 1)]?.focus()
   }, [banks.data, banks.error, banks.isFetching])
+  // Une fois la liste lue (souvent déjà en cache) ; pas après, quand la personne cherche ou parcourt.
+  const loaded = !banks.isPending
+  useEffect(() => {
+    if (!loaded || returnTo === undefined || document.activeElement instanceof HTMLInputElement) return
+    const buttons = [...(list.current?.querySelectorAll('button') ?? [])]
+    buttons.find((button) => button.dataset.bank === returnTo)?.focus()
+  }, [loaded, returnTo])
   const focusAfter = (index: number, gesture: () => void) => () => {
     focusAt.current = index
     gesture()
@@ -85,7 +103,7 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
           <ul ref={list} aria-label={labels.listName}>
             {items.map((bank) => (
               <li key={`${bank.country}-${bank.name}`} className="border-t-[2.5px] border-filet first:border-t-0">
-                <button type="button" onClick={() => onPick(bank)} className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-libelle titre">
+                <button type="button" data-bank={bank.name} onClick={() => onPick(bank)} className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-libelle titre">
                   <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-lilas-pale text-pastille">
                     {initials(bank.name)}
                   </span>

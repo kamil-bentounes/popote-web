@@ -18,7 +18,9 @@ interface ShoppingLineRowProps {
   progress: LineProgress | null
   /** Le prénom de l'autre, quand c'est lui qui a coché la ligne : la case porte son initiale. */
   checkedBy: string | null
-  onToggle: () => void
+  /** « ajouté par Léa » : ce que dit une ligne ajoutée à la main. */
+  added: string
+  onToggle: (event: MouseEvent) => void
   /** Ouvre le « … » de la ligne : l'équivalent au clavier de glisser. */
   onMore: () => void
   onNotFound: () => void
@@ -77,7 +79,7 @@ function useSwipe(onRight: () => void, onLeft: (() => void) | null) {
  * bouton `role="checkbox"` : elle ne change qu'avec la réponse de l'API. Toute ligne se coche de ce qu'elle montre à acheter : une
  * ligne déjà prise dont le besoin a monté, de son reste ; un article ajouté sans quantité, de rien (0381).
  */
-export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onNotFound, onRemove, boxRef, moreRef }: ShoppingLineRowProps) {
+export function ShoppingLineRow({ line, progress, checkedBy, added, onToggle, onMore, onNotFound, onRemove, boxRef, moreRef }: ShoppingLineRowProps) {
   const id = useId()
   const checked = line.state === 'checked'
   // Une ligne prise n'est plus à trouver.
@@ -87,7 +89,7 @@ export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, o
   const atHome = atHomeOf(line)
   const details = [
     ...(line.state === 'to_resume' ? [texts.line.toResume] : []),
-    ...purposeOf(line),
+    ...purposeOf(line, added),
     ...(line.recurring ? [texts.line.recurring] : []),
     ...(checkedBy === null ? [] : [texts.line.checkedBy(checkedBy)]),
     ...(atHome === null ? [] : [atHome]),
