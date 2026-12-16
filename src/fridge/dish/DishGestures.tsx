@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { catchUpOptions, type MealOffer } from '../../api/ressources/catch-up'
-import type { Correction, DishDetail, DishPortion, GestureRequest, Meal } from '../../api/ressources/dish'
+import { correctionPreviewOptions, type Correction, type DishDetail, type DishPortion, type GestureRequest, type Meal } from '../../api/ressources/dish'
 import type { MembreDuFoyer } from '../../api/ressources/foyer'
 import { useMoi } from '../../api/ressources/moi'
 import { todayOptions } from '../../api/ressources/today'
@@ -226,6 +226,13 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
   // Les parts mangées au repas même où elles étaient prévues ne le quittent pas.
   const planned = choice.chosenPortions.flatMap(({ planned_on }) => (planned_on === null || (target !== null && isMeal(planned_on, target)) ? [] : [planned_on]))
   const meals = mealsLeft(planned, today, members)
+  // Corriger le jour de cuisson vide les repas où une part serait déjà à jeter : le serveur le calcule sans rien écrire (§ 9).
+  const cookedOn = choice.correction !== null && 'cooked_on' in choice.correction ? choice.correction.cooked_on : null
+  const portionIds = choice.chosen?.map(({ portion_id }) => portion_id) ?? []
+  const recooking = opening.gesture === 'correct' && cookedOn !== null && portionIds.length > 0
+  const preview = useQuery({ ...correctionPreviewOptions(detail.dish.dish_id, portionIds, cookedOn ?? ''), enabled: recooking })
+  // La correction attend l'aperçu pour le dire avant. Refusé, en panne ou hors ligne, il ne la retient pas : elle dira après ce qu'elle a vidé.
+  const previewing = recooking && preview.isPending && preview.fetchStatus === 'fetching'
   const request = (releasePlanned: boolean): GestureRequest | null => {
     const parts = choice.chosen
     if (parts === undefined) return null
@@ -245,13 +252,14 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
     if (ready !== null) writing.send(ready)
   }
   const confirm = () => {
+    if (previewing) return
     if (opening.gesture === 'freeze' && planned.length > 0) {
       choice.ask()
       land({ on: 'question' })
     } else send(false)
   }
-  // Un geste qui vide les repas prévus de ses parts le dit avant ; congeler le demande, corriger ne le sait pas d'avance.
-  const leaves = (opening.gesture === 'eat' || opening.gesture === 'discard' || opening.gesture === 'remove') && planned.length > 0
+  // Un geste qui vide des repas prévus le dit avant : ceux de ses parts, ou ceux que la correction rendrait à jeter ; congeler le demande.
+  const leaving = opening.gesture === 'correct' ? (preview.data ?? []) : opening.gesture === 'eat' || opening.gesture === 'discard' || opening.gesture === 'remove' ? planned : []
   const failed =
     choice.selection.isError && choice.chosen === undefined
       ? { text: texts.unread, retry: () => void choice.selection.refetch() }
@@ -314,12 +322,16 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
               </div>
             </fieldset>
           )}
-          {leaves && <p className="font-extrabold">{texts.leaves(planned.length, meals)}</p>}
+          {previewing ? (
+            <div aria-hidden="true" className="squelette h-6" />
+          ) : (
+            leaving.length > 0 && <p className="font-extrabold">{texts.leaves(leaving.length, mealsLeft(leaving, today, members))}</p>
+          )}
           <button
             type="button"
             className="bouton bouton--jaune"
             aria-busy={writing.busy}
-            aria-disabled={opening.gesture === 'correct' ? choice.correction === null : undefined}
+            aria-disabled={opening.gesture === 'correct' ? choice.correction === null || previewing : undefined}
             onClick={confirm}
           >
             {opening.gesture === 'eat' ? target !== null && texts.confirm.eat(choice.count, target.meal) : texts.confirm[opening.gesture](choice.count)}

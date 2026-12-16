@@ -86,6 +86,22 @@ export const selectionOptions = (dishId: string, gesture: CountedGesture, count:
     gcTime: 0,
   })
 
+/**
+ * Les repas prévus que corriger le jour de cuisson de ces parts viderait (§ 9) : le serveur joue la correction sans rien écrire, et la
+ * fiche le dit avant de confirmer.
+ */
+export const correctionPreviewOptions = (dishId: string, portionIds: readonly string[], cookedOn: string) =>
+  queryOptions({
+    queryKey: [...dishKey(dishId), 'correction-preview', cookedOn, ...portionIds],
+    queryFn: async ({ signal }) => {
+      const params = { path: { dish_id: dishId }, query: { cooked_on: cookedOn, portion_id: [...portionIds] } }
+      const preview = await lit(client.GET('/api/v1/dishes/{dish_id}/correction-preview', { params, signal }))
+      return preview.released_meals
+    },
+    // Comme le choix des parts : relu à chaque « Combien ? », la semaine a pu changer.
+    gcTime: 0,
+  })
+
 const REFUSALS = ['parts_changees', 'part_non_eligible', 'annulation_trop_tard', 'repas_change', 'repas_deja_note'] as const
 export type GestureRefusal = (typeof REFUSALS)[number]
 
