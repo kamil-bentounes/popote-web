@@ -129,7 +129,7 @@ export async function writeGesture(write: GestureWrite, key: CleIdempotence): Pr
   const parts = [...write.parts]
   if (write.gesture === 'correct') {
     const done = await lit(client.POST('/api/v1/dishes/{dish_id}/corrections', { params, body: { parts, ...write.correction } }).then(refusalOf))
-    return { gestureId: null, dish: done.dish, releasedMeals: [], offers: [] }
+    return { gestureId: null, dish: done.dish, releasedMeals: done.released_meals, offers: [] }
   }
   const removal = async (reason: 'fewer' | 'ate_it'): Promise<GestureDone> => {
     const done = await lit(client.POST('/api/v1/dishes/{dish_id}/removals', { params, body: { parts, reason } }).then(refusalOf))

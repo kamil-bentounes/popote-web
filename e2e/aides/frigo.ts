@@ -139,7 +139,7 @@ export async function simuleLApi(context: BrowserContext) {
     }
     if (chemin === `${fiche}/corrections` && route.request().method() === 'POST') {
       const { cooked_on } = route.request().postDataJSON() as { cooked_on: string }
-      return route.fulfill({ json: { dish: { ...CURRY, dish: { ...CURRY.dish, cooked_on } }, week_patch: {} } })
+      return route.fulfill({ json: { dish: { ...CURRY, dish: { ...CURRY.dish, cooked_on } }, released_meals: [], week_patch: {} } })
     }
     if (chemin === `${fiche}/removals` && route.request().method() === 'POST') {
       const retirees = new Set((route.request().postDataJSON() as { parts: { portion_id: string }[] }).parts.map((part) => part.portion_id))

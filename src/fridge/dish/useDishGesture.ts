@@ -58,9 +58,14 @@ function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | nul
   return dates.length === 0 ? null : formatDayMonth(dates.sort()[0]!)
 }
 
-/** Ce que Popote dit d'un geste fait ; une sortie dit aussi les repas trop lointains qu'elle a vidés (§ 4.6). */
+/**
+ * Ce que Popote dit d'un geste fait. Une sortie dit aussi les repas trop lointains qu'elle a vidés (§ 4.6), une correction ceux où
+ * sa part serait déjà à jeter (§ 4.2) : ni l'une ni l'autre ne les connaît avant la réponse.
+ */
 function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, today: string, members: readonly MembreDuFoyer[]): Phrase {
   const count = write.parts.length
+  const leaving = (phrase: Phrase): Phrase =>
+    releasedMeals.length === 0 ? phrase : { ...phrase, after: ` ${texts.leaves(releasedMeals.length, mealsLeft(releasedMeals, today, members))}` }
   switch (write.gesture) {
     case 'eat':
       return texts.done.eat
@@ -68,14 +73,12 @@ function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, t
       return texts.done.ate_expired
     case 'discard':
       return texts.done.discard()
-    case 'take_out': {
-      const phrase = texts.done.take_out(count)
-      return releasedMeals.length === 0 ? phrase : { ...phrase, after: ` ${texts.leaves(releasedMeals.length, mealsLeft(releasedMeals, today, members))}` }
-    }
+    case 'take_out':
+      return leaving(texts.done.take_out(count))
     case 'freeze':
       return texts.done.freeze(count, frozenUntil(write, dish))
     case 'correct':
-      return texts.done.correct
+      return leaving(texts.done.correct)
     case 'remove':
       return texts.done.remove(count)
   }
