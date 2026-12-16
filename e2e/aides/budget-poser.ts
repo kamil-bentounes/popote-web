@@ -68,6 +68,7 @@ export const BROUILLON = {
   plan_version: 5,
   step: 'charges',
   theme: 1,
+  month: '2026-12',
   places: [place(SAM, 1, 'Sam', true, 260_000), place(LEA, 2, 'Léa', false, 140_000)],
   charges: [
     charge('00000000-0000-4000-8000-0000000000e1', 'electricity', 'Électricité', 'shared', null, 6_000),
