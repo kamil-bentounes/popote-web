@@ -47,8 +47,8 @@ export const budgetBank = {
   // La liste des banques ne répond pas (`503 banque_indisponible`) : hors spec, comme la phrase.
   unavailable: 'La liste des banques ne répond pas. Réessaie dans un moment.',
 
-  // Hors spec : Renouveler et Reprendre (§ 11.2, § 11.4) refont les étapes 3 et 4 sur la banque du consentement remplacé ; au retour,
-  // le choix du compte garde leur titre et leur geste.
+  // Hors spec : Renouveler et Reprendre (§ 11.2, § 11.4) refont les étapes 3 et 4 sur la banque du consentement remplacé ; Changer
+  // de banque (§ 11.2, § 12) refait tout le parcours vers une autre banque. Au retour, le choix du compte garde leur titre et leur geste.
   renewal: {
     renew: {
       heading: 'Renouveler l’accès à la banque',
@@ -59,6 +59,12 @@ export const budgetBank = {
       heading: 'Reprendre le compte joint',
       connect: 'Reprendre le compte joint',
       gone: { strong: 'Il n’y a plus d’accès à reprendre.', after: ' Il a changé entre-temps.' } satisfies Phrase,
+    },
+    change_bank: {
+      heading: 'Changer de banque',
+      bubble: { strong: 'La nouvelle banque.', after: ' Le compte joint est dans laquelle\u202f?' } satisfies Phrase,
+      connect: 'Brancher le compte joint',
+      gone: { strong: 'Il n’y a plus d’accès à remplacer.', after: ' Il a changé entre-temps.' } satisfies Phrase,
     },
     backToSettings: 'Retour aux réglages',
   },
