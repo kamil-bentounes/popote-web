@@ -8,11 +8,12 @@ import { useEditing } from './useEditing'
 const texts = budgetSettings.bank
 
 /**
- * « Débrancher », puis sa confirmation (spec du monde Budget, § 11.4 et § 11.6) : rien ne part avant le second « Débrancher ».
- * La confirmation se referme dès lors, le focus sur le premier bouton, occupé tant que l'écriture court ; « Annuler » le lui rend aussi.
+ * Un geste qui efface (« Débrancher », « Changer de banque »), puis sa confirmation (spec du monde Budget, § 11.2, § 11.4 et § 11.6) :
+ * rien ne part avant le second bouton. La confirmation se referme dès lors, le focus sur le premier bouton, occupé tant que l'écriture
+ * court ; « Annuler » le lui rend aussi.
  */
-export function Disconnect(props: { label?: string; confirm: Phrase; busy: boolean; pause?: boolean; onConfirm: () => void }) {
-  const { label, confirm, busy, pause = false, onConfirm } = props
+export function ConfirmedAction(props: { action: string; label?: string; confirm: Phrase; busy?: boolean; pause?: boolean; onConfirm: () => void }) {
+  const { action, label, confirm, busy = false, pause = false, onConfirm } = props
   const { editing, opener, open, close } = useEditing()
   const confirmation = useRef<HTMLFieldSetElement>(null)
   useEffect(() => {
@@ -21,7 +22,7 @@ export function Disconnect(props: { label?: string; confirm: Phrase; busy: boole
   return (
     <>
       <Button ref={opener} variant="blanc" size="petit" className="self-start" aria-label={label} aria-expanded={editing} busy={busy} pause={pause} onClick={open}>
-        {texts.disconnect}
+        {action}
       </Button>
       {editing && (
         <fieldset ref={confirmation} tabIndex={-1} className="flex flex-col gap-2.5 pt-1">
@@ -38,7 +39,7 @@ export function Disconnect(props: { label?: string; confirm: Phrase; busy: boole
                 onConfirm()
               }}
             >
-              {texts.disconnect}
+              {action}
             </Button>
             <Button variant="blanc" size="petit" className="flex-1" onClick={close}>
               {texts.cancel}
