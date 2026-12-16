@@ -132,7 +132,7 @@ export function KitchenScreen() {
           comme sur « Aujourd'hui », et collée en haut quand on défile : sous « Pendant ce temps », un téléphone ne la montrait pas. */}
       <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'bulle-collee text-texte'}>
         {notice !== null && notice.kind !== 'back_in_pause' && (
-          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} nameOf={nameOf} titleOf={titleOf} />
+          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} replanning={kitchen.replanning} nameOf={nameOf} titleOf={titleOf} />
         )}
       </Bubble>
 
@@ -540,15 +540,18 @@ interface NoticeSaidProps {
   notice: SaidNotice
   /** La fin prévue de l'écran lu, qui suit le recalcul parti après le geste. */
   finishAt: string | null
+  /** Le recalcul tourne encore : la fin lue est celle du plan d'avant. */
+  replanning: boolean
   nameOf: (cook: OtherCook) => string
   titleOf: (recipeId: string) => string
 }
 
 /**
  * Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. La fin
- * est celle de l'écran, pas celle de la réponse au geste : le recalcul la décale parfois juste après, et l'en-tête la redit.
+ * est celle de l'écran, pas celle de la réponse au geste : le recalcul la décale parfois juste après, et l'en-tête la redit. Tant qu'il
+ * tourne, elle n'est pas dite : ce serait l'heure du plan d'avant.
  */
-function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
+function NoticeSaid({ notice, finishAt, replanning, nameOf, titleOf }: NoticeSaidProps) {
   const replanned = 'finishAt' in notice
   return (
     <>
@@ -560,7 +563,7 @@ function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
             <span className="block">{gestureOf(step)}</span>
           </Fragment>
         ))}
-      {replanned && finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
+      {replanned && !replanning && finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
     </>
   )
 }

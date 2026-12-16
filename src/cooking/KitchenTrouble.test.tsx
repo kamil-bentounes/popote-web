@@ -229,6 +229,36 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     expect(api.departures).toEqual([])
   })
 
+  // Le recalcul part après la réponse : tant qu'il tourne, la fin lue est celle du plan d'avant, que la bulle ne dit pas (§ 11.4).
+  it('le plan se refait encore : la bulle dit le départ sans fin, puis la fin du plan refait', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1'), others: [lea] }) },
+      onDeparture: (_, change) => change('me', { others: [], replanning: true }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(more())
+    await user.click(await screen.findByRole('button', { name: 'Léa s’en va' }))
+    await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul.'))
+
+    api.change('me', { replanning: false, finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 30.'))
+  })
+
+  it('Léa s’en va de son téléphone pendant que le plan se refait : le mien attend sa fin pour la dire', async () => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [lea] }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [], replanning: true })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+    await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul.'))
+    api.change('me', { replanning: false, finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 30.'))
+  })
+
   it.each<[OtherCard, string]>([
     [{ step_id: 'l1', label_code: null, text: 'Prépare la sauce.' }, 'Prépare la sauce.'],
     [{ step_id: 'l1', label_code: 'preheat', text: null }, 'Préchauffer.'],

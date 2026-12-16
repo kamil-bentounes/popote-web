@@ -287,6 +287,7 @@ export function kitchen(
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
       progress: { done: done.size, total: steps.size },
       finish_at: new Date(START + Math.max(...[...present].map(minutesOf)) * 60_000).toISOString(),
+      replanning: false,
       others: others.map((cook) => {
         const theirs = currentOf(cook)
         return {
