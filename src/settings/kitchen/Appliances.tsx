@@ -126,17 +126,25 @@ interface CapacityFormProps {
 /** Le nombre qu'un appareil prend à la fois, de 1 à 8, écrit à « C'est bon ». */
 function CapacityForm({ appliance, writer, onWritten }: CapacityFormProps) {
   const [capacity, setCapacity] = useState(appliance.capacity ?? appliance.default_capacity)
+  const [fieldRefused, setFieldRefused] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const { pending, failure } = writer
   const sending = pending?.kind === 'appliance'
   const refused = failure?.change.kind === 'appliance' ? failure.error : undefined
   const unit = unitOf(appliance.code, capacity) ?? textes.atOnce
 
-  const confirm = () =>
+  const confirm = () => {
+    // Le champ refusé ne montre plus la valeur d'avant : l'écrire serait écrire autre chose que ce qu'on lit.
+    if (fieldRefused) {
+      field.current?.focus()
+      return
+    }
     writer.send({ kind: 'appliance', code: appliance.code, owned: true, capacity }, (kitchen) => {
       const written = kitchen.appliances.find(({ code }) => code === appliance.code)
       if (written !== undefined) onWritten(written)
     })
+  }
 
   const cancel = () => {
     writer.cancel()
@@ -154,6 +162,8 @@ function CapacityForm({ appliance, writer, onWritten }: CapacityFormProps) {
         outOfRangeMessage={textes.capacityRange}
         error={refused === undefined ? undefined : refusalText(refused)}
         onChange={setCapacity}
+        onRefusedChange={setFieldRefused}
+        fieldRef={field}
       />
       <Button ref={confirmButton} variant="jaune" busy={sending} pause={pending !== undefined && !sending} onClick={confirm}>
         {settings.kitchen.confirm}
