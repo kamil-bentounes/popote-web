@@ -10,7 +10,7 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 |---|---|---|---|
 | `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test`, build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
 | `secrets` | oui | oui | gitleaks |
-| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts (`--shard`) |
+| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation |
 | `banc` | sauté | oui | réussit si les quatre parts ont réussi |
 | `contrat-amont` | sauté | oui | rupture du contrat de `popote-api` (`docs/contrat.md`) ; avertissement sur une PR, rouge sur `main` |
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
@@ -78,9 +78,33 @@ jouant moins d'essais.
 au délai sur la même PR (#625), quand les deux autres finissaient en 9 à 15 min. Le banc joue donc en quatre parts. Chaque part dépose
 ses artefacts sous son numéro (`playwright-report-N`, `comparaison-N`, `captures-entrer-N`).
 
+**Moins de minutes-jobs** (16/12/2026). Mesure (`mesure-ci.py`, durée de chaque job) : avant, les 20 derniers runs de `main` (15 et
+16/12), médianes, sans `deploie-essai` (1,9 min, sur `main` seulement) ; après, le run complet de #953.
+
+| Minutes-jobs | Avant (médiane de 20) | Après (1 run) |
+|---|---|---|
+| parts du banc, dans l'ordre | 9,5 ; 9,9 ; 12,3 ; 13,5 | 10,2 ; 12,2 ; 9,0 ; 11,9 |
+| les quatre parts | 45,2 | 43,3 |
+| `front` | 7,5 | 7,4 |
+| les autres | 1,1 | 0,9 |
+| run complet, mêmes jobs | 55,9 | 51,5 |
+
+Ce qui a changé :
+- **Parts par projet** : téléphone, PC, et deux moitiés de l'iPhone (WebKit, deux fois plus lent), au lieu de quatre quarts égaux en nombre
+  d'essais : la part la plus lente passe de 13,5 à 12,2 min (somme estimée des durées d'essai par part : 27, 32, 22 et 31 min, au lieu de
+  21, 23, 26 et 42).
+- **Navigateurs en cache** (`~/.cache/ms-playwright`, clé : la version de Playwright) et Chromium sans interface seulement
+  (`--only-shell`) ; les paquets du système s'installent à chaque fois, ils font l'essentiel des 40 s.
+- **Build du banc sans `tsc -b`** : `front` vérifie les types du même commit.
+- **Banc choisi dans chaque part** : sur une PR qui ne change que la documentation (`docs/`, les `.md` de la racine), chaque part
+  s'arrête après sa première étape, réussie ; sur `main` et sur une PR `chore(train)`, tout joue. Sur les 100 dernières PR fusionnées,
+  2 l'auraient sauté.
+
+Les durées d'une même part varient de 30 % d'un runner à l'autre : sur un seul run, ces gains se distinguent mal du bruit. La division par
+deux n'est pas à portée sans jouer moins d'essais sur une PR : les essais font 39 des 43 minutes du banc.
+
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
-- **Cache des navigateurs Playwright** : sur les 46 s d'installation, 40 s sont des paquets système (`--with-deps`, surtout pour WebKit),
-  10 s le téléchargement des navigateurs ; le cache en ferait gagner 5 au mieux.
 - **Cache de `node_modules`** : 825 Mo à restaurer contre 12 s de `npm ci` sur le cache npm de `setup-node` : rien à gagner.
-- **Filtre de chemins** (docs seules : pas d'essais) : aucune des 80 dernières PR ne touchait que des docs.
+- **Filtre de chemins sur le workflow** (`paths-ignore`) : un workflow filtré ne rapporte pas `front` ni `secrets`, et la PR ne se
+  fusionne plus. La sélection se fait dans chaque part du banc (ci-dessus).
