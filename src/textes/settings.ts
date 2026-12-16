@@ -15,7 +15,6 @@ const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
 export const settings = {
   title: 'Réglages',
   back: 'Retour',
-  household: (name: string) => `Foyer ${name}`,
   unnamed: 'Sans prénom',
   bubble: { strong: 'Tout se règle ici.', after: 'Ou dis-le-moi, je le fais.' },
 
