@@ -194,6 +194,15 @@ describe('Ajouter (§ 11)', () => {
     expect(await verifieAxe(sheet())).toEqual([])
   })
 
+  it('« Le dire » s’écrit : seule la voix viendra plus tard, le champ marche dès maintenant', async () => {
+    answers({})
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: texts.add.tiles.say }))
+    expect(within(sheet()).getByText(plain(texts.add.say.voiceLater))).toBeVisible()
+    expect(within(sheet()).queryByText(plain(today.soon.listening))).toBeNull()
+  })
+
   it('dit ce que Popote a compris, une ligne par chose, et ne range rien avant « Ranger »', async () => {
     const received = answers({ read: () => HttpResponse.json(recap([PIZZAS, SKYR, COFFEE_LEFT, RICE_NOT_FOUND])) })
     const user = userEvent.setup()
@@ -450,7 +459,7 @@ describe('Ajouter (§ 11)', () => {
     ])
   })
 
-  it('un produit fini : « Plus de café. Je le mets sur la liste de courses ? », « Oui » l’y met', async () => {
+  it('un produit fini : « Plus de café. Sur la liste de courses ? », « Oui » l’y met', async () => {
     const finished: RecapItem = { ...COFFEE_LEFT, after: null }
     const offer = { product_id: COFFEE_ID, label: 'café', food_id: null }
     const received = answers({
@@ -1002,6 +1011,19 @@ describe('Le focus d’une étape à l’autre (§ 16)', () => {
     expect(within(sheet()).getByText('Plus de sucre.').closest('p')).toHaveFocus()
     await user.click(button(texts.add.yes))
     await waitFor(() => expect(statusOf('sucre : sur la liste de courses.')).toHaveFocus())
+  })
+
+  it('rangé, « Fermer » rend le focus au « + » du frigo qui avait ouvert la feuille', async () => {
+    answers({})
+    const user = userEvent.setup()
+    mount('/frigo')
+    await user.click(await screen.findByRole('link', { name: texts.add.open }))
+    await say(user)
+    await user.click(await within(sheet()).findByRole('button', { name: texts.add.ticket.store }))
+    await within(sheet()).findByText(/C’est rangé/)
+    await user.click(button(texts.add.close))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.add.title })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('link', { name: texts.add.open })).toHaveFocus())
   })
 
   it('l’issue inconnue cache « Ranger » : le focus va à « Réessayer »', async () => {

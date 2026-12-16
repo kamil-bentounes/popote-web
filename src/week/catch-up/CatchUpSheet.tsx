@@ -79,7 +79,7 @@ function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId:
         <Offer week={week} catchUp={catchUp} step={step} />
       ) : card === null ? (
         <>
-          <StepHeading id="done">{texts.catchUp.done}</StepHeading>
+          <StepHeading id="done">{only === undefined ? texts.catchUp.done : texts.catchUp.mealDone(momentIn(week.today, only.day, only.meal))}</StepHeading>
           <Button variant="blanc" onClick={singleTap(onClose)}>
             {texts.catchUp.close}
           </Button>

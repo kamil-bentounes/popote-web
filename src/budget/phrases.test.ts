@@ -118,6 +118,18 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
       expect(said(changes)).toBe('[Sam propose un changement.] Électricité : 65 € au lieu de 63,17 €. À partir de janvier : toi 357 €, Sam 714 €. D’accord ?')
     })
 
+    it('dit le rattrapage que ses virements comprennent, charge par charge (le premier mois d’une charge posée en cours de cycle)', () => {
+      const changes: ProposedChange[] = [{ type: 'charge_changed', charge_id: charge().id, before: electricity(6_000), after: electricity(6_500) }]
+      const catchUps = [
+        { charge_id: '00000000-0000-4000-8000-0000000000d7', label: 'Copropriété', amount: euros(16_000) },
+        { charge_id: '00000000-0000-4000-8000-0000000000d8', label: 'Taxe foncière', amount: euros(4_050) },
+      ]
+      expect(text(proposedBySam(), 'Léa', fromSam(changes, { new_shortfalls: catchUps }))).toBe(
+        '[Sam propose un changement.] Électricité : 65 € au lieu de 60 €. À partir de janvier : toi 357 €, Sam 714 €. En janvier, ils ' +
+          'comprennent 160 € de rattrapage pour Copropriété et 40,50 € pour Taxe foncière. D’accord ?',
+      )
+    })
+
     it.each<[string, ProposedChange, string]>([
       [
         'un nom changé, et son montant',

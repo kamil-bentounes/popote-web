@@ -141,7 +141,10 @@ export function dressingAndStoring(
         to_eat_before: { fridge: '2026-11-17', freezer: '2027-02-11' },
         placements: placements(),
         warnings: [],
-        pantry: { items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass', volume: false }], uncountable: 0 },
+        pantry: {
+          items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass', volume: false }],
+          uncountable: 0,
+        },
       } satisfies StoragePreview),
     ),
     http.put(`${API}/cooking-sessions/${id}/storage-placements`, async ({ request }) => {
