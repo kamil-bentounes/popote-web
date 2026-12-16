@@ -220,6 +220,57 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     ])
   })
 
+  // La carte touchée part avec son bouton : le focus ne retombe pas en haut de la page.
+  describe('le focus quand la carte touchée s’en va', () => {
+    const fewer = (rank: number) => screen.getByRole('button', { name: `Une part de moins pour «\u00a0Recette ${rank}\u00a0»` })
+    const change = (rank: number) => screen.getByRole('button', { name: `Changer «\u00a0Recette ${rank}\u00a0»` })
+
+    it('« Changer » : il va au « Changer » de la remplaçante', async () => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: [...RECIPES, householdRecipe(4)] })
+      fakeMenuProposals(server, api, { ranking: [FIRST], replacements: [menuItem(4, 1, { code: 'quick', minutes: 15 })] })
+      const { user } = mount(PROPOSED)
+
+      await user.click(await screen.findByRole('button', { name: 'Changer «\u00a0Recette 2\u00a0»' }))
+
+      await waitFor(() => expect(change(4)).toHaveFocus())
+    })
+
+    it('« − » à une part : il va au « − » de la carte suivante, ou de la précédente pour la dernière', async () => {
+      const ones = proposal(0, [menuItem(1, 1, { code: 'liked' }), menuItem(2, 4, { code: 'liked' }), menuItem(3, 1, { code: 'liked' })])
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking: [ones] })
+      const { user } = mount(PROPOSED)
+
+      await user.click(await screen.findByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
+      await waitFor(() => expect(fewer(2)).toHaveFocus())
+      await user.click(fewer(3))
+      await waitFor(() => expect(fewer(2)).toHaveFocus())
+    })
+
+    it('« − » à une part laisse une seule carte à une part : son « − » ne s’offre pas, il va à son « Changer »', async () => {
+      const ones = proposal(0, [menuItem(1, 1, { code: 'liked' }), menuItem(2, 1, { code: 'liked' })])
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking: [ones] })
+      const { user } = mount(PROPOSED)
+
+      await user.click(await screen.findByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
+
+      await waitFor(() => expect(change(2)).toHaveFocus())
+    })
+
+    it('posé ailleurs pendant la réponse, il y reste', async () => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: [...RECIPES, householdRecipe(4)] })
+      fakeMenuProposals(server, api, { ranking: [FIRST], replacements: [menuItem(4, 1, { code: 'quick', minutes: 15 })] })
+      const { user } = mount(PROPOSED)
+
+      await user.click(await screen.findByRole('button', { name: 'Changer «\u00a0Recette 2\u00a0»' }))
+      screen.getByRole('button', { name: 'Autre menu' }).focus()
+
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Recette 2' })).toBeNull())
+      expect(screen.getByRole('button', { name: 'Autre menu' })).toHaveFocus()
+    })
+  })
+
   it('« + » appuyé de nouveau avant la réponse ne part pas : une part de plus, pas deux', async () => {
     const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
     fakeMenuProposals(server, api, { ranking: [FIRST] })
