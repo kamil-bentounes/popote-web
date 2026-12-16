@@ -6,7 +6,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DishDetail, DishPortion } from '../../api/ressources/dish'
+import type { DishDetail, DishPortion, ReleasedMeal } from '../../api/ressources/dish'
 import type { FridgeView } from '../../api/ressources/fridge'
 import { creeRouteur } from '../../router'
 import { fridge as texts } from '../../textes/fridge'
@@ -1341,6 +1341,21 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       // « Corriger » de nouveau efface la phrase du geste d'avant.
       await user.click(button('Corriger'))
       expect(said()).toBe('')
+    })
+
+    it('un jour de cuisson qui rend une part prévue déjà à jeter : la fiche dit le repas qu’elle quitte (§ 4.2, § 9)', async () => {
+      const left = { day: '2026-11-17', meal: 'dinner', person_id: LEA } satisfies ReleasedMeal
+      correctionApi({
+        selection: () => [PLANNED],
+        gesture: () => HttpResponse.json({ dish: curryDetail({ portions: [MINE] }), week_patch: {}, released_meals: [left] }),
+      })
+      const { user } = await opensWith(PLANNED, MINE)
+
+      await corrects(user, 'Le jour de cuisson')
+      await user.click(await within(sheet()).findByRole('button', { name: 'lundi 9' }))
+      await user.click(button('Corriger 1 part'))
+
+      await waitFor(() => expect(said()).toBe('C’est corrigé. Je la retire du mardi soir de Léa.'))
     })
 
     it.each([

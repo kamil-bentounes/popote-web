@@ -8,9 +8,9 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 
 | Job | Brouillon | Prête, `main` | Contenu |
 |---|---|---|---|
-| `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test`, build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
+| `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test` (sur une PR ordinaire, les tests liés aux fichiers changés), build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
 | `secrets` | oui | oui | gitleaks |
-| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation |
+| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation, et pour l'iPhone sur toute PR ordinaire |
 | `banc` | sauté | oui | réussit si les quatre parts ont réussi |
 | `contrat-amont` | sauté | oui | rupture du contrat de `popote-api` (`docs/contrat.md`) ; avertissement sur une PR, rouge sur `main` |
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
@@ -102,6 +102,23 @@ Ce qui a changé :
 
 Les durées d'une même part varient de 30 % d'un runner à l'autre : sur un seul run, ces gains se distinguent mal du bruit. La division par
 deux n'est pas à portée sans jouer moins d'essais sur une PR : les essais font 39 des 43 minutes du banc.
+
+### Ne jouer que les essais liés (17/12/2026)
+
+Une PR ordinaire (ni `chore(train)`, ni changement de configuration) ne joue que les essais liés à ses fichiers changés ; la suite
+complète joue avant main : sur chaque train, sur chaque envoi sur `main` et chaque nuit (`schedule`, 1 h 47 UTC). Décision du 16/12/2026
+(Kamil), le pendant de celle de `popote-api` : vers `main`, seulement par trains. L'étape « Choisir » de `front` et de chaque part du banc
+lance `scripts/selection-du-banc.mjs` sur `git diff HEAD^1 HEAD` (la PR fusionnée avec main, moins main) :
+
+- **Vitest** : `vitest run --changed HEAD^1`, les tests qui importent un fichier changé, même de loin (le graphe des modules de Vite),
+  et les tests changés eux-mêmes ; s'il n'y en a aucun, l'étape réussit (`--passWithNoTests`).
+- **Banc** : le téléphone et le PC (Chromium) jouent en entier ; les deux parts de l'iPhone (WebKit) réussissent sans rien jouer.
+- **Suite complète**, dans le doute : un changement sous `.github/`, `contrat/`, de `package.json`, du fichier de verrouillage, de
+  `vite.config.ts` (la configuration de Vitest), de `playwright.config.ts`, d'un `tsconfig*.json`, de `src/test/setup.ts` ou du script
+  de choix lui-même.
+
+Aucun test n'est retiré, aucun seuil baissé : les contrôles `front`, `banc` et `resultat` gardent leur nom et réussissent. Le risque : une
+PR fusionnée seule, hors train, n'a joué que sa sélection ; le run de `main` qui suit joue tout.
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
