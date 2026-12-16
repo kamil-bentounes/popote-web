@@ -31,8 +31,11 @@ import { StorePlaces, type Place } from './StorePlaces'
 
 const texts = kitchen.storing
 
-/** Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage changé, le jour trop loin, l'écriture qui n'est pas partie. */
-export type StoringEvent = 'changed' | 'tooFar' | 'failed'
+/**
+ * Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage changé (`changedBy`, le prénom de l'autre quand l'API le dit),
+ * le jour trop loin, l'écriture qui n'est pas partie.
+ */
+export type StoringEvent = { changedBy: string | null } | 'tooFar' | 'failed'
 
 interface StoringCardProps {
   id: string
@@ -115,17 +118,17 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     scope: { id: `rangement-${id}` },
     retryDelay: delaiDeReprise,
     onSuccess: async (answer, { storage }) => {
-      if (answer === DRESSING_CHANGED) {
-        onEvent('changed')
-        await queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
-        return
-      }
       if (answer === COOKED_ON_INVALID) {
         backToToday()
         return
       }
       if ('storedBefore' in answer) {
         storedElsewhere(answer.storedBefore)
+        return
+      }
+      if ('changedBy' in answer) {
+        onEvent(answer)
+        await queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
         return
       }
       onStored({
@@ -155,7 +158,7 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     retryDelay: delaiDeReprise,
     onSuccess: (answer, { placements }) => {
       if (answer === null) return
-      if (answer === DRESSING_CHANGED) backToRead('changed')
+      if (answer === DRESSING_CHANGED) backToRead({ changedBy: null })
       else {
         version.current = answer.version
         setMoves((current) => (current?.placements === placements ? { placements, version: answer.version } : current))

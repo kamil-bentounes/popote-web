@@ -78,10 +78,15 @@ export const DRESSING_CHANGED = 'dressing_changed'
 // Un plat qui attend la balance se voit, lui aussi, à la relecture du dressage.
 const CHANGED = ['dressage_change', 'pesee_requise']
 
+/** « Tout ranger » refusé sur un dressage changé : `changedBy`, le prénom de l'autre qui l'a changé, quand l'API le dit. */
+export interface DressingChanged {
+  changedBy: string | null
+}
+
 /**
  * « Tout ranger » : chaque barquette, au frigo ou au congélateur, et le placard, en une écriture, toutes ou aucune. Rend les barquettes
  * rangées, les mêmes quand ce rangement l'était déjà (une réponse perdue) ; `storedBefore` quand un autre « Tout ranger » est passé
- * avant (`409 session_deja_rangee`) : rien de celui-ci n'est rangé. `DRESSING_CHANGED` quand l'écran n'était plus à jour,
+ * avant (`409 session_deja_rangee`) : rien de celui-ci n'est rangé. `DressingChanged` quand l'écran n'était plus à jour,
  * `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
  */
 export async function storeAll(id: string, storage: Storage, key: CleIdempotence) {
@@ -103,7 +108,8 @@ export async function storeAll(id: string, storage: Storage, key: CleIdempotence
       const storedBefore = storedOf((await answer).error)
       if (storedBefore !== null) return { storedBefore }
     }
-    if (CHANGED.some((code) => estRefus(error, 409, code))) return DRESSING_CHANGED
+    if (estRefus(error, 409, 'dressage_change')) return { changedBy: error.changedBy ?? null } satisfies DressingChanged
+    if (estRefus(error, 409, 'pesee_requise')) return { changedBy: null } satisfies DressingChanged
     if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
     throw error
   }

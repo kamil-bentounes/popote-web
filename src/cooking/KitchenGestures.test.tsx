@@ -8,7 +8,7 @@ import { verifieAxe } from '../test/axe'
 import { focusLikeBrowsers } from '../test/focus'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
-import { card, CURRY, fakeKitchen, kitchen, LEA_COOK, TOM } from '../test/kitchen'
+import { card, CURRY, fakeKitchen, kitchen, LEA_COOK, MY_COOK, TOM } from '../test/kitchen'
 import { ownerOf } from './kept-kitchen'
 import { useKitchenGestures } from './useKitchenGestures'
 
@@ -230,6 +230,40 @@ describe('« Fait » (§ 11.2)', () => {
     expect(said()).toBe('Le plan a changé. Regarde ta nouvelle carte.')
     expect(api.gestures).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
+  })
+
+  it('« Fait » d’un cuisinier noté parti n’écrit rien : la carte s’en va, et la bulle dit comment revenir', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onGesture: (_, change) => {
+        change('me', { current: null, my_cook_id: null, my_absent_cook_id: MY_COOK })
+        return problem(409, 'cuisinier_absent')
+      },
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(done())
+
+    await waitFor(() => expect(said()).toBe('Tu n’es pas en cuisine : « Je suis là ! » t’y remet.'))
+    expect(screen.queryByRole('button', { name: 'Fait' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Je suis là\u202f!' })).toBeInTheDocument()
+    expect(api.gestures).toHaveLength(1)
+  })
+
+  it('le « Fait » d’un autre cuisinier noté parti ne dit pas « Tu » : c’est lui qui n’est plus en cuisine', async () => {
+    const { user } = open({
+      screens: {
+        me: kitchen({ current: card('c1'), others: [tom()] }),
+        [TOM]: kitchen({ current: card('t1', { text: 'Lave la salade.' }) }),
+      },
+      onGesture: (_, change) => {
+        change('me', { others: [] })
+        return problem(409, 'cuisinier_absent')
+      },
+    })
+    await gesture('Lave la salade.')
+    await user.click(done('Fait, pour Tom'))
+
+    await waitFor(() => expect(said()).toBe('Ce cuisinier n’est plus en cuisine.'))
   })
 
   it('« Fait » refusé par un plan refait qui déplace la fin de plus de 5 min : la bulle dit « Le plan a changé. », pas la fin', async () => {

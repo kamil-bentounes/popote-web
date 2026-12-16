@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { oublieLaSession, retiensLaSession } from '../etats/session-vue'
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { legal } from '../textes/legal'
@@ -140,13 +141,49 @@ describe('la porte', () => {
     expect(appels).toBe(1)
   })
 
-  it('« trop de demandes » : dit combien de temps attendre, sous le champ', async () => {
+  it('« trop de demandes » : une note dit le temps qu’il reste, le champ reste juste, « Continuer » attend pour cette adresse', async () => {
     const user = userEvent.setup()
-    serveur.use(http.post(`${API}/login-codes`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })))
+    let appels = 0
+    serveur.use(http.post(`${API}/login-codes`, () => ((appels += 1), refuse(429, 'trop_de_demandes', { 'Retry-After': '900' }))))
+    monte('/entrer')
+    const champ = await screen.findByLabelText(entrer.email)
+    await user.type(champ, 'sam@exemple.fr')
+    const continuer = screen.getByRole('button', { name: entrer.continuer })
+    await user.click(continuer)
+    expect(await screen.findByText(entrer.tropDeDemandes('15 minutes'))).toHaveRole('status')
+    expect(champ).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(continuer).toHaveAttribute('aria-disabled', 'true')
+    expect(continuer).toHaveFocus()
+    await user.click(continuer)
+    expect(appels).toBe(1)
+    // La pause est celle de cette adresse : une autre se demande (l'API dira si elle est en pause aussi).
+    await user.type(champ, 'm')
+    expect(continuer).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByText(entrer.sansMotDePasse)).toBeInTheDocument()
+  })
+
+  it('« trop de demandes » : la note décompte, à la minute au-dessus (jamais une attente plus courte que la vraie)', async () => {
+    const user = userEvent.setup()
+    serveur.use(http.post(`${API}/login-codes`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '61' })))
     monte('/entrer')
     await user.type(await screen.findByLabelText(entrer.email), 'sam@exemple.fr')
     await user.click(screen.getByRole('button', { name: entrer.continuer }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(entrer.tropDeDemandes('15 minutes'))
+    expect(await screen.findByText(entrer.tropDeDemandes('2 minutes'))).toHaveRole('status')
+    expect(await screen.findByText(entrer.tropDeDemandes('1 minute'), {}, { timeout: 3000 })).toHaveRole('status')
+  })
+
+  it('« trop de demandes » : la pause finie, la note d’avant revient et « Continuer » redemande', async () => {
+    const user = userEvent.setup()
+    let appels = 0
+    serveur.use(http.post(`${API}/login-codes`, () => ((appels += 1), refuse(429, 'trop_de_demandes', { 'Retry-After': '1' }))))
+    monte('/entrer')
+    await user.type(await screen.findByLabelText(entrer.email), 'sam@exemple.fr')
+    await user.click(screen.getByRole('button', { name: entrer.continuer }))
+    await screen.findByText(entrer.tropDeDemandes('1 minute'))
+    await screen.findByText(entrer.sansMotDePasse, {}, { timeout: 3000 })
+    await user.click(screen.getByRole('button', { name: entrer.continuer }))
+    expect(appels).toBe(2)
   })
 
   it('un 422 dit que l’adresse est mal formée ; une panne dit la phrase commune, jamais celle du serveur', async () => {
@@ -589,6 +626,44 @@ describe('le code', () => {
     expect(champDuCode()).toHaveAttribute('readonly')
   })
 
+  it('pause d’un nouveau code (429) : le code déjà reçu fait encore entrer ; le focus va aux cases, qui disent la pause à la minute', async () => {
+    const user = userEvent.setup()
+    let demandes = 0
+    serveur.use(
+      http.post(`${API}/login-codes`, () =>
+        (demandes += 1) === 1 ? HttpResponse.json({ ...DEMANDE, resend_after_s: 0 }, { status: 202 }) : refuse(429, 'trop_de_demandes', { 'Retry-After': '665' }),
+      ),
+      http.post(`${API}/sessions`, () => HttpResponse.json({ id: 's1' }, { status: 201 })),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = await versLeCode(user)
+    ;(await screen.findByRole('button', { name: entrer.nouveauCode })).focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText(entrer.pause('12 minutes'))).toBeInTheDocument()
+    expect(champDuCode()).toHaveFocus()
+    expect(champDuCode()).toHaveAccessibleDescription(entrer.pause('12 minutes'))
+    expect(champDuCode()).not.toHaveAttribute('readonly')
+    await user.type(champDuCode(), '482913')
+    expect(await screen.findByText(plain(entrer.codeJuste))).toBeInTheDocument()
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/'), { timeout: 3000 })
+  })
+
+  it('la pause d’un nouveau code finie : le renvoi revient, et les chiffres déjà tapés restent', async () => {
+    const user = userEvent.setup()
+    let demandes = 0
+    serveur.use(
+      http.post(`${API}/login-codes`, () =>
+        (demandes += 1) === 1 ? HttpResponse.json({ ...DEMANDE, resend_after_s: 0 }, { status: 202 }) : refuse(429, 'trop_de_demandes', { 'Retry-After': '1' }),
+      ),
+    )
+    await versLeCode(user)
+    await user.type(champDuCode(), '48')
+    await user.click(await screen.findByRole('button', { name: entrer.nouveauCode }))
+    await screen.findByText(entrer.pause('1 minute'))
+    expect(await screen.findByRole('button', { name: entrer.nouveauCode }, { timeout: 3000 })).toBeInTheDocument()
+    expect(champDuCode()).toHaveValue('48')
+  })
+
   it('une panne (503) dit la phrase commune dans une alerte, et le code reste à retaper', async () => {
     const user = userEvent.setup()
     serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => new HttpResponse(null, { status: 503 })))
@@ -682,7 +757,7 @@ describe('le code', () => {
     )
     await versLeCode(user)
     await user.type(champDuCode(), '482913')
-    await screen.findByText(entrer.pause('1 seconde'))
+    await screen.findByText(entrer.pause('1 minute'))
     await waitFor(() => expect(champDuCode()).not.toHaveAttribute('readonly'), { timeout: 3000 })
     expect(champDuCode()).toHaveValue('')
     expect(champDuCode()).toHaveFocus()
@@ -754,6 +829,52 @@ describe('l’empreinte après le code', () => {
     await user.type(champDuCode(), '482913')
     await screen.findByText(entrer.pause('15 minutes'))
     expect(screen.queryByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeNull()
+  })
+})
+
+describe('la porte, une session vue sur cet appareil', () => {
+  beforeEach(() => {
+    retiensLaSession()
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+  })
+  afterEach(() => oublieLaSession())
+
+  it('ouverte : mène à l’adresse demandée, sans laisser la porte dans l’historique', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur, history } = monte('/entrer?retour=%2Fbudget')
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    expect(screen.queryByLabelText(entrer.email)).toBeNull()
+    expect(history.length).toBe(1)
+  })
+
+  it('ouverte, sans adresse demandée : l’accueil', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = monte('/entrer')
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeInTheDocument()
+    expect(routeur.state.location.href).toBe('/')
+  })
+
+  it('fermée depuis, `moi` encore en cache (« Me déconnecter » part avant de vider le cache) : la porte relit `moi` et reste', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = monte('/')
+    await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })
+    serveur.use(http.get(`${API}/me`, () => refuse(401, 'session_fermee')))
+    await act(() => routeur.navigate({ to: '/entrer' }))
+    expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/entrer')
+  })
+
+  it.each([
+    ['fermée (401)', () => refuse(401, 'non_authentifie')],
+    ['l’API en panne (503)', () => refuse(503, 'indisponible')],
+    ['sans réseau', () => HttpResponse.error()],
+  ])('%s : la porte, d’une seule lecture, l’adresse demandée gardée', async (_cas, reponse) => {
+    let lectures = 0
+    serveur.use(http.get(`${API}/me`, () => ((lectures += 1), reponse())))
+    const { routeur } = monte('/entrer?retour=%2Fbudget')
+    expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
+    expect(routeur.state.location.search).toEqual({ retour: '/budget' })
+    expect(lectures).toBe(1)
   })
 })
 

@@ -1,13 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useId, useState } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
 import { dayOptions, type Day, type DayGauges, type DayLine } from '../../api/ressources/day'
 import type { Today } from '../../api/ressources/today'
 import { weekOptions, type Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { JourneyView } from '../../today/Journey'
-import { PopoteSheet } from '../../today/PopoteSheet'
-import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
 import { Coche, Fleche } from '../../ui/icones'
@@ -18,6 +16,7 @@ import { catchUpName, type CatchUpMeal } from '../catch-up/useCatchUp'
 import { formatLongDay } from '../days'
 import { EatMore } from '../eat-more/EatMore'
 import { momentIn, restIn } from '../meal/phrases'
+import { SaySheet } from '../meal/SaySheet'
 import { WriteLine } from '../meal/WriteLine'
 import { planName } from '../phrases'
 import { PersonToggle } from '../Toggle'
@@ -34,17 +33,29 @@ const firstReadOnly = (_error: Error, query: { state: { data: unknown } }) => qu
 /** Le détail d'un jour (§ 6), pour moi ou l'autre membre du foyer : ses jauges, ses trois blocs, et ce qui s'y change encore. */
 export function DayScreen({ date }: { date: string }) {
   const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
+  const title = useDayTitle(week, date)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   return (
     <Screen className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 p-4">
       <header className="flex items-center gap-2">
         <Link to="/semaine" activeOptions={{ exact: true }} aria-label={texts.backToWeek} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
           <Fleche className="size-5 rotate-180" />
         </Link>
-        <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.day.title(formatLongDay(date))}</h1>
+        {/* Marqué, le titre s'allonge : il passe à la ligne plutôt que de sortir de l'écran. */}
+        <h1 ref={titleRef} tabIndex={-1} className="pastille min-h-11.5 bg-papier px-4 py-2 text-bouton font-extrabold text-wrap shadow-dur-petit outline-none">
+          {title}
+        </h1>
       </header>
-      {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}
+      {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} titleRef={titleRef} />}
     </Screen>
   )
+}
+
+/** Le titre du jour ; marqué « je ne note pas » (§ 16), il le dit. Il lit mon jour, celui que `DayOf` montre d'abord. */
+function useDayTitle(week: Week | undefined, date: string) {
+  const marked = useQuery({ ...dayOptions(date, week?.me ?? ''), enabled: week !== undefined, select: (read) => read.marked }).data === true
+  const title = formatLongDay(date)
+  return marked ? texts.day.markedTitle(title) : texts.day.title(title)
 }
 
 /**
@@ -54,9 +65,13 @@ export function DayScreen({ date }: { date: string }) {
 export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void }) {
   const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
   const [open, setOpen] = useState(true)
+  const title = useDayTitle(week, date)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   return (
-    <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={texts.day.title(formatLongDay(date))}>
-      <div className="mt-4 flex flex-col gap-4">{week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}</div>
+    <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={title} titleRef={titleRef}>
+      <div className="mt-4 flex flex-col gap-4">
+        {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} titleRef={titleRef} />}
+      </div>
       <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
         {texts.backToWeek}
       </button>
@@ -64,7 +79,7 @@ export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void 
   )
 }
 
-function DayOf({ week, date }: { week: Week; date: string }) {
+function DayOf({ week, date, titleRef }: { week: Week; date: string; titleRef: RefObject<HTMLHeadingElement | null> }) {
   const [personId, setPersonId] = useState(week.me)
   const options = dayOptions(date, personId)
   const read = useQuery({ ...options, throwOnError: firstReadOnly }).data
@@ -88,6 +103,8 @@ function DayOf({ week, date }: { week: Week; date: string }) {
     },
     // Le « rien » retiré, son « Retirer » va partir avec lui : le focus va au bloc du repas.
     nothingRemoved: focusBlock,
+    // § 16 : le jour marqué ou démarqué, le focus va au titre qui le dit.
+    marked: () => titleRef.current?.focus(),
   })
   const openedLine = opened === null ? null : rereadOf(read, opened.line)
   // La ligne retirée n'est plus là pour reprendre le focus : il va au bloc qui la portait.
@@ -155,20 +172,19 @@ function DayOf({ week, date }: { week: Week; date: string }) {
         <EstimateSheet line={rereadOf(read, estimate.line).line} writes={writes} open={estimate.open} onClose={closeEstimate} afterClose={afterEstimate} />
       )}
       {saying !== null && read !== undefined && (
-        <PopoteSheet
-          open={saying.open}
-          onClose={closeSaying}
-          heading={{
-            title: todayTexts.other.title,
-            line: texts.catchUp.sayLine(saying.block === 'rest' ? restIn(week.today, read.day) : momentIn(week.today, read.day, saying.block), name),
-          }}
-          shortcuts={null}
+        <SaySheet
+          me={week.me}
           target={{
             day: read.day,
-            meal: saying.block,
-            portion_id: saying.block === 'rest' ? null : plannedPortion(read.blocks[saying.block].meal),
-            ...(personId === week.me ? {} : { person_id: personId }),
+            block: saying.block,
+            portionId: saying.block === 'rest' ? null : plannedPortion(read.blocks[saying.block].meal),
+            personId,
           }}
+          when={saying.block === 'rest' ? restIn(week.today, read.day) : momentIn(week.today, read.day, saying.block)}
+          name={name}
+          open={saying.open}
+          onClose={closeSaying}
+          onNoted={closeSaying}
         />
       )}
       {catchUp !== null && (
@@ -338,7 +354,7 @@ function BlockView({
       ) : nothingEaten ? null : plan !== null ? (
         <p className="wrap-anywhere">{texts.day.planned(planName(plan))}</p>
       ) : (
-        <p className="text-note">{texts.day.nothing}</p>
+        <p className="text-note">{read.future ? texts.day.nothingPlanned : texts.day.nothing}</p>
       )}
       <div className="flex flex-wrap gap-2">
         {block !== 'rest' && <MealAction meal={block} read={read} name={name} writable={writable} actions={actions} />}
@@ -405,11 +421,11 @@ function LineRow({ line, block, writable, actions }: { line: DayLine; block: Blo
   return (
     <li className="flex items-center gap-2">
       {isEditable(line, writable) ? (
-        <button type="button" className="min-h-11 min-w-0 flex-auto text-left" onClick={() => actions.openLine(line, block)}>
+        <button type="button" className="min-h-11 min-w-0 flex-auto text-left wrap-anywhere" onClick={() => actions.openLine(line, block)}>
           {content}
         </button>
       ) : (
-        <p className="min-w-0 flex-auto">{content}</p>
+        <p className="min-w-0 flex-auto wrap-anywhere">{content}</p>
       )}
       {line.estimated && (
         <>

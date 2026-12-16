@@ -20,12 +20,17 @@ const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household:
 const ID = '00000000-0000-4000-8000-0000000000d1'
 const RECIPE_ID = '00000000-0000-4000-8000-000000000001'
 
+// Popote répond ; `resting()` la met au repos (P9).
+const AVAILABLE = { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }
+const resting = () => serveur.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...AVAILABLE, available: false, mode: 'rest' })))
+
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   onlineManager.setOnline(true)
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    http.get(`${API}/assistant/limite`, () => HttpResponse.json(AVAILABLE)),
     // Aucune session au menu : une recette gardée ne demande pas « Je l'ajoute à la session ? ».
     http.get(`${API}/cooking/state`, () => HttpResponse.json({ bubble: { situation: 'nothing' }, ringing: [], sessions: [] })),
   )
@@ -569,6 +574,14 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(within(found).getByRole('button', { name: 'chèvre frais' }))
 
     await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer: { kind: 'food', food_id: 'f9' } }]))
+  })
+
+  it('une recette écrite soi-même demande ses parts sans dire « Ce n’était pas écrit »', async () => {
+    fakeApi({ ...GRATIN, source: 'manual', servings: null, questions: [{ id: 'q', kind: 'servings', choices: [2, 4, 6, 8] }] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(read(question().querySelector('p'))).toBe('Pour combien de parts ?')
   })
 
   it('« Un filet (pas compté) » répond que la ligne ne compte pas', async () => {
@@ -1639,6 +1652,20 @@ describe('« Dire ce qui ne va pas » (spec § 8.4)', () => {
     expect(within(ticket()).queryByText('un zeste de bonheur')).toBeNull()
     expect(field()).toHaveValue('')
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('Popote au repos : « Corriger » est éteint, l’écran dit pourquoi, et rien ne part', async () => {
+    resting()
+    fakeApi(DONE, FIXED)
+    const sent = adjustments(fixed())
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await waitFor(() => expect(field()).toBeDisabled())
+    expect(field()).toHaveAccessibleDescription('Je me repose\u202f: je ne corrige plus la recette pour l’instant. Tu peux la corriger toi-même, ligne par ligne.')
+    expect(screen.getByRole('button', { name: 'Corriger' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Corriger' }))
+    expect(sent).toEqual([])
   })
 
   it('dit les changements au pluriel, et qu’aucun n’a eu lieu', async () => {

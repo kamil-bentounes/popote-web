@@ -839,6 +839,8 @@ export class WeekWorld {
       return route.fulfill({ status: 201, json: this.answerFate(fate, waiting.person, answer.fate, person) })
     }
     if (path === '/household') return route.fulfill({ json: this.household(person) })
+    // Les scénarios de la semaine n'ont aucune habitude : la saisie d'un repas n'offre que les plats du frigo.
+    if (path === '/me/habits') return route.fulfill({ json: { items: [], next_cursor: null } satisfies Schemas['Page_Habit_'] })
     if (path === '/me/today') {
       return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), chore: this.askFate(person), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
     }

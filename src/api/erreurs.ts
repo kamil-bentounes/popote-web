@@ -48,6 +48,7 @@ export type DonneesErreurApi = {
   errors?: readonly ErreurDeChamp[]
   retryApresS?: number
   hostFirstName?: string
+  changedBy?: string
   neededByRecipes?: readonly string[]
   existingId?: string
   why?: string
@@ -71,6 +72,8 @@ export class ErreurApi extends Error {
   readonly retryApresS?: number
   /** Le prénom de l'hôte, que l'API joint au `410 invitation_expiree` d'un lien d'invitation : la personne sait qui prévenir. */
   readonly hostFirstName?: string
+  /** Le prénom de l'autre qui vient de changer le dressage, que l'API joint au `409 dressage_change` de « Tout ranger ». */
+  readonly changedBy?: string
   /** Les recettes des étapes qui attendent l'étape qu'un `409 etape_non_passable` refuse de passer (« la sauce en a besoin »). */
   readonly neededByRecipes?: readonly string[]
   /**
@@ -102,6 +105,7 @@ export class ErreurApi extends Error {
     this.errors = donnees.errors
     this.retryApresS = donnees.retryApresS
     this.hostFirstName = donnees.hostFirstName
+    this.changedBy = donnees.changedBy
     this.neededByRecipes = donnees.neededByRecipes
     this.existingId = donnees.existingId
     this.why = donnees.why
@@ -216,6 +220,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     errors: lisErreursDeChamp(probleme?.errors),
     retryApresS: lisRetryApres(response.headers.get('Retry-After'), maintenant),
     hostFirstName: texteBorne(probleme?.host_first_name),
+    changedBy: texteBorne(probleme?.changed_by),
     neededByRecipes: lisRecettesEnAttente(probleme?.needed_by),
     existingId: motif(probleme?.id, UUID) ?? motif(probleme?.recipe_id, UUID),
     why: motif(probleme?.why, CODE),

@@ -79,6 +79,7 @@ export const addRecipe = {
     remove: (count: number) => `Retirer la page ${count}`,
     preparing: 'Je prépare la photo…',
     tooMany: 'Trois photos au plus\u202f: retires-en une pour en ajouter une autre.',
+    kept: (count: number) => `Trois photos au plus\u202f: j’ai gardé ${count === 1 ? 'la première' : `les ${count} premières`}.`,
     unreadable: 'Je ne sais pas ouvrir cette photo. Choisis-en une autre.',
     tooHeavy: 'Cette photo est trop lourde, même réduite. Choisis-en une autre.',
     tooHeavyTogether: 'Ces photos sont trop lourdes ensemble\u202f: retires-en une.',
@@ -150,6 +151,8 @@ export interface AdjustWords {
   help: string
   send: string
   refused: { empty: string; tooLong: string }
+  /** Ce qui se dit sous le champ éteint quand Popote se repose (P9) : l'API refuserait la réécriture. */
+  resting: string
 }
 
 const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne\u202f:', after: ' essaie une autre envie.' }
@@ -165,6 +168,8 @@ export const invention = {
   heading: 'Inventer une recette',
   back: 'Retour à l’ajout',
   hello: { strong: 'Une envie\u202f?', after: ' Dis-moi, je t’invente une recette.' },
+  // Proposé : au repos (P9), l'invention échouerait, et « Réessaie dans un instant » échouerait encore.
+  resting: { strong: 'Je me repose.', after: ' Je n’invente plus pour l’instant\u202f: tout le reste de l’appli marche.' },
   // Proposé : la spec ne dit pas la question des pastilles, que la bulle pose déjà.
   scopes: 'Avec quoi\u202f?',
   scope: { fridge: 'Avec mon frigo', plus3: '+ 3 courses', free: 'Libre' } satisfies Record<Scope, string>,
@@ -190,6 +195,8 @@ export const invention = {
     help: 'Par exemple\u202f: sans crème.',
     send: 'Ajuster',
     refused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
+    // Proposé.
+    resting: 'Je me repose\u202f: je n’ajuste plus la recette pour l’instant. Tu peux déjà la garder.',
   } satisfies AdjustWords,
   adjusted: (phrase: string, changes: readonly DraftChange[]): Said => {
     const made = madeChanges(changes)
@@ -249,6 +256,8 @@ export const fix = {
     help: 'Par exemple\u202f: tu as coupé l’étape 3 en deux.',
     send: 'Corriger',
     refused: { empty: 'Dis-moi ce qui ne va pas.', tooLong: 'Ce qui ne va pas en 300 caractères au plus.' },
+    // Proposé.
+    resting: 'Je me repose\u202f: je ne corrige plus la recette pour l’instant. Tu peux la corriger toi-même, ligne par ligne.',
   } satisfies AdjustWords,
   fixing: 'Je corrige…',
   recap: (changes: readonly DraftChange[]): Said => {
@@ -373,6 +382,8 @@ const CHECK: Record<CheckCode, string> = {
  */
 export const draftQuestions = {
   servings: { strong: 'Pour combien de parts\u202f?', after: ' Ce n’était pas écrit.' },
+  // Proposé : une recette qu'on écrit soi-même n'a rien eu à lire.
+  servingsToWrite: { strong: 'Pour combien de parts\u202f?', after: '' },
   // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
   confirmFood: (line: string): Said => ({ strong: `«\u00a0${line}\u00a0»\u202f: lequel de ces aliments\u202f?`, after: '' }),
   // Proposé : sans aucun aliment à proposer, on cherche d'emblée.

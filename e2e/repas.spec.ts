@@ -20,7 +20,7 @@ const sansViolation = async (page: Page) => expect((await new AxeBuilder({ page 
 
 test.use({ serviceWorkers: 'block' })
 
-test('changer un repas : sa feuille, un autre plat, un seul envoi ; Popote dit quand sortir et prend le focus', async ({ page, context, browserName }, testInfo) => {
+test('changer un repas : sa feuille, un autre plat, un seul envoi ; Popote dit quand sortir, le focus au repas changé', async ({ page, context, browserName }, testInfo) => {
   const envois = await simuleLesRepas(context)
   // Sous WebKit, une capture glisse un `<style>` que la CSP refuse (voir semaine.spec.ts) : les autres navigateurs la donnent.
   const capture = async (nom: string) => {
@@ -66,8 +66,8 @@ test('changer un repas : sa feuille, un autre plat, un seul envoi ; Popote dit q
   const bulle = page.getByRole('status').filter({ hasText: 'Curry mardi soir.' })
   await expect(bulle).toHaveText('Curry mardi soir. À sortir demain soir, du coup.')
   await expect(feuille).toBeHidden()
-  await expect(page.locator('.bulle :focus, .bulle:focus')).toHaveCount(1)
-  await expect(jours.getByRole('button', { name: /^mardi 17, soir : Curry, pour Sam et Léa/ })).toBeVisible()
+  // § 12 : un choix dans la feuille d'un repas rend le focus à la carte de ce repas ; la bulle dit la suite sans le prendre.
+  await expect(jours.getByRole('button', { name: /^mardi 17, soir : Curry, pour Sam et Léa/ })).toBeFocused()
   expect(envois).toHaveLength(1)
   expect(envois[0]?.chemin).toBe('/meal-changes')
   expect(envois[0]?.cle).toMatch(/^"[0-9a-f-]{36}"$/)

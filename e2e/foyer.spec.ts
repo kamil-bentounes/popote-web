@@ -175,14 +175,17 @@ test('renvoyer trop tôt : « Renvoyer dans 9 min », le bouton garde le focus',
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 429/)])
 })
 
-test('copier le lien : le presse-papiers le reçoit et la marmite le dit', async ({ page, context, browserName }) => {
+test('copier le lien : le presse-papiers le reçoit, et le bloc le dit à côté du geste, sans défiler', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'seul Chromium laisse un essai lire le presse-papiers')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await simuleLApi(page, { invitations: [invitationDeLea()] })
   await page.goto('/foyer')
   const copier = page.getByRole('button', { name: 'Copier le lien' })
   await copier.click()
-  await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Il faudra taper un code reçu par mail.' })).toBeVisible()
+  const confirmation = page.getByRole('status').filter({ hasText: 'Lien copié. Celui du mail ne marche plus : avec celui-ci, il faudra taper un code reçu par mail.' })
+  await expect(confirmation).toBeInViewport({ ratio: 1 })
+  const [bouton, texte] = await Promise.all([copier.boundingBox(), confirmation.boundingBox()])
+  expect(texte!.y - (bouton!.y + bouton!.height)).toBeLessThan(80)
   await expect(copier).toBeFocused()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(LIEN)
 })

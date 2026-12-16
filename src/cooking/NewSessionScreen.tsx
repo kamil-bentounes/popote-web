@@ -1,5 +1,6 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { isTarget } from '../api/ressources/cooking'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
@@ -58,9 +59,13 @@ export function NewSessionScreen() {
     if (menuOpen && (document.activeElement === null || document.activeElement === document.body)) resume.current?.focus()
   }, [menuOpen])
 
+  // « Autre » ouvre son champ et y met le focus : au clavier, ce qu'on tape ensuite y va.
   const pick = (next: number | 'other') => {
-    setChoice(next)
-    setTried(false)
+    flushSync(() => {
+      setChoice(next)
+      setTried(false)
+    })
+    if (next === 'other') otherField.current?.focus()
   }
   const open = (reuse: boolean, propose: boolean) => {
     if (target === null) {
@@ -99,17 +104,26 @@ export function NewSessionScreen() {
             {texts.target.other}
           </Pill>
         </fieldset>
+        {/* Entrée dans le champ le vérifie : les parts dites, ou l'erreur, sans attendre « Je choisis ». */}
         {choice === 'other' && (
-          <Field
-            ref={otherField}
-            label={texts.target.otherLabel}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            erreur={tried && target === null ? texts.target.outOfBounds : undefined}
-          />
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              setTried(true)
+            }}
+          >
+            <Field
+              ref={otherField}
+              label={texts.target.otherLabel}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              erreur={tried && target === null ? texts.target.outOfBounds : undefined}
+            />
+          </form>
         )}
         {/* Toujours montée, cachée tant qu'elle n'a rien à dire : une région annoncée doit exister avant son texte. */}
         <Bubble announce className={classes('text-texte', said === null && 'sr-seul')}>

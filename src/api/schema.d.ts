@@ -2106,7 +2106,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même `key` rend les mêmes `portion_ids`. `409 session_deja_rangee` (avec `stored`, ce qui est rangé et par qui) quand un autre « Tout ranger » l'a rangée : rien de celui-ci ne se range. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -5156,7 +5156,10 @@ export interface components {
              * @enum {string}
              */
             mode: "finish" | "on_account" | "whole_month" | "not_started";
-            /** Note */
+            /**
+             * Note
+             * @description Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.
+             */
             note: ("awaiting_both_transfers" | "missing_other_transfer" | "other_paid_missing_mine" | "both_received_covered") | null;
             /**
              * Partial
@@ -9177,8 +9180,6 @@ export interface components {
              * @description Les recettes cuites, dans l'ordre du menu.
              */
             recipes: components["schemas"]["DressedRecipe"][];
-            /** @description Rangée (« Tout ranger », d'un téléphone ou de l'autre) : ce qui l'est ; nul avant. */
-            stored: components["schemas"]["DressingStored"] | null;
             /**
              * Version
              * @description La version du dressage, à rendre dans `If-Match: "v<version>"`.
@@ -9246,25 +9247,6 @@ export interface components {
              * Format: uuid
              */
             person_id: string;
-        };
-        /** DressingStored */
-        DressingStored: {
-            /**
-             * Cooked On
-             * Format: date
-             * @description « Cuit le » : le jour que le rangement leur a donné.
-             */
-            cooked_on: string;
-            /**
-             * Portions
-             * @description Le nombre de barquettes rangées.
-             */
-            portions: number;
-            /**
-             * Stored By
-             * @description Le prénom de qui a tout rangé ; nul si c'est l'appelant, ou s'il est inconnu.
-             */
-            stored_by: string | null;
         };
         /** DurationDecision */
         DurationDecision: {
@@ -16747,6 +16729,11 @@ export interface components {
              */
             kind: "plan" | "review" | "leftover" | "leftover_rule";
             /**
+             * New Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.
+             */
+            new_shortfalls: components["schemas"]["ManqueDEcheance"][];
+            /**
              * New Transfers
              * @description Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).
              */
@@ -21335,6 +21322,11 @@ export interface components {
             received: components["schemas"]["Montant"];
             /** Received On */
             received_on: string | null;
+            /**
+             * Reminded Today
+             * @description Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.
+             */
+            reminded_today: boolean;
             /**
              * Seat Id
              * Format: uuid

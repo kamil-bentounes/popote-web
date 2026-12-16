@@ -10,6 +10,7 @@ import { useFoyer } from '../api/ressources/foyer'
 import { moiOptions, useChangementDePrenom, useMoi } from '../api/ressources/moi'
 import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { phraseDErreur } from '../etats/phrase-erreur'
+import { oublieLaSession } from '../etats/session-vue'
 import { useAnnonce } from '../etats/useAnnonce'
 import { compte as textes } from '../textes/compte'
 import { Avatar } from '../ui/Avatar'
@@ -358,6 +359,7 @@ function MeDeconnecter() {
       }
     }
     await forgetEveryKitchen()
+    oublieLaSession()
     await navigate({ to: '/entrer', replace: true })
     queryClient.clear()
   }

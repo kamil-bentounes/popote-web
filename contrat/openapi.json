@@ -94,6 +94,7 @@
                 "type": "null"
               }
             ],
+            "description": "Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.",
             "title": "Note"
           },
           "partial": {
@@ -9083,17 +9084,6 @@
             "title": "Recipes",
             "type": "array"
           },
-          "stored": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DressingStored"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Rangée (« Tout ranger », d'un téléphone ou de l'autre) : ce qui l'est ; nul avant."
-          },
           "version": {
             "description": "La version du dressage, à rendre dans `If-Match: \"v<version>\"`.",
             "title": "Version",
@@ -9102,8 +9092,7 @@
         },
         "required": [
           "version",
-          "recipes",
-          "stored"
+          "recipes"
         ],
         "title": "Dressing",
         "type": "object"
@@ -9233,40 +9222,6 @@
           "grams"
         ],
         "title": "DressingShare",
-        "type": "object"
-      },
-      "DressingStored": {
-        "properties": {
-          "cooked_on": {
-            "description": "« Cuit le » : le jour que le rangement leur a donné.",
-            "format": "date",
-            "title": "Cooked On",
-            "type": "string"
-          },
-          "portions": {
-            "description": "Le nombre de barquettes rangées.",
-            "title": "Portions",
-            "type": "integer"
-          },
-          "stored_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Le prénom de qui a tout rangé ; nul si c'est l'appelant, ou s'il est inconnu.",
-            "title": "Stored By"
-          }
-        },
-        "required": [
-          "portions",
-          "cooked_on",
-          "stored_by"
-        ],
-        "title": "DressingStored",
         "type": "object"
       },
       "DurationDecision": {
@@ -25572,6 +25527,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "new_shortfalls": {
+            "description": "Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.",
+            "items": {
+              "$ref": "#/components/schemas/ManqueDEcheance"
+            },
+            "title": "New Shortfalls",
+            "type": "array"
+          },
           "new_transfers": {
             "description": "Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).",
             "items": {
@@ -25603,7 +25566,8 @@
           "changes",
           "effective_month",
           "current_transfers",
-          "new_transfers"
+          "new_transfers",
+          "new_shortfalls"
         ],
         "title": "Proposition",
         "type": "object"
@@ -35689,6 +35653,11 @@
             ],
             "title": "Received On"
           },
+          "reminded_today": {
+            "description": "Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.",
+            "title": "Reminded Today",
+            "type": "boolean"
+          },
           "seat_id": {
             "description": "La place du virement : « le mien » l'envoie à `transfer-attributions`.",
             "format": "uuid",
@@ -35752,7 +35721,8 @@
           "announced_at",
           "announced_source",
           "received",
-          "received_on"
+          "received_on",
+          "reminded_today"
         ],
         "title": "Virement",
         "type": "object"
@@ -68712,7 +68682,7 @@
     },
     "/api/v1/cooking-sessions/{id}/storages": {
       "post": {
-        "description": "Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même `key` rend les mêmes `portion_ids`. `409 session_deja_rangee` (avec `stored`, ce qui est rangé et par qui) quand un autre « Tout ranger » l'a rangée : rien de celui-ci ne se range. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.",
+        "description": "Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.",
         "operationId": "post_cooking_storage",
         "parameters": [
           {

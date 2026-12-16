@@ -50,11 +50,22 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
     ],
     ['7, à ranger', { bubble: bubble({ situation: 'to_sort', count: 4 }) }, '[4 opérations] à ranger ce soir.'],
     ['7, une seule à ranger', { bubble: bubble({ situation: 'to_sort', count: 1 }) }, '[1 opération] à ranger ce soir.'],
-    ['8, la banque muette', { bubble: bubble({ situation: 'bank_unreachable' }) }, '[Ta banque ne répond pas.] Tes chiffres datent d’hier soir. Je réessaie cette nuit.'],
     ['9, rien', {}, '[Tout est rangé.] 299 € pour finir novembre.'],
     ['en pause', { bubble: bubble({ situation: 'paused' }) }, '[Le budget est en pause.] Il reprend quand vous serez deux.'],
   ])('%s', (_case, overrides, expected) => {
     expect(text(budgetState(overrides))).toBe(expected)
+  })
+
+  // La phrase dit de quand datent les chiffres : la lecture que la pastille « Lu à » montre, jamais un « hier soir » écrit d'avance.
+  it.each<[string, string | null, string]>([
+    ['lus hier soir (spec § 6)', '2026-11-12T20:00:00Z', '[Ta banque ne répond pas.] Tes chiffres datent d’hier soir. Je réessaie cette nuit.'],
+    ['lus hier matin', '2026-11-12T08:35:00Z', '[Ta banque ne répond pas.] Tes chiffres datent d’hier, 9 h 35. Je réessaie cette nuit.'],
+    ['lus ce matin', '2026-11-13T08:35:00Z', '[Ta banque ne répond pas.] Tes chiffres datent de 9 h 35. Je réessaie cette nuit.'],
+    ['lus plus tôt', '2026-11-01T20:00:00Z', '[Ta banque ne répond pas.] Tes chiffres datent du 1er nov. Je réessaie cette nuit.'],
+    ['jamais lus', null, '[Ta banque ne répond pas.] Je réessaie cette nuit.'],
+  ])('8, la banque muette, chiffres %s', (_case, readAt, expected) => {
+    const state = budgetState({ bubble: bubble({ situation: 'bank_unreachable' }) })
+    expect(text({ ...state, to_finish: state.to_finish && { ...state.to_finish, read_at: readAt } })).toBe(expected)
   })
 
   it('dit « Bonjour » à celle qui doit verser quand l’autre a déjà versé', () => {
@@ -105,6 +116,18 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
     it('dit la charge changée et les virements qu’elle donnerait, le mien d’abord (§ 12.1, au mot près)', () => {
       const changes: ProposedChange[] = [{ type: 'charge_changed', charge_id: charge().id, before: electricity(6_317), after: electricity(6_500) }]
       expect(said(changes)).toBe('[Sam propose un changement.] Électricité : 65 € au lieu de 63,17 €. À partir de janvier : toi 357 €, Sam 714 €. D’accord ?')
+    })
+
+    it('dit le rattrapage que ses virements comprennent, charge par charge (le premier mois d’une charge posée en cours de cycle)', () => {
+      const changes: ProposedChange[] = [{ type: 'charge_changed', charge_id: charge().id, before: electricity(6_000), after: electricity(6_500) }]
+      const catchUps = [
+        { charge_id: '00000000-0000-4000-8000-0000000000d7', label: 'Copropriété', amount: euros(16_000) },
+        { charge_id: '00000000-0000-4000-8000-0000000000d8', label: 'Taxe foncière', amount: euros(4_050) },
+      ]
+      expect(text(proposedBySam(), 'Léa', fromSam(changes, { new_shortfalls: catchUps }))).toBe(
+        '[Sam propose un changement.] Électricité : 65 € au lieu de 60 €. À partir de janvier : toi 357 €, Sam 714 €. En janvier, ils ' +
+          'comprennent 160 € de rattrapage pour Copropriété et 40,50 € pour Taxe foncière. D’accord ?',
+      )
     })
 
     it.each<[string, ProposedChange, string]>([

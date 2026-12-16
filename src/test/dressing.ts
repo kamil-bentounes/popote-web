@@ -63,10 +63,13 @@ export function fakeDressing(
   }
 
   let dressing: Dressing = { recipes: start.map(dressed), stored: null, version: 7 }
+  /** Le prénom de l'autre qui a changé le dressage en dernier ; nul quand c'est ce téléphone, ou quand l'API ne le sait pas. */
+  let changedBy: string | null = null
   const writes: Write[] = []
   let reads = 0
   const etag = () => `"v${dressing.version}"`
-  const replace = (recipeId: string, change: (found: DressedRecipe) => DressedRecipe) => {
+  const replace = (recipeId: string, change: (found: DressedRecipe) => DressedRecipe, by: string | null = null) => {
+    changedBy = by
     dressing = {
       ...dressing,
       recipes: dressing.recipes.map((each) => (each.recipe_id === recipeId ? dressed(change(each)) : each)),
@@ -104,10 +107,13 @@ export function fakeDressing(
     writes,
     reads: () => reads,
     current: () => dressing,
-    /** Ce que l'autre téléphone a fait entre-temps. */
-    change: (recipeId: string, overrides: Partial<DressedRecipe>) => replace(recipeId, (found) => ({ ...found, ...overrides })),
-    /** Une écriture qui change le dressage sans toucher aux recettes : où ranger (`fakeStoring`). */
+    changedBy: () => changedBy,
+    /** Ce que l'autre téléphone a fait entre-temps ; `by`, son prénom, quand l'API le dit. */
+    change: (recipeId: string, overrides: Partial<DressedRecipe>, by: string | null = null) =>
+      replace(recipeId, (found) => ({ ...found, ...overrides }), by),
+    /** Une écriture de ce téléphone qui change le dressage sans toucher aux recettes : où ranger (`fakeStoring`). */
     advance: () => {
+      changedBy = null
       dressing = { ...dressing, version: dressing.version + 1 }
     },
     /** « Tout ranger » est passé (`fakeStoring`) : le dressage le dit, et sa version avance. */
