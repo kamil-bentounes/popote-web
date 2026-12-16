@@ -12,10 +12,13 @@ function parseAmount(text: string, minCents: number): number | null {
 }
 
 /**
- * Un revenu net par mois tapé (« 2 600 », « 2 134,56 € »), en centimes, ou `null` hors de 0 à 99 999 € (spec du monde Budget,
- * § 5.1 ; la borne de l'API). Seule la saisie se lit ici : le revenu affiché vient de l'API.
+ * Un revenu net par mois tapé (« 2 600 », « 2 600,00 € »), en centimes, ou `null` hors des euros entiers de 0 à 99 999 € (spec du
+ * monde Budget, § 5.1 ; la règle de l'API). Seule la saisie se lit ici : le revenu affiché vient de l'API.
  */
-export const parseIncome = (text: string): number | null => parseAmount(text, 0)
+export function parseIncome(text: string): number | null {
+  const cents = parseAmount(text, 0)
+  return cents !== null && cents % 100 === 0 ? cents : null
+}
 
 /** Le montant d'une charge, par période (« 60 », « 62,50 € »), en centimes, ou `null` hors de 0,01 à 99 999 € (§ 5.2 ; l'API). */
 export const parseCharge = (text: string): number | null => parseAmount(text, 1)
