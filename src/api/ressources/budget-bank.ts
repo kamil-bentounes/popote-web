@@ -46,7 +46,10 @@ export const banksOptions = ({ query, group, all }: { query: string; group: stri
  * Pourquoi aller chez la banque : brancher une banque choisie (`new`), ou remplacer un consentement (`supersedes`), le sien
  * (`renew`) ou le joint de l'autre membre (`take_over`) ; la banque est alors celle du consentement remplacé.
  */
-export type AuthorizationPurpose = { purpose: 'new'; aspsp: BankChosen } | { purpose: 'renew' | 'take_over'; supersedes: string }
+export type AuthorizationPurpose =
+  | { purpose: 'new'; aspsp: BankChosen }
+  | { purpose: 'renew' | 'take_over'; supersedes: string }
+  | { purpose: 'change_bank'; aspsp: BankChosen; supersedes: string }
 
 export const startAuthorization = (id: string, use: AccountUse, purpose: AuthorizationPurpose, key: CleIdempotence) =>
   lit(

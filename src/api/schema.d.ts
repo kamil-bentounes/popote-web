@@ -437,7 +437,7 @@ export interface paths {
         put?: never;
         /**
          * Partir vers la banque pour donner l'accès
-         * @description Ouvre une demande d'accord de 15 minutes et rend l'adresse de la banque (`https`) et ce que l'accès permettra (`disclosure`). `renew` : celui qui a donné l'accès ; `take_over` : le joint seulement, par l'autre membre. `422 banque_inconnue` si la banque n'est pas dans la liste.
+         * @description Ouvre une demande d'accord de 15 minutes et rend l'adresse de la banque (`https`) et ce que l'accès permettra (`disclosure`). `renew` et `change_bank` : celui qui a donné l'accès ; `take_over` : le joint seulement, par l'autre membre. `422 banque_inconnue` si la banque n'est pas dans la liste.
          */
         post: operations["start_bank_authorization"];
         delete?: never;
@@ -5320,7 +5320,7 @@ export interface components {
              * @enum {string}
              */
             account_use: "joint" | "personal";
-            /** @description La banque d'un accord neuf ; absente sinon (c'est celle du consentement remplacé). */
+            /** @description La banque d'un accord neuf ou d'un changement de banque ; absente sinon (c'est celle du consentement remplacé). */
             aspsp?: components["schemas"]["BanqueChoisie"] | null;
             /**
              * Id
@@ -5330,13 +5330,13 @@ export interface components {
             id: string;
             /**
              * Purpose
-             * @description `new` : un accord neuf ; `renew` : renouveler le sien ; `take_over` : reprendre le joint de l'autre.
+             * @description `new` : un accord neuf ; `renew` : renouveler le sien ; `take_over` : reprendre le joint de l'autre ; `change_bank` : remplacer le sien par un accord chez une autre banque.
              * @enum {string}
              */
-            purpose: "new" | "renew" | "take_over";
+            purpose: "new" | "renew" | "take_over" | "change_bank";
             /**
              * Supersedes
-             * @description Le consentement renouvelé ou repris ; absent d'un accord neuf.
+             * @description Le consentement renouvelé, repris ou quitté ; absent d'un accord neuf.
              */
             supersedes?: string | null;
         };
@@ -6179,6 +6179,13 @@ export interface components {
              * @constant
              */
             country: "FR";
+            /** Name */
+            name: string;
+        };
+        /** BanqueDeLaDemande */
+        BanqueDeLaDemande: {
+            /** Country */
+            country: string;
             /** Name */
             name: string;
         };
@@ -18365,6 +18372,8 @@ export interface components {
              * @enum {string}
              */
             account_use: "joint" | "personal";
+            /** @description La banque de la demande, celle où la personne est allée : après un refus, « Réessayer » y retourne sans redemander la caisse. */
+            aspsp: components["schemas"]["BanqueDeLaDemande"];
             /**
              * Outcome
              * @description `received` : les comptes attendent le choix (`choosing_account`) ; `refused` : l'accord a été refusé ou son code a expiré ; `no_accounts` : aucun compte à proposer (tous déjà branchés).
@@ -18376,10 +18385,10 @@ export interface components {
              * @description Le geste de la demande, tel que `POST /budget/bank-authorizations` l'a reçu.
              * @enum {string}
              */
-            purpose: "new" | "renew" | "take_over";
+            purpose: "new" | "renew" | "take_over" | "change_bank";
             /**
              * Supersedes
-             * @description Le consentement renouvelé ou repris ; nul pour un accord neuf.
+             * @description Le consentement renouvelé, repris ou quitté ; nul pour un accord neuf.
              */
             supersedes: string | null;
         };

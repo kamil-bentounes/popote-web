@@ -11,8 +11,14 @@ import { readingTargetOf, type ReadingTarget } from './readingTarget'
 /** Ce que le retour de la banque a donné, tel que l'API l'a dit à l'échange du jeton ; `lost` : rien d'exploitable (pas de jeton, `404`, `410`). */
 export type ReturnIssue = 'received' | 'refused' | 'no_accounts' | 'lost'
 
-/** La demande que le retour termine, telle que l'API la dit : un renouvellement ou une reprise nomme l'accès qu'il remplace. */
-export type ReturnedRequest = { use: AccountUse; purpose: 'new' } | { use: AccountUse; purpose: 'renew' | 'take_over'; supersedes: string }
+/**
+ * La demande que le retour termine, telle que l'API la dit : un renouvellement, une reprise ou un changement de banque nomme l'accès
+ * qu'il remplace ; un branchement ou un changement de banque, la banque ou la caisse choisie (`bank`, absente d'une adresse d'avant).
+ */
+export type ReturnedRequest =
+  | { use: AccountUse; purpose: 'new'; bank?: string }
+  | { use: AccountUse; purpose: 'renew' | 'take_over'; supersedes: string }
+  | { use: AccountUse; purpose: 'change_bank'; supersedes: string; bank?: string }
 
 /**
  * Les étapes 5 et 6 de « Brancher le compte joint » (spec du monde Budget, § 11.1) ou d'un compte perso (§ 11.6), après le retour
@@ -46,27 +52,40 @@ function ReturnFailure({ issue, request }: { issue: Exclude<ReturnIssue, 'receiv
   )
 }
 
-/** « Réessayer » reprend le même geste : brancher, renouveler (le joint, ou ce compte perso-là), reprendre le joint. */
+/**
+ * « Réessayer » reprend le même geste : brancher ou changer de banque, vers la même banque et la même caisse (§ 11.1) ; renouveler
+ * (le joint, ou ce compte perso-là) ; reprendre le joint.
+ */
 function Retry({ request }: { request: ReturnedRequest | undefined }) {
-  if (request?.purpose === 'take_over') {
-    return (
-      <Link to="/budget/banque/reprendre" className="bouton">
-        {texts.retry}
-      </Link>
-    )
+  // Une banque choisie, l'adresse la redonne au parcours (`?banque=`) ; sans elle, il repart du choix de la banque.
+  const atBank = (bank: string | undefined) => (bank === undefined ? {} : { banque: bank })
+  switch (request?.purpose) {
+    case 'take_over':
+      return (
+        <Link to="/budget/banque/reprendre" className="bouton">
+          {texts.retry}
+        </Link>
+      )
+    case 'renew':
+      return (
+        <Link to="/budget/banque/renouveler" search={request.use === 'personal' ? { compte: request.supersedes } : {}} className="bouton">
+          {texts.retry}
+        </Link>
+      )
+    case 'change_bank':
+      return (
+        <Link to="/budget/banque/changer" search={atBank(request.bank)} className="bouton">
+          {texts.retry}
+        </Link>
+      )
+    case 'new':
+    case undefined:
+      return (
+        <Link to={request?.use === 'personal' ? '/budget/banque/perso' : '/budget/banque'} search={atBank(request?.bank)} className="bouton">
+          {texts.retry}
+        </Link>
+      )
   }
-  if (request?.purpose === 'renew') {
-    return (
-      <Link to="/budget/banque/renouveler" search={request.use === 'personal' ? { compte: request.supersedes } : {}} className="bouton">
-        {texts.retry}
-      </Link>
-    )
-  }
-  return (
-    <Link to={request?.use === 'personal' ? '/budget/banque/perso' : '/budget/banque'} className="bouton">
-      {texts.retry}
-    </Link>
-  )
 }
 
 /** Le plus récent accord donné à la banque finit le plus tard : 180 jours après lui (§ 11.4). Sans fin connue, il passe après. */
