@@ -1,8 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useId, useRef, useState } from 'react'
 import { useCookingState, type CookingState, type OpenSession } from '../api/ressources/cooking'
+import { recentRecipesOptions } from '../api/ressources/recipes'
 import { parisToday } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
+import { RecipeTile } from '../recipes/RecipeTile'
 import { cooking as texts } from '../textes/cooking'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
@@ -138,14 +141,25 @@ function BubbleButton({ state }: { state: CookingState }) {
   }
 }
 
-/** « Mes recettes » : la liste de toutes, et l'ajout (§ 8). */
+/**
+ * « Mes recettes » : les dernières ajoutées ou cuisinées en vignettes, la liste de toutes (§ 7) et l'ajout (§ 8). Les vignettes ne
+ * sont qu'un raccourci : avant leur lecture, ou si elle échoue, la section garde ses deux liens.
+ */
 function MyRecipes() {
   const heading = useId()
+  const { data: recent } = useQuery(recentRecipesOptions)
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-3 pt-4">
       <h2 id={heading} className="titre text-titre-s">
         {texts.myRecipes}
       </h2>
+      {recent !== undefined && recent.items.length > 0 && (
+        <ul aria-label={texts.latestRecipes} className="grid grid-cols-2 gap-3 min-[600px]:grid-cols-4">
+          {recent.items.map((recipe, index) => (
+            <RecipeTile key={recipe.id} recipe={recipe} rank={index} heading="h3" />
+          ))}
+        </ul>
+      )}
       <Link to="/recettes" className="bouton bouton--blanc">
         {texts.allRecipes}
       </Link>

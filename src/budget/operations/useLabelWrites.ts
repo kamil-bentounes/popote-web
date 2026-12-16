@@ -10,12 +10,15 @@ import {
   toSortOptions,
   validatedOptions,
   type ChosenLabel,
+  type Label,
   type LabelChange,
   type Operation,
   type OperationList,
 } from '../../api/ressources/budget-operations'
 import { useEnLigne } from '../../etats/reseau'
-import { sameLabel } from './labels'
+import { budget as budgetTexts } from '../../textes/budget'
+import { operations as texts } from '../../textes/budget-operations'
+import { labelAfterIn, sameLabel } from './labels'
 
 /** La liste d'où vient l'opération : à ranger, ou déjà validée (corriger après coup, B14). */
 export type ListName = 'to_sort' | 'validated'
@@ -32,12 +35,11 @@ export interface LabelWrite {
  * Une écriture pas encore notée (spec du monde Budget, § 18), les cas jamais confondus : `checking` relit la liste après des reprises
  * sans réponse, `uncertain` n'y a pas trouvé l'étiquette, `unverified` n'a pas pu relire, `refused` a reçu une erreur que rejouer
  * peut guérir, `final` un refus que rejouer ne changerait pas (le mois validé ou clos, l'opération d'un autre, une étiquette hors de la
- * liste).
+ * liste), `taken` l'opération rangée autrement entre-temps, que `said` dit : rejouer écraserait ce choix.
  */
-export interface WriteFailure {
-  status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'final'
-  write: LabelWrite
-}
+export type WriteFailure =
+  | { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'final'; write: LabelWrite }
+  | { status: 'taken'; write: LabelWrite; said: string }
 
 const KEY = ['budget-operations', 'label'] as const
 const FINAL: ReadonlySet<number> = new Set([403, 404, 409, 422])
@@ -90,6 +92,14 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
     onWritten(before, change, write)
   }
 
+  // Le joint se range à deux : l'autre l'a rangée ; mon compte perso, moi seul, d'un autre appareil.
+  const takenBy = ({ scope }: Operation, label: Label) => {
+    const named = labelAfterIn(label)
+    if (scope === 'personal') return texts.write.takenByMe(named)
+    const partner = queryClient.getQueryData(budgetOptions.queryKey)?.partner.first_name
+    return texts.write.takenBy(partner ?? budgetTexts.partnerWithoutName, named)
+  }
+
   const check = async (write: LabelWrite, before: Operation | undefined) => {
     fail({ status: 'checking', write })
     try {
@@ -116,9 +126,13 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
     },
     onError: async (error, write, before) => {
       if (error instanceof StaleOperation) {
-        await store(write.list, error.current)
-        // Refusée sans effet : la reprise est un nouvel envoi, avec la version à jour et une clé neuve.
-        fail({ status: 'refused', write: { ...write, key: nouvelleCle() } })
+        const { current } = error
+        await store(write.list, current)
+        if (current.label !== null && sameLabel(current.label, write.label)) written(before, { operation: current, retained_rule: null }, write)
+        else if (current.label !== null && (!before?.label || !sameLabel(current.label, before.label)))
+          fail({ status: 'taken', write, said: takenBy(current, current.label) })
+        // Rien de rangé entre-temps (validée, répondue) : la reprise est un nouvel envoi, avec la version à jour et une clé neuve.
+        else fail({ status: 'refused', write: { ...write, key: nouvelleCle() } })
       } else if (error instanceof ErreurReseau) {
         await check(write, before)
       } else {
