@@ -323,7 +323,7 @@ export const settings = {
         micro_ondes: 'Micro-ondes',
         plaques: 'Plaques',
         robot_cuiseur: 'Robot cuiseur',
-        friteuse_sans_huile: 'Friteuse sans huile',
+        friteuse_sans_huile: 'Friteuse à air',
         mixeur: 'Mixeur',
         cuiseur_vapeur: 'Cuiseur vapeur',
         autocuiseur: 'Autocuiseur',

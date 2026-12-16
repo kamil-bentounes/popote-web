@@ -110,7 +110,7 @@ describe('« Poser le budget » : les oublis', () => {
     await waitFor(() => expect(document.activeElement).toBe(checked))
     expect(plain(cardButton().textContent)).toBe('C’est tout')
     // « Mis de côté » ne se dit que d'une charge à deux, gardée sur le compte joint (§ 5.3).
-    await waitFor(() => expect(bubbleText()).toBe('75 € par mois à prévoir pour elle. Autre chose ?'))
+    await waitFor(() => expect(bubbleText()).toBe('75 € par mois à prévoir. Autre chose ?'))
     expect(api.sent.find((sent) => sent.path === '/budget/charges')?.body).toMatchObject({
       code: 'property_tax',
       label: 'Taxe foncière',
@@ -126,14 +126,14 @@ describe('« Poser le budget » : les oublis', () => {
     await waitFor(() => expect(pills()).toEqual(['Taxe foncière 75 €, à toi, cochée', 'Entretien de la voiture', 'Impôts', 'Vacances', 'Cadeaux', 'Eau']))
   })
 
-  it('un oubli à deux qui ne tombe pas chaque mois : Popote dit ce qu’elle met de côté pour lui ; par mois, ou retiré, elle redit la carte', async () => {
+  it('un oubli à deux qui ne tombe pas chaque mois : Popote dit ce qu’elle met de côté ; par mois, ou retiré, elle redit la carte', async () => {
     const { user } = await opens()
     await user.click(within(await screen.findByRole('region', { name: 'On oublie souvent' })).getByRole('button', { name: 'Vacances' }))
     await user.type(within(line('Vacances')).getByRole('textbox', { name: 'Combien\u202f?' }), '1000')
     await user.click(within(line('Vacances')).getByRole('radio', { name: 'juil.' }))
     await user.click(within(line('Vacances')).getByRole('button', { name: 'À deux' }))
     await within(forgottenCard()).findByRole('button', { name: named('Vacances 83,34 €, à deux, cochée') })
-    await waitFor(() => expect(bubbleText()).toBe('83,34 € par mois mis de côté pour elle. Autre chose ?'))
+    await waitFor(() => expect(bubbleText()).toBe('83,34 € par mois mis de côté. Autre chose ?'))
 
     await user.click(within(forgottenCard()).getByRole('button', { name: named('Vacances 83,34 €, à deux, cochée') }))
     await user.click(within(line('Vacances')).getByRole('button', { name: 'Retirer' }))
@@ -154,7 +154,7 @@ describe('« Poser le budget » : les oublis', () => {
     await user.type(within(line('Vacances')).getByRole('textbox', { name: 'Combien\u202f?' }), '1000')
     await user.click(within(line('Vacances')).getByRole('radio', { name: 'juil.' }))
     await user.click(within(line('Vacances')).getByRole('button', { name: 'À deux' }))
-    await waitFor(() => expect(bubbleText()).toBe('83,34 € par mois mis de côté pour elle. Autre chose ?'))
+    await waitFor(() => expect(bubbleText()).toBe('83,34 € par mois mis de côté. Autre chose ?'))
 
     await user.click(screen.getByRole('button', { name: 'Enfants et animaux, fait' }))
     await user.click(within(await screen.findByRole('region', { name: 'Enfants et animaux' })).getByRole('button', { name: /^(Rien ici|C’est tout)$/ }))
