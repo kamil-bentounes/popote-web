@@ -18,7 +18,7 @@ import { dish, dishDetail, dishPortion, fridgeView } from '../../test/fridge'
 import { refusal, weekPatchOf } from '../../test/meals'
 import { todayState } from '../../test/today'
 import { DESKTOP, setViewport } from '../../test/viewport'
-import { API, ME, mountWeek, plain, popoteApi } from '../../test/week-screen'
+import { API, CHILI_RECIPE, ME, mountWeek, plain, popoteApi, sayApi } from '../../test/week-screen'
 import { day, LEA, other, portion, SAM, week } from '../../test/week'
 
 const serveur = setupServer()
@@ -362,6 +362,8 @@ describe('Le détail d’un jour (§ 6)', () => {
 
     expect(gaugeNames()).toEqual([])
     expect(screen.queryByText(plain(todayTexts.journey.noGoals.strong))).toBeNull()
+    // Rien n'a encore pu être noté : la carte de la semaine dit « rien de prévu », le jour aussi.
+    for (const name of ['Midi', 'Soir', texts.day.blocks.rest]) expect(within(block(name)).getByText('Rien de prévu.')).toBeVisible()
     expect(within(block('Midi')).getByRole('link', { name: texts.day.planMeal })).toHaveAttribute('href', '/semaine')
     expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
   })
@@ -501,7 +503,8 @@ describe('La feuille d’une ligne', () => {
 
     await tap(user, sheet, texts.day.line.remove)
 
-    expect(await screen.findByText(plain(texts.day.restored('lasagnes').strong))).toBeVisible()
+    // « Retiré » d'abord : il ne s'accorde avec aucun nom (« Pâtes au beurre : retiré. »).
+    expect(await screen.findByText('Retiré : lasagnes.')).toBeVisible()
     await waitFor(() => expect(screen.queryByRole('button', { name: /^lasagnes/ })).toBeNull())
     const [sent] = api.sent as [Sent]
     expect(sent.url).toBe(`${API}/meal-lines/${PART}/removals`)
@@ -529,7 +532,7 @@ describe('La feuille d’une ligne', () => {
 
     await tap(user, sheet, texts.day.line.remove)
 
-    expect(await screen.findByText(plain(texts.day.removed('yaourt nature × 2 pots').strong))).toBeVisible()
+    expect(await screen.findByText('Retiré : yaourt nature × 2 pots.')).toBeVisible()
     expect(screen.queryByRole('button', { name: /^yaourt nature/ })).toBeNull()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.rest })).toHaveFocus())
@@ -680,6 +683,21 @@ describe('Ce que le jour offre encore', () => {
     expect(api.sent).toEqual([])
   })
 
+  it('« estimé » d’une part : ses valeurs sont celles de son plat, la feuille dit où elles se corrigent, sans « Je les donne » que l’API refuserait', async () => {
+    const estimatedPortion = { ...PORTION_LINE, estimated: true }
+    const api = dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, lunch: mealBlock({ state: 'eaten' }, [estimatedPortion]), rest: { lines: [] } } })] } })
+    const { user } = await opens()
+
+    await user.click(within(block('Midi')).getByRole('button', { name: texts.day.estimated }))
+    const sheet = await screen.findByRole('dialog', { name: texts.day.estimate.title })
+
+    expect(sheet).toHaveTextContent(plain(texts.day.estimate.portion))
+    expect(within(sheet).queryByRole('button', { name: texts.day.estimate.give })).toBeNull()
+    await tap(user, sheet, texts.day.estimate.understood)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent).toEqual([])
+  })
+
   it('« Je les donne » sur une ligne changée ailleurs (412) : la raison est dite, et le second envoi part sur la version à jour', async () => {
     let calls = 0
     const api = dayApi({
@@ -815,6 +833,45 @@ describe('Ce que le jour offre encore', () => {
     await waitFor(() => expect(api.reads.length).toBeGreaterThan(before))
   })
 
+  it('« + Ajouter » quand Popote se repose : les plats du frigo et les habitudes restent là (« Aujourd’hui » § 8) ; le plat noté, le jour se relit', async () => {
+    const api = dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, lunch: mealBlock({ state: 'planned', plan: portion('lasagnes') }) } })] } })
+    const entries = sayApi(serveur)
+    const { user } = await opens()
+
+    await user.click(within(block('Midi')).getByRole('button', { name: texts.day.add }))
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    expect(await within(saying).findByRole('button', { name: 'Mon dessert habituel' })).toBeVisible()
+    await user.click(await within(saying).findByRole('button', { name: 'Chili' }))
+    await waitFor(() => expect(saying).toHaveTextContent('Chili : 540 kcal et 31 g de protéines. Je le note pour hier midi ?'))
+    const before = api.reads.length
+    await user.click(within(saying).getByRole('button', { name: texts.say.note }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: todayTexts.popote.resting.title })).toBeNull())
+    expect(entries.map(({ url, body }) => ({ url, body }))).toEqual([
+      {
+        url: '/api/v1/me/meal-entries',
+        body: {
+          id: expect.any(String),
+          day: YESTERDAY,
+          meal: 'lunch',
+          items: [{ type: 'stock_dish', dish: { recipe_id: CHILI_RECIPE, label: 'Chili con carne', location: 'frigo', state: 'au_frais' } }],
+        },
+      },
+    ])
+    await waitFor(() => expect(api.reads.length).toBeGreaterThan(before))
+  })
+
+  it('« + Ajouter » sous le reste de la journée, Popote au repos : les habitudes seulement, un plat ne se note pas hors d’un repas', async () => {
+    dayApi()
+    sayApi(serveur)
+    const { user } = await opens()
+
+    await user.click(within(block(texts.day.blocks.rest)).getByRole('button', { name: texts.day.add }))
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    expect(await within(saying).findByRole('button', { name: 'Mon dessert habituel' })).toBeVisible()
+    expect(within(saying).queryByRole('button', { name: 'Chili' })).toBeNull()
+  })
+
   it('« + Ajouter » sous le reste de la journée vise ce bloc, sans part prévue', async () => {
     dayApi()
     const popote = popoteApi(serveur)
@@ -927,12 +984,14 @@ describe('Ce que le jour offre encore', () => {
     expect(screen.queryByRole('button', { name: texts.eatMore.open })).toBeNull()
   })
 
-  it('« Je ne note pas ce jour », puis « Je le note finalement » quand il est marqué', async () => {
-    const api = dayApi({ days: { [SAM]: [dayRead(), dayRead({ marked: true })] } })
+  it('« Je ne note pas ce jour », puis « Je le note finalement » quand il est marqué : le titre du jour le dit, et prend le focus (§ 16)', async () => {
+    const api = dayApi({ days: { [SAM]: [dayRead(), dayRead({ marked: true }), dayRead()] } })
     const { user } = await opens()
 
     await user.click(screen.getByRole('button', { name: texts.catchUp.skipDay }))
-    await user.click(await screen.findByRole('button', { name: texts.catchUp.unskipDay }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Samedi 14 novembre\u202f: je ne note pas ce jour' })).toHaveFocus())
+    await user.click(screen.getByRole('button', { name: texts.catchUp.unskipDay }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Samedi 14 novembre' })).toHaveFocus())
 
     await waitFor(() => expect(api.sent.map((sent) => sent.url)).toEqual([`PUT ${API}/me/day-marks/${YESTERDAY}`, `DELETE ${API}/me/day-marks/${YESTERDAY}`]))
     expect(estCleIdempotence(api.sent[0]!.key)).toBe(true)
@@ -985,6 +1044,18 @@ describe('Sur PC, le jour s’ouvre en panneau (§ 12)', () => {
     expect(router.history.canGoBack()).toBe(false)
     expect(grid()).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('link', { name: 'Aujourd’hui' })).toHaveFocus())
+  })
+
+  it('« Je ne note pas ce jour » : le titre du panneau le dit, et prend le focus', async () => {
+    dayApi({ days: { [SAM]: [dayRead(), dayRead({ marked: true })] } })
+    const user = userEvent.setup()
+    mountWeek({ at: `/semaine/jour/${YESTERDAY}` })
+    const sheet = await panel('Samedi 14 novembre')
+
+    await user.click(await within(sheet).findByRole('button', { name: texts.catchUp.skipDay }))
+
+    await waitFor(() => expect(within(sheet).getByRole('heading', { level: 2, name: 'Samedi 14 novembre\u202f: je ne note pas ce jour' })).toHaveFocus())
+    expect(sheet).toHaveAccessibleName('Samedi 14 novembre\u202f: je ne note pas ce jour')
   })
 
   it('Échap le referme aussi', async () => {
