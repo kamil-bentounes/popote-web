@@ -8792,7 +8792,10 @@ export interface components {
              * @description Nul pour une part achetée sans poids.
              */
             grams: number | null;
-            /** Kcal */
+            /**
+             * Kcal
+             * @description 0 quand `values_unknown`.
+             */
             kcal: number;
             /**
              * Place
@@ -8806,7 +8809,10 @@ export interface components {
              * Format: uuid
              */
             portion_id: string;
-            /** Protein G */
+            /**
+             * Protein G
+             * @description 0 quand `values_unknown`.
+             */
             protein_g: number;
             /**
              * State
@@ -8815,6 +8821,11 @@ export interface components {
             state: "fridge" | "freezer" | "taken_out" | "to_discard";
             /** Urgency */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
+            /**
+             * Values Unknown
+             * @description La recette n'avait pas de valeurs au dressage de la part : ses zéros ne disent rien.
+             */
+            values_unknown: boolean;
             /**
              * Version
              * @description À rendre telle quelle à tout geste sur cette part.

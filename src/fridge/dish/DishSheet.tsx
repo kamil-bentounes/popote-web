@@ -141,7 +141,8 @@ function PortionToken({ portion, member, today, choosing }: PortionTokenProps) {
   const state = portion.state === 'fridge' ? null : texts.state[portion.state]
   const planned = portion.planned_on === null ? null : texts.planned(fridge.mealOn(formatWeekdayIn(today, portion.planned_on.day), portion.planned_on.meal))
   const forWhom = member === undefined ? texts.forAnyone : member.first_name === null ? texts.forUnnamed : texts.forMember(member.first_name)
-  const spoken = [forWhom, grams, texts.kcal(whole(portion.kcal)), texts.protein(whole(portion.protein_g)), state, planned]
+  const values = portion.values_unknown ? [texts.unknownValues] : [texts.kcal(whole(portion.kcal)), texts.protein(whole(portion.protein_g))]
+  const spoken = [forWhom, grams, ...values, state, planned]
   // Le flocon dit « au congélateur » sur le dessin : seuls « sortie » et « à jeter » s'y écrivent.
   const written = [portion.state === 'freezer' ? null : state, planned].filter((word) => word !== null)
   const content = (
@@ -153,7 +154,7 @@ function PortionToken({ portion, member, today, choosing }: PortionTokenProps) {
           {grams}
           {portion.state === 'freezer' && <Flocon className="size-4" />}
         </span>{' '}
-        <span className="text-pastille font-bold">{texts.values(whole(portion.kcal), whole(portion.protein_g))}</span>
+        <span className="text-pastille font-bold">{portion.values_unknown ? texts.unknownValues : texts.values(whole(portion.kcal), whole(portion.protein_g))}</span>
         {written.map((word) => (
           <span key={word} className="text-pastille font-extrabold">
             {` ${word}`}

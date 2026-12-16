@@ -182,6 +182,14 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(plain(within(tokenList()).getByRole('listitem').querySelector('[aria-hidden="true"]')?.textContent)).toBe('S 480 kcal, 28 g')
   })
 
+  it('une part aux valeurs inconnues le dit, sans compter 0 kcal', async () => {
+    await opensCurry('/frigo', curryDetail({ portions: [dishPortion({ for_person_id: SAM, grams: 503, kcal: 0, protein_g: 0, values_unknown: true })] }))
+    await within(sheet()).findByRole('list', { name: texts.dish.portions })
+
+    expect(tokens()).toEqual(['Une part dressée pour Sam, 503 g, valeurs inconnues'])
+    expect(plain(within(tokenList()).getByRole('listitem').querySelector('[aria-hidden="true"]')?.textContent)).toBe('S 503 g valeurs inconnues')
+  })
+
   it('le nom d’un plat se lit comme du texte, jamais comme du HTML', async () => {
     await opensCurry('/frigo', curryDetail({ dish: { label: '<b>Curry</b>' } }))
 
