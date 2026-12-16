@@ -367,8 +367,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     const pantryCard = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
     await user.click(within(pantryCard).getByRole('button', { name: 'Voir' }))
     await user.click(within(pantryCard).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
-    await user.clear(within(pantryCard).getByLabelText('Oignons : il en reste combien ?'))
-    await user.type(within(pantryCard).getByLabelText('Oignons : il en reste combien ?'), '3')
+    await user.clear(within(pantryCard).getByLabelText('Oignons : il en reste combien, en pièces ?'))
+    await user.type(within(pantryCard).getByLabelText('Oignons : il en reste combien, en pièces ?'), '3')
     await user.click(within(pantryCard).getByRole('button', { name: 'Garder' }))
 
     storing.storeElsewhere()
