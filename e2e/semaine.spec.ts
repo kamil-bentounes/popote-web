@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { simuleLApi } from './aides/semaine.ts'
+import { stockageDeLaPage } from './aides/stockage.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -73,7 +74,7 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
   await expect(page.getByRole('heading', { level: 2, name: 'jeu. 19' })).toBeFocused()
   await expect(page.getByRole('heading', { level: 2, name: 'jeu. 19' })).toBeInViewport()
 
-  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
+  expect(await stockageDeLaPage(page)).toEqual({ local: 0, session: 0 })
 })
 
 test('« Aujourd’hui » et « Demain » se posent sur le filet du jour, sans rien couvrir ni dans leur jour ni au-dessus', async ({ page }) => {
