@@ -2,6 +2,9 @@
 // écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien.
 import { budget, of, type Phrase } from './budget'
 
+// Ce que débrancher un compte perso laisse en place (§ 11.6).
+const STAYS = 'Tes charges «\u202fà moi\u202f» et les avances que tu as validées restent.'
+
 export const budgetSettings = {
   heading: 'Réglages du budget',
   backToBudget: 'Retour au budget',
@@ -46,10 +49,11 @@ export const budgetSettings = {
     // Hors spec : § 11.6 dit « Renouveler » et le branchement « depuis la ligne », sans leur texte.
     renew: (accounts: readonly string[]) => `Renouveler ${accounts.join(', ')}`,
     connect: 'Brancher un compte perso',
-    confirm: {
-      strong: 'Débrancher ce compte\u202f?',
-      after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges «\u202fà moi\u202f» et les avances que tu as validées restent.',
-    } satisfies Phrase,
+    /** La confirmation du § 11.6. Hors spec : son pluriel, pour les comptes d'un même passage, qui se débranchent ensemble. */
+    confirm: (count: number): Phrase =>
+      count === 1
+        ? { strong: 'Débrancher ce compte\u202f?', after: ` Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. ${STAYS}` }
+        : { strong: 'Débrancher ces comptes\u202f?', after: ` Je ne lis plus rien, et j’efface toutes leurs opérations, rangées ou pas. ${STAYS}` },
   },
   leftover: {
     name: 'Le reste du mois',

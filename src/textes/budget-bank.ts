@@ -116,6 +116,8 @@ export const budgetBank = {
 
   reading: {
     stepTitle: 'La première lecture',
+    // Hors spec : le titre de l'étape après un renouvellement, où les opérations sont déjà là (§ 11.4).
+    renewedStepTitle: 'L’accès renouvelé',
     // Hors spec pour un compte perso : ses 90 jours sont les siens (§ 8.1).
     progress: (use: AccountUse) => (use === 'joint' ? 'Je lis vos 90 derniers jours…' : 'Je lis tes 90 derniers jours…'),
     bubble: { strong: 'C’est branché\u202f!', after: ' Je lis ce que ta banque me donne.' } satisfies Phrase,
