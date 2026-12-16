@@ -90,6 +90,7 @@ export function proposal(overrides: Partial<Proposal> = {}): Proposal {
     effective_month: '2026-12-01',
     current_transfers: transfers(69_600, 37_500),
     new_transfers: transfers(71_400, 35_700),
+    new_shortfalls: [],
     ...overrides,
   }
 }

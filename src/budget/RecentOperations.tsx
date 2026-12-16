@@ -7,8 +7,8 @@ import { OperationsTable } from './operations/OperationsTable'
 
 /**
  * « Les dernières opérations » de l'écran Budget sur PC (spec du monde Budget, § 14, B14) : celles du compte joint, à ranger en tête,
- * puis les validées du mois. Mon compte perso a son écran (§ 8.1). Une lecture en panne ne cache que sa partie ; les deux en panne,
- * la section ne se montre pas, et le reste de l'écran demeure.
+ * puis les validées du mois ; chaque étiquette mène à son opération dans « À ranger », pour la corriger. Mon compte perso a son écran
+ * (§ 8.1). Une lecture en panne ne cache que sa partie ; les deux en panne, la section ne se montre pas, et le reste de l'écran demeure.
  */
 export function RecentOperations({ month }: { month: string }) {
   const headingId = useId()
@@ -26,7 +26,7 @@ export function RecentOperations({ month }: { month: string }) {
       <h2 id={headingId} className="titre mb-1 text-libelle">
         {texts.latestHeading}
       </h2>
-      {rows.length === 0 ? <p className="text-note texte-doux">{texts.noOperation}</p> : <OperationsTable operations={rows} />}
+      {rows.length === 0 ? <p className="text-note texte-doux">{texts.noOperation}</p> : <OperationsTable operations={rows} correctable />}
     </Block>
   )
 }

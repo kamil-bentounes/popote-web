@@ -16,7 +16,8 @@ export const invitation = {
   teVoila: 'Te voilà dans le foyer\u202f!',
 
   lienMortTitre: 'Ce lien ne marche plus',
-  lienMortTexte: 'Rouvre-le depuis ton mail, ou demande un nouveau lien à la personne qui te l’a envoyé.',
+  // La spec dit « Rouvre-le depuis ton mail » ; mais le lien du mail est justement celui que « Copier le lien » remplace.
+  lienMortTexte: 'Il a peut-être été remplacé ou annulé. Demande un nouveau lien à la personne qui te l’a envoyé.',
   lienEchuTitre: 'Ce lien a expiré',
   lienEchuTexte: (hote: string) => `Il marchait 7 jours. Demande-en un neuf\u202f: ${hote} reçoit ta demande et te le renvoie d’un geste.`,
   demanderUnNouveauLien: 'Demander un nouveau lien',

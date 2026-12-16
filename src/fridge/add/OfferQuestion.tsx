@@ -21,7 +21,7 @@ export function Said({ phrase, ref }: { phrase: Phrase | string | null; ref?: Re
   return <output ref={ref} tabIndex={ref === undefined ? undefined : -1} className="block">{phrase === null ? null : typeof phrase === 'string' ? phrase : <StrongPhrase phrase={phrase} />}</output>
 }
 
-/** « Plus de café. Je le mets sur la liste de courses ? » : l'article et sa clé naissent avec la question, et se rejouent tels quels. */
+/** « Plus de café. Sur la liste de courses ? » : l'article et sa clé naissent avec la question, et se rejouent tels quels. */
 export function OfferQuestion({ offer, onAnswered, ref }: { offer: ShoppingOffer; onAnswered: (added: boolean) => void; ref?: Ref<HTMLParagraphElement> }) {
   const queryClient = useQueryClient()
   // Un double appui ne doit ni ajouter deux fois, ni sauter la question suivante : le verrou ne se lève que sur un échec.
