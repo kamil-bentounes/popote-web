@@ -166,6 +166,7 @@ test('« Annuler » défait la saisie montrée : une requête sur son identifian
       json: {
         entry: { id: saisie, version: 2, kind: 'meal', day: '2026-11-13', meal: 'dinner', cancelled: true },
         restored_planned: true,
+        lost_meals: [],
         patch: { meal_row, journey, streak, chore, worlds: { week: worlds.week, fridge: worlds.fridge }, server_now: '2026-11-13T19:30:00Z' },
       },
     })

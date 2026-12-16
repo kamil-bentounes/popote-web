@@ -82,6 +82,7 @@ function DayOf({ week, date }: { week: Week; date: string }) {
   const focusBlock = (block: Block) => document.getElementById(blockHeadingId(blockIds, block))?.focus()
   const writes = useDayWrites({
     dayKey: options.queryKey,
+    today: week.today,
     close: () => {
       setLineOpen(false)
       closeEstimate()

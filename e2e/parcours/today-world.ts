@@ -382,6 +382,7 @@ export class TodayWorld {
     const json: Schemas['MealEntryCancelled'] = {
       entry: { id, day: TODAY, meal: 'dinner', kind: entry.kind, version, cancelled: true },
       restored_planned: entry.portionId !== null,
+      lost_meals: [],
       patch: this.mealPatch(me),
     }
     return { status: 200, json }
@@ -669,7 +670,7 @@ export class TodayWorld {
       state: eaten === undefined ? 'planned' : 'eaten',
       dish,
       label: null,
-      last_entry: last === undefined ? null : { id: last.id, version: last.version, kind: last.kind, estimated: last.estimated },
+      last_entry: last === undefined ? null : { id: last.id, version: last.version, kind: last.kind, estimated: last.estimated, portions: last.portionId === null ? 0 : 1 },
       other_ate_planned: eaten === undefined && this.mealEntry(other) !== undefined ? { first_name: other.firstName } : null,
     }
   }

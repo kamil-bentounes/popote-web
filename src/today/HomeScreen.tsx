@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { useToday, type Today } from '../api/ressources/today'
+import { useToday, type MealEntryCancelled, type Today } from '../api/ressources/today'
 import { formatDayHeader } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { BubbleCatchUp, type CatchUpTarget } from '../fridge/BubbleActions'
@@ -19,6 +19,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { momentIn } from '../week/meal/phrases'
 import { ChoreAction } from './ChoreBubble'
 import { choreMood, choreSaid } from './chores'
 import { dessertNotedPhrase, offerPhrase } from './dessert'
@@ -51,6 +52,12 @@ function notedPhrase(state: Today): Phrase {
   return texts.eaten.proteinReached
 }
 
+/** « C’est annulé. », et les repas pris entre-temps où les parts rendues étaient prévues, chacun une fois (§ 10 de la spec Semaine). */
+function cancelledPhrase(state: Today, lostMeals: MealEntryCancelled['lost_meals']): Phrase {
+  const moments = new Set(lostMeals.map(({ day, meal }) => momentIn(state.day, day, meal)))
+  return texts.eaten.cancelled(lostMeals.length, [...moments])
+}
+
 const isLastPortionTaken = (step: EatenStep | null): step is { name: 'conflict'; code: string; taker: string } =>
   step?.name === 'conflict' && step.code === 'part_plus_disponible' && step.taker !== null
 
@@ -69,7 +76,7 @@ function bubblePhrase(state: Today, { step, dessert, other }: Pick<Eaten, 'step'
       if (other) return otherNotedPhrase(state.journey)
       return dessert ? dessertNotedPhrase(state) : notedPhrase(state)
     case 'cancelled':
-      return texts.eaten.cancelled
+      return cancelledPhrase(state, step.lostMeals)
     case 'not-cancelled':
       return texts.eaten.notCancelled
     // Le plat a changé, le repas est déjà noté, ou la dernière part est partie sans qu'on sache à qui : l'écran est à jour.

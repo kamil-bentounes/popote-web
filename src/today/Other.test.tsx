@@ -105,7 +105,7 @@ const chiliEaten = (state: Today, entryId: string): Today => ({
     state: 'eaten',
     dish: { name: 'Chili sin carne', short_name: 'chili', image_id: null, portion_id: CHILI_PART },
     label: null,
-    last_entry: { id: entryId, version: 1, kind: 'meal', estimated: false },
+    last_entry: { id: entryId, version: 1, kind: 'meal', estimated: false, portions: 0 },
     other_ate_planned: null,
   },
   journey: { ...state.journey, energy: { ...state.journey.energy, value: state.journey.energy.value + 540 }, protein: { ...state.journey.protein, value: state.journey.protein.value + 31 } },
