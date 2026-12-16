@@ -150,6 +150,8 @@ export interface AdjustWords {
   help: string
   send: string
   refused: { empty: string; tooLong: string }
+  /** Ce qui se dit sous le champ éteint quand Popote se repose (P9) : l'API refuserait la réécriture. */
+  resting: string
 }
 
 const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne\u202f:', after: ' essaie une autre envie.' }
@@ -165,6 +167,8 @@ export const invention = {
   heading: 'Inventer une recette',
   back: 'Retour à l’ajout',
   hello: { strong: 'Une envie\u202f?', after: ' Dis-moi, je t’invente une recette.' },
+  // Proposé : au repos (P9), l'invention échouerait, et « Réessaie dans un instant » échouerait encore.
+  resting: { strong: 'Je me repose.', after: ' Je n’invente plus pour l’instant\u202f: tout le reste de l’appli marche.' },
   // Proposé : la spec ne dit pas la question des pastilles, que la bulle pose déjà.
   scopes: 'Avec quoi\u202f?',
   scope: { fridge: 'Avec mon frigo', plus3: '+ 3 courses', free: 'Libre' } satisfies Record<Scope, string>,
@@ -190,6 +194,8 @@ export const invention = {
     help: 'Par exemple\u202f: sans crème.',
     send: 'Ajuster',
     refused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
+    // Proposé.
+    resting: 'Je me repose\u202f: je n’ajuste plus la recette pour l’instant. Tu peux déjà la garder.',
   } satisfies AdjustWords,
   adjusted: (phrase: string, changes: readonly DraftChange[]): Said => {
     const made = madeChanges(changes)
@@ -249,6 +255,8 @@ export const fix = {
     help: 'Par exemple\u202f: tu as coupé l’étape 3 en deux.',
     send: 'Corriger',
     refused: { empty: 'Dis-moi ce qui ne va pas.', tooLong: 'Ce qui ne va pas en 300 caractères au plus.' },
+    // Proposé.
+    resting: 'Je me repose\u202f: je ne corrige plus la recette pour l’instant. Tu peux la corriger toi-même, ligne par ligne.',
   } satisfies AdjustWords,
   fixing: 'Je corrige…',
   recap: (changes: readonly DraftChange[]): Said => {
@@ -303,8 +311,9 @@ export const recipeDraft = {
   correctionRefused: {
     recipeChanged: 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.',
     cooking: 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.',
-    replaced: 'Tu l’as déjà corrigée\u202f: corrige plutôt ta version.',
-    seeCopy: 'Voir ta version',
+    // Sans sujet : l'autre membre du foyer a pu la corriger.
+    replaced: 'Elle a déjà été corrigée\u202f: corrige plutôt votre version.',
+    seeCopy: 'Voir votre version',
   },
   // Proposé.
   toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },

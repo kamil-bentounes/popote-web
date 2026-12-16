@@ -97,7 +97,7 @@ async function renomme(user: ReturnType<typeof userEvent.setup>, texte: string) 
 }
 
 describe('/reglages/foyer : Notre foyer (Q5)', () => {
-  it('montre le nom tiré des prénoms, les deux avatars, « Inviter quelqu’un » grisé à deux et « Quitter le foyer »', async () => {
+  it('montre le nom tiré des prénoms, les deux avatars, « Inviter quelqu’un » grisé à deux, le chemin vers les membres et « Quitter le foyer »', async () => {
     api()
     const { container } = monte()
     await titre()
@@ -108,6 +108,8 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
     expect(couleurDe('Léa')).toBe('menthe')
     expect(bouton(textes.invite)).toHaveAttribute('aria-disabled', 'true')
     expect(bouton(textes.invite)).toHaveAccessibleDescription(textes.full)
+    // À deux, « Inviter quelqu’un » est éteint : sans ce lien, « Retirer du foyer » (/foyer) ne s’atteindrait qu’à l’adresse.
+    expect(lien(textes.members)).toHaveAttribute('href', '/foyer')
     expect(lien(textes.leave)).toHaveAttribute('href', '/compte/partir')
     // « Mon compte » est aussi dans les sujets des réglages : celui de la phrase du prénom.
     const prenom = screen.getByText((_texte, element) => element?.tagName === 'P' && plain(element.textContent) === 'Ton prénom se change dans Mon compte.')
@@ -144,6 +146,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
     expect(screen.getByText(textes.alone)).toBeInTheDocument()
     expect(screen.queryByText(textes.full)).not.toBeInTheDocument()
     expect(lien(textes.invite)).toHaveAttribute('href', '/foyer')
+    expect(screen.queryByRole('link', { name: textes.members })).not.toBeInTheDocument()
     expect(lien(textes.deleteAccount)).toHaveAttribute('href', '/compte/partir')
     expect(screen.queryByRole('link', { name: textes.leave })).not.toBeInTheDocument()
     await verifieAxe(container)

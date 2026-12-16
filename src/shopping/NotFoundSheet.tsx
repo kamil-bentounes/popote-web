@@ -4,7 +4,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
-import type { Replacement } from './useShoppingWrites'
+import { SEARCH_FAILED, type Replacement } from './useShoppingWrites'
 import { writtenQuantities } from './written'
 
 interface NotFoundSheetProps {
@@ -12,8 +12,8 @@ interface NotFoundSheetProps {
   open: boolean
   onClose: () => void
   afterClose: () => void
-  /** Demande un remplaçant sûr : la réponse, ou rien si la question a échoué (la feuille se ferme, la bulle dit pourquoi). */
-  findReplacement: () => Promise<Replacement | null>
+  /** Demande un remplaçant sûr : la réponse ; `SEARCH_FAILED`, la feuille le dit et reste ; rien, elle se ferme et la bulle dit pourquoi. */
+  findReplacement: () => Promise<Replacement | typeof SEARCH_FAILED | null>
   onAccept: (proposal: Proposal) => void
   onLater: () => void
   onWithout: () => void
@@ -21,12 +21,13 @@ interface NotFoundSheetProps {
 
 /**
  * « Pas d'épinards ? » (§ 9.4) : remplacer, repasser, ou faire sans. « Remplacer » garde la feuille ouverte le temps de la réponse, puis
- * dit le remplaçant, ou qu'il n'y en a pas de sûr ; les deux autres choix restent. Les boutons de la réponse remplacent celui qui avait
- * le focus : le premier le prend.
+ * dit le remplaçant, ou qu'il n'y en a pas de sûr ; les deux autres choix restent. Une recherche ratée le dit, et « Remplacer » reste
+ * pour la reposer. Les boutons de la réponse remplacent celui qui avait le focus : le premier le prend.
  */
 export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement, onAccept, onLater, onWithout }: NotFoundSheetProps) {
   const [searching, setSearching] = useState(false)
   const [answer, setAnswer] = useState<Replacement | null>(null)
+  const [failed, setFailed] = useState(false)
   // La question en cours : une réponse arrivée après la fermeture (« Je repasserai » pendant la recherche) ne s'affiche pas à la suivante.
   const asked = useRef(0)
   const then = (gesture: () => void) => () => {
@@ -36,10 +37,12 @@ export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement
   const replace = async () => {
     const question = ++asked.current
     setSearching(true)
+    setFailed(false)
     const found = await findReplacement()
     if (question !== asked.current) return
     setSearching(false)
     if (found === null) onClose()
+    else if (found === SEARCH_FAILED) setFailed(true)
     else setAnswer(found)
   }
   const proposal = answer?.proposal ?? null
@@ -52,10 +55,12 @@ export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement
         asked.current += 1
         setSearching(false)
         setAnswer(null)
+        setFailed(false)
         afterClose()
       }}
       title={texts.notFound.title(line.name)}
     >
+      <output className="block text-texte empty:hidden mb-5">{failed && <StrongPhrase phrase={texts.notFound.searchFailed} />}</output>
       {answer !== null && (
         <div className="mb-5 flex flex-col gap-2 text-texte">
           {proposal === null ? (
