@@ -83,6 +83,8 @@ export const fridge = {
     protein: (grams: string) => `${grams} g de protéines`,
     /** Les valeurs en petit, sur le jeton : « 480 kcal, 28 g ». */
     values: (kcal: string, protein: string) => `${kcal} kcal, ${protein} g`,
+    /** Une part rangée sans les valeurs de sa recette : l'API compte 0, le jeton ne l'écrit pas. */
+    unknownValues: 'valeurs inconnues',
     state: { freezer: 'au congélateur', taken_out: 'sortie', to_discard: 'à jeter' },
     planned: (meal: string) => `prévue ${meal}`,
     gone: 'Ce plat n’est plus là.',
