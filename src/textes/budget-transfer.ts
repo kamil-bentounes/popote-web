@@ -6,6 +6,8 @@ export const budgetTransfer = {
   notYet: 'Pas encore fait',
   remind: 'Lui rappeler',
   reminded: { strong: 'Rappel parti.', after: ' Sur son téléphone, sans aucun montant.' } satisfies Phrase,
+  /** Le rappel du jour, parti avant cette page (rechargée, ou un autre appareil) : le suivant, demain (§ 7). */
+  remindedToday: { strong: 'Rappel déjà parti aujourd’hui.', after: ' Un seul par jour.' } satisfies Phrase,
   agree: 'D’accord',
   /** Sous « D’accord » : l'écran des réglages, où l'autre relit le budget posé et corrige son revenu (§ 12.1). */
   seeDetail: 'Voir le détail',

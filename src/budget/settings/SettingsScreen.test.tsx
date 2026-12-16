@@ -272,6 +272,14 @@ describe('Une proposition ouverte', () => {
     expect(plain(note().textContent)).toContain('C’est proposé à Léa. Si c’est d’accord, à partir d’octobre : toi 714 €, Léa 357 €.')
   })
 
+  it('dit le rattrapage que les virements proposés comprennent : le montant gonflé ne reste pas sans explication', async () => {
+    const catchUp = { charge_id: '00000000-0000-4000-8000-0000000000d7', label: 'Copropriété', amount: euros(16_000) }
+    await opens({ setup: proposed(), current: { proposal: proposal({ effective_month: '2027-01-01', new_shortfalls: [catchUp] }), last_answered: null } })
+    expect(plain(note().textContent)).toContain(
+      'C’est proposé à Léa. Si c’est d’accord, à partir de janvier : toi 714 €, Léa 357 €. En janvier, ils comprennent 160 € de rattrapage pour Copropriété.',
+    )
+  })
+
   it('le retrait sans réponse, même repris : la proposition relue attend encore, « Réessayer » renvoie la même clé', async () => {
     const { api, user } = await opens({ setup: proposed(), current: mine() })
     const lost: (string | null)[] = []

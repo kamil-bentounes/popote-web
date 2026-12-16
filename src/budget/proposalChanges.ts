@@ -12,6 +12,8 @@ import { formatMonth } from './calendar'
 // qu'elle la garde (`private.budget_charge_en_json` : son nom, son montant en centimes, sa période), sans type : ce module la lit sans
 // s'y fier, et un changement qu'il ne sait pas lire se dit quand même.
 
+const catchUpList = new Intl.ListFormat('fr', { type: 'conjunction' })
+
 type Period = Charge['period']
 type Raw = ProposedChange['before']
 
@@ -69,7 +71,20 @@ function budgetProposalPhrase(proposal: Proposal, author: string): Phrase {
     proposal.changes.map((change) => changeSentence(change, author, mine)),
     formatMonth(proposal.effective_month.slice(0, 7)),
     transfers.length === 0 ? null : transfers.join(', '),
+    catchUpSentence(proposal),
   )
+}
+
+/** Le rattrapage que comprennent les virements proposés, le mois où ils commencent : sans lui, leur montant gonflé ne s'expliquerait pas. */
+export function catchUpSentence(proposal: Proposal): string | null {
+  const [first, ...others] = proposal.new_shortfalls
+  if (first === undefined) return null
+  const said = texts.bubble.change
+  const parts = [
+    said.catchUpFirst(formatAmount(first.amount.amount_cents), first.label),
+    ...others.map(({ amount, label }) => said.catchUpOther(formatAmount(amount.amount_cents), label)),
+  ]
+  return said.catchUp(formatMonth(proposal.effective_month.slice(0, 7)), catchUpList.format(parts))
 }
 
 function changeSentence(change: ProposedChange, author: string, mine: (seatId: string) => boolean): string {

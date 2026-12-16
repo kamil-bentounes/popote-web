@@ -5136,7 +5136,10 @@ export interface components {
              * @enum {string}
              */
             mode: "finish" | "on_account" | "whole_month" | "not_started";
-            /** Note */
+            /**
+             * Note
+             * @description Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.
+             */
             note: ("awaiting_both_transfers" | "missing_other_transfer" | "other_paid_missing_mine" | "both_received_covered") | null;
             /**
              * Partial
@@ -16690,6 +16693,11 @@ export interface components {
              */
             kind: "plan" | "review" | "leftover" | "leftover_rule";
             /**
+             * New Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.
+             */
+            new_shortfalls: components["schemas"]["ManqueDEcheance"][];
+            /**
              * New Transfers
              * @description Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).
              */
@@ -21262,6 +21270,11 @@ export interface components {
             received: components["schemas"]["Montant"];
             /** Received On */
             received_on: string | null;
+            /**
+             * Reminded Today
+             * @description Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.
+             */
+            reminded_today: boolean;
             /**
              * Seat Id
              * Format: uuid
