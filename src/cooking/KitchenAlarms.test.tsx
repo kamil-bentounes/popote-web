@@ -281,7 +281,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     await shownAlarm()
   })
 
-  it('les minuteurs à la demande et les étapes sans appareil ont leur phrase', async () => {
+  it('les minuteurs à la demande et les étapes sans appareil ont leur phrase ; celui à la demande sonne aussi chez qui ne l’a pas lancé', async () => {
     open({
       timers: [
         lasagnes(-3, { id: 'a', label_code: 'preheat', recipe_ids: [] }),
@@ -292,7 +292,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     })
     await waitFor(async () =>
       expect(announced()).toBe(
-        'Dring ! Le four est chaud. Dring ! Le temps de « Lasagnes » est écoulé. Dring ! Le four a fini. Dring ! Ton minuteur est fini.',
+        'Dring ! Le four est chaud. Dring ! Le temps de « Lasagnes » est écoulé. Dring ! Le four a fini. Dring ! Le minuteur est fini.',
       ),
     )
   })

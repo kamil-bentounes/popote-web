@@ -114,7 +114,7 @@ export function KitchenScreen() {
   return (
     <div className={`flex flex-col gap-5 ${TALK_BAR_CLEARANCE}`}>
       <div className="flex items-center gap-3.5">
-        <ProgressRing done={kitchen.progress.done} total={kitchen.progress.total} />
+        <ProgressRing {...gestures.progress} />
         <div className="flex min-w-0 flex-auto flex-col gap-1.5">
           {kitchen.finish_at !== null && <p className="titre text-repere leading-none">{texts.finish(formatTime(kitchen.finish_at))}</p>}
           {shownAsLines.map((cook) => (
@@ -617,6 +617,12 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
   switch (notice.kind) {
     case 'stale':
       return texts.notices.stale
+    case 'lost':
+      return texts.notices.lost(notice.gesture)
+    case 'away':
+      return texts.notices.away
+    case 'nobody_in':
+      return texts.notices.nobodyIn
     case 'taken':
       return notice.holder === null ? texts.notices.takenUnknown : texts.notices.taken(nameOf(notice.holder))
     case 'undone':

@@ -113,6 +113,39 @@ describe('« Fait » sans réseau (§ 19)', () => {
     await waitFor(() => expect(screen.queryByText('En attente.')).not.toBeInTheDocument())
   })
 
+  it('l’anneau compte chaque « Fait » sans réseau, sans attendre l’API', async () => {
+    const { user } = open()
+    await heading('Émince 3 oignons.')
+    offline()
+    await user.click(done())
+    await heading('Rince le riz.')
+
+    expect(screen.getByText('8 / 31')).toBeInTheDocument()
+    expect(screen.getByText('8 étapes faites sur 31')).toBeInTheDocument()
+  })
+
+  it('un « Fait » sans réseau que le plan refait refuse au retour le dit : il ne compte pas', async () => {
+    fakeCooking(server, [cooking()])
+    const api = fakeKitchen(server, {
+      screens: { me: kitchen({ current: c1, ahead }) },
+      onGesture: (_, change) => {
+        change('me', { current: card('c9', { text: 'Lave la salade.' }), ahead: [] })
+        return problem(409, 'plan_perime')
+      },
+    })
+    const { user } = mount(`/cuisiner/session/${ID}/cuisine`)
+    await heading('Émince 3 oignons.')
+    offline()
+    await user.click(done())
+    await heading('Rince le riz.')
+
+    online()
+    expect(await heading('Lave la salade.')).toBeInTheDocument()
+    await waitFor(() => expect(said()).toBe('Le plan a changé : ton « Fait » sans réseau ne compte pas. Regarde ta nouvelle carte.'))
+    expect(api.gestures).toHaveLength(1)
+    expect(screen.getByText('7 / 31')).toBeInTheDocument()
+  })
+
   it('l’heure de l’appareil qui saute de 10 minutes ne change pas le temps écoulé que dit le geste', async () => {
     const { api, user } = open()
     await heading('Émince 3 oignons.')
