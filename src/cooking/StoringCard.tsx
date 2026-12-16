@@ -6,6 +6,7 @@ import {
   COOKED_ON_DAYS_BACK,
   COOKED_ON_INVALID,
   DRESSING_CHANGED,
+  PANTRY_CHANGED,
   placeContainers,
   storagePreviewOptions,
   storeAll,
@@ -30,8 +31,11 @@ import { StorePlaces, type Place } from './StorePlaces'
 
 const texts = kitchen.storing
 
-/** Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage changé, le jour trop loin, l'écriture qui n'est pas partie. */
-export type StoringEvent = 'changed' | 'tooFar' | 'failed'
+/**
+ * Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage ou le placard changé, le jour trop loin, l'écriture qui n'est
+ * pas partie.
+ */
+export type StoringEvent = 'changed' | 'pantryChanged' | 'tooFar' | 'failed'
 
 interface StoringCardProps {
   id: string
@@ -100,6 +104,13 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
       }
       if (answer === COOKED_ON_INVALID) {
         backToToday()
+        return
+      }
+      if (answer === PANTRY_CHANGED) {
+        // La carte relue a d'autres bornes : une correction d'avant n'y tiendrait peut-être plus.
+        setCorrections(new Map())
+        onEvent('pantryChanged')
+        await queryClient.invalidateQueries({ queryKey: storagePreviewOptions(id, dressing.version, cookedOn).queryKey })
         return
       }
       onStored({

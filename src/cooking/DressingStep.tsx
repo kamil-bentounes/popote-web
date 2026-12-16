@@ -20,6 +20,7 @@ const SAID = {
   outdated: texts.outdated,
   failed: texts.failed,
   changed: kitchen.storing.changed,
+  pantryChanged: kitchen.storing.pantryChanged,
   tooFar: kitchen.storing.tooFar,
 }
 
