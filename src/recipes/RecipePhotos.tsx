@@ -26,6 +26,9 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
   const [preparing, setPreparing] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  const adder = useRef<HTMLButtonElement>(null)
+  const removed = useRef<number | null>(null)
   // La feuille fermée démonte ce contenu : une photo qui finit de se préparer après ne remplace pas la liste d'une feuille rouverte.
   const shown = useRef(true)
   useEffect(() => {
@@ -34,6 +37,15 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
       shown.current = false
     }
   }, [])
+  // Retirer une page démonte la dernière ligne : le focus passe à la page qui prend sa place, à celle d'avant, ou, sans page, à
+  // « Ajouter une photo » ; jamais à la page entière.
+  useEffect(() => {
+    const page = removed.current
+    if (page === null) return
+    removed.current = null
+    const neighbour = list.current?.querySelectorAll<HTMLButtonElement>('li button')[Math.min(page, photos.length - 1)]
+    ;(neighbour ?? adder.current)?.focus()
+  }, [photos])
   const maskId = useId()
   const whereId = useId()
   const full = photos.length >= PHOTOS_MAX
@@ -77,6 +89,7 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
   const remove = (page: number) => {
     if (preparing) return
     setRefusal(null)
+    removed.current = page
     change(photos.filter((_, index) => index !== page))
   }
 
@@ -95,7 +108,7 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
       </div>
       <p className="text-note">{texts.help}</p>
       {photos.length > 0 && (
-        <ol className="flex flex-col gap-2">
+        <ol ref={list} className="flex flex-col gap-2">
           {photos.map((_, page) => (
             <li key={page} className="flex min-h-11 items-center justify-between gap-2">
               <span className="text-texte">{texts.page(page + 1)}</span>
@@ -113,6 +126,7 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
         </p>
       )}
       <Button
+        ref={adder}
         variant={photos.length === 0 ? 'principal' : 'blanc'}
         aria-describedby={maskId}
         aria-disabled={preparing || undefined}

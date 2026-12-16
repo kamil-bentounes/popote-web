@@ -16,11 +16,18 @@ import { MotionProvider } from '../ui/MotionProvider'
 const API = 'http://localhost:3000/api/v1'
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
+// Popote répond ; `resting()` la met au repos (P9).
+const AVAILABLE = { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }
+const resting = () => serveur.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...AVAILABLE, available: false, mode: 'rest' })))
+
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   onlineManager.setOnline(true)
-  serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
+  serveur.use(
+    http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    http.get(`${API}/assistant/limite`, () => HttpResponse.json(AVAILABLE)),
+  )
 })
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
@@ -81,6 +88,7 @@ function mount(address = '/recettes') {
 const list = () => screen.getByRole('list', { name: 'Les recettes' })
 const tiles = () => within(list()).getAllByRole('listitem')
 const filter = (name: string) => screen.getByRole('button', { name })
+const said = () => document.querySelector('p.bulle[role="status"]')
 
 async function opens(address?: string) {
   const mounted = mount(address)
@@ -218,6 +226,36 @@ describe('La liste des recettes (/recettes)', () => {
     expect(screen.getByRole('link', { name: 'Ajouter une recette' })).toHaveAttribute('href', '/recettes/ajouter')
     expect(screen.getByRole('link', { name: 'Inventer une recette' })).toHaveAttribute('href', '/recettes/inventer')
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('Popote au repos : une liste vide ne propose plus d’inventer, ni dans la bulle ni en bas de l’écran', async () => {
+    resting()
+    fakeApi([])
+    mount('/recettes?filters=%5B%22quick%22%5D')
+    await waitFor(() => expect(said()).toHaveTextContent('Rien ne correspond. Enlève un filtre.'))
+    expect(screen.queryByRole('link', { name: 'Inventer une recette' })).not.toBeInTheDocument()
+  })
+
+  it('Popote au repos, sans aucune recette : elle invite seulement à ajouter la première', async () => {
+    resting()
+    fakeApi([])
+    mount()
+    await waitFor(() => expect(said()).toHaveTextContent('Pas encore de recette. Ajoute la première.'))
+    expect(screen.getByRole('link', { name: 'Ajouter une recette' })).toHaveAttribute('href', '/recettes/ajouter')
+    expect(screen.queryByRole('link', { name: 'Inventer une recette' })).not.toBeInTheDocument()
+  })
+
+  it('« Inventer une recette » d’une liste vide : le retour revient à la liste, ses filtres et sa recherche compris', async () => {
+    fakeApi([])
+    const { user, routeur } = mount('/recettes?q=zzz&filters=%5B%22quick%22%5D')
+    await user.click(await screen.findByRole('link', { name: 'Inventer une recette' }))
+    await screen.findByRole('heading', { level: 1, name: 'Inventer une recette' })
+
+    await user.click(screen.getByRole('link', { name: 'Retour aux recettes' }))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+    expect(routeur.state.location.search).toEqual({ q: 'zzz', filters: ['quick'] })
+    expect(await screen.findByText('Rien ne correspond.')).toBeInTheDocument()
   })
 
   it('avec des recettes, le bas de l’écran ne propose ni d’ajouter ni d’inventer', async () => {
