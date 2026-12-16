@@ -25,7 +25,7 @@ interface IncomeSend {
 export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
   const queryClient = useQueryClient()
   const me = setup.places.find((place) => place.is_me)
-  const { editing, opener, open, close } = useEditing()
+  const { editing, opener, row, open, close } = useEditing(waiting === null)
 
   const write = useSettingsWrite<IncomeSend>({
     scope: 'budget-settings-income',
@@ -45,6 +45,7 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
 
   return (
     <SettingRow
+      ref={row}
       name={texts.incomes.name}
       summary={amounts.length > 0 ? texts.incomes.perMonth(amounts) : undefined}
       // Seul le sien se change : sans place à soi, la ligne dit seulement.

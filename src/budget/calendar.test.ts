@@ -16,21 +16,23 @@ import {
 describe('les jours et les mois de l’API', () => {
   it('écrit le jour d’une opération, sans le mois et sans majuscule', () => {
     expect(formatWeekday('2026-11-12')).toBe('jeudi 12')
-    expect(formatWeekday('2026-12-01')).toBe('mardi 1')
+    expect(formatWeekday('2026-12-01')).toBe('mardi 1er')
   })
 
   it('écrit le jour d’une opération avec son mois quand elle compte dans un autre', () => {
     expect(formatWeekdayMonth('2026-11-30')).toBe('lundi 30 novembre')
+    expect(formatWeekdayMonth('2026-12-01')).toBe('mardi 1er décembre')
   })
 
   it('écrit le jour de l’en-tête avec une majuscule', () => {
     expect(formatDayHeader('2026-11-13')).toBe('Vendredi 13 nov.')
     expect(formatDayHeader('2026-11-02')).toBe('Lundi 2 nov.')
+    expect(formatDayHeader('2027-01-01')).toBe('Vendredi 1er janv.')
   })
 
   it('ne dépend pas du fuseau de l’appareil : un jour reste ce jour', () => {
     // Le 1er à minuit en UTC est encore le 31 à Los Angeles : le jour de l'API ne doit pas reculer.
-    expect(formatDayHeader('2026-12-01')).toBe('Mardi 1 déc.')
+    expect(formatDayHeader('2026-12-01')).toBe('Mardi 1er déc.')
   })
 
   it('écrit un mois en minuscules, et le mois qui suit', () => {
@@ -69,6 +71,7 @@ describe('formatReadAt', () => {
 
   it('donne le jour pour une lecture plus ancienne', () => {
     expect(formatReadAt('2026-11-10T20:00:00Z', '2026-11-13')).toEqual({ day: '10 nov.', time: '21 h' })
+    expect(formatReadAt('2026-11-01T20:00:00Z', '2026-11-13')).toEqual({ day: '1er nov.', time: '21 h' })
   })
 
   it('suit l’heure d’été de Paris', () => {

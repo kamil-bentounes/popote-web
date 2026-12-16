@@ -420,7 +420,7 @@ test('le rangement : dresser, peser, les places, « Tout ranger », puis la sess
   await expect(lasagna.getByRole('paragraph').first()).toContainText('estimé')
   await captureNextToReference(page, '70-ranger')
   await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
-  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1180')
+  await lasagna.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('1180')
   await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(bubbleSaying(page, 'Pesé !')).toBeVisible()
   await captureNextToReference(page, '71-ranger-pese')

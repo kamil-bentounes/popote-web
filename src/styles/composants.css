@@ -101,7 +101,7 @@
 
   /* Avatar d'une personne du foyer */
   .avatar { width: 86px; height: 86px; display: grid; place-items: center; border-radius: 50%; border: var(--trait) solid var(--color-encre); box-shadow: var(--shadow-dur-petit);
-    background: var(--color-jaune); font-family: var(--font-titre); font-size: var(--text-titre-l); }
+    background: var(--color-jaune); color: var(--color-encre); font-family: var(--font-titre); font-size: var(--text-titre-l); }
   .avatar--menthe { background: var(--color-menthe); }
   .avatar--libre { background: var(--color-papier); border-style: dashed; box-shadow: none; color: var(--color-gris); }
 
