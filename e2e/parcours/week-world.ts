@@ -48,6 +48,8 @@ interface Portion {
   portion_id: string
   dish: DishName
   place: 'fridge' | 'freezer'
+  /** Le jour où elle a été cuisinée : aucun repas d'avant ne la prend. */
+  cooked_on: string
   /** Le dernier jour où la part se mange. */
   due_on: string
   /** Le jour où elle est sortie du congélateur ; `null` si elle n'y a jamais été, ou y est encore. */
@@ -68,6 +70,8 @@ interface TakenNotice {
 
 export const addDays = (day: string, offset: number) => new Date(Date.parse(`${day}T12:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10)
 const key = (day: string, meal: Meal, person: string) => `${day}|${meal}|${person}`
+/** Le jour de cuisson d'un plat, d'une carte : celui de sa plus ancienne part. */
+const oldestCooking = (portions: readonly Portion[]) => portions.map(({ cooked_on }) => cooked_on).sort()[0] ?? null
 const NOTED: Slot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
 // Les plats dont la recette dit « ne se congèle pas » (§ 4.2).
 const NOT_FREEZABLE: ReadonlySet<DishName> = new Set(['gratin'])
@@ -138,11 +142,11 @@ export class WeekWorld {
     return addDays(this.today, offset)
   }
 
-  /** `count` parts de `dish` au frigo ou au congélateur, à manger jusqu'à `due_on` ; rend leurs identifiants. */
-  stock(dish: DishName, count: number, place: Portion['place'], due_on: string) {
+  /** `count` parts de `dish` au frigo ou au congélateur, cuisinées le `cooked_on` (hier, par défaut), à manger jusqu'à `due_on` ; rend leurs identifiants. */
+  stock(dish: DishName, count: number, place: Portion['place'], due_on: string, cooked_on = this.day(-1)) {
     return Array.from({ length: count }, () => {
       const portion_id = `00000000-0000-4000-8000-${String(this.portions.length + 1).padStart(12, '0')}`
-      this.portions.push({ portion_id, dish, place, due_on, taken_out_on: null, eaten: false })
+      this.portions.push({ portion_id, dish, place, cooked_on, due_on, taken_out_on: null, eaten: false })
       return portion_id
     })
   }
@@ -613,12 +617,13 @@ export class WeekWorld {
     const portions = this.portions.filter((portion) => portion.dish === name && !portion.eaten)
     const template = CURRY_SHEET.portions[3]!
     return {
-      dish: { ...CURRY_SHEET.dish, dish_id: dishId, label: DISHES[name].short_name, short_name: DISHES[name].short_name, cooked_on: addDays(this.today, -1) },
+      dish: { ...CURRY_SHEET.dish, dish_id: dishId, label: DISHES[name].short_name, short_name: DISHES[name].short_name, cooked_on: oldestCooking(portions) },
       portions: portions.map((portion, index) => {
         const toDiscard = portion.due_on < this.today
         return {
           ...template,
           portion_id: portion.portion_id,
+          cooked_on: portion.cooked_on,
           place: portion.place,
           state: toDiscard ? 'to_discard' : portion.taken_out_on !== null ? 'taken_out' : portion.place,
           due_on: portion.due_on,
@@ -646,7 +651,7 @@ export class WeekWorld {
         if (portions.length === 0) return []
         const toDiscard = portions.filter((portion) => portion.due_on < this.today).length
         const urgency = place === 'freezer' ? { code: 'freezer_until' as const, until: portions[0]!.due_on } : { code: 'days_left' as const, days: 2 }
-        return [{ dish_id: DISHES[name].dish_id, image_id: null, short_name: DISHES[name].short_name, portions: portions.length, take_out: null, to_discard: toDiscard, urgency }]
+        return [{ dish_id: DISHES[name].dish_id, image_id: null, cooked_on: oldestCooking(portions), short_name: DISHES[name].short_name, portions: portions.length, take_out: null, to_discard: toDiscard, urgency }]
       }),
       products: [],
     })

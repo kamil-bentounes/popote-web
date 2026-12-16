@@ -47,7 +47,7 @@ function Said({ phrase }: { phrase: Phrase | null }) {
 }
 
 function Pick({ eatMore, onBack }: { eatMore: EatMoreState; onBack: () => void }) {
-  const { fridge, shelves } = eatMore
+  const { fridge, shelves, allCookedAfter } = eatMore
   const onFridge = shelves.filter((shelf) => shelf.place === 'fridge')
   const onFreezer = shelves.filter((shelf) => shelf.place === 'freezer')
   return (
@@ -67,7 +67,7 @@ function Pick({ eatMore, onBack }: { eatMore: EatMoreState; onBack: () => void }
           </Button>
         </div>
       ) : shelves.length === 0 ? (
-        <p>{texts.eatMore.empty}</p>
+        <p>{allCookedAfter ? texts.eatMore.allCookedAfter : texts.eatMore.empty}</p>
       ) : (
         <>
           <Shelf title={texts.eatMore.fridge} shelves={onFridge} eatMore={eatMore} />

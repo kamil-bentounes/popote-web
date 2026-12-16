@@ -6,6 +6,8 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CatchUpCard } from '../../api/ressources/catch-up'
 import type { Day, DayLine, LineChanged, LineRemoved, MealPatch } from '../../api/ressources/day'
+import type { DishDetail } from '../../api/ressources/dish'
+import type { FridgeDish } from '../../api/ressources/fridge'
 import type { NewMealEntry } from '../../api/ressources/today'
 import { estCleIdempotence } from '../../api/idempotence'
 import { etats } from '../../textes/etats'
@@ -188,14 +190,25 @@ const PLANNED_PART = '00000000-0000-4000-8000-0000000000f1'
 const GRATIN = '00000000-0000-4000-8000-0000000000d2'
 const GRATIN_PART = '00000000-0000-4000-8000-0000000000e2'
 
-/** Le frigo de « Manger en plus » : une part de gratin, libre ; les saisies reçues, dans l'ordre. */
-function eatMoreApi() {
+const CURRY = '00000000-0000-4000-8000-0000000000d3'
+const COOKED_TODAY_PART = '00000000-0000-4000-8000-0000000000e3'
+
+/**
+ * Le frigo de « Manger en plus » : par défaut, une part de gratin, libre, cuite vendredi 13 ; les saisies reçues, dans l'ordre.
+ * La sélection rend toutes les parts de la fiche, dans son ordre.
+ */
+function eatMoreApi({
+  dishes = [dish('gratin', { dish_id: GRATIN, portions: 1, cooked_on: day(-2) })],
+  details = [dishDetail('gratin', { dish: { dish_id: GRATIN }, portions: [dishPortion({ portion_id: GRATIN_PART, cooked_on: day(-2) })] })],
+}: { dishes?: FridgeDish[]; details?: DishDetail[] } = {}) {
   const entries: NewMealEntry[] = []
-  const detail = dishDetail('gratin', { dish: { dish_id: GRATIN }, portions: [dishPortion({ portion_id: GRATIN_PART })] })
+  const byId = new Map(details.map((detail) => [detail.dish.dish_id, detail]))
   serveur.use(
-    http.get(`${API}/me/fridge`, () => HttpResponse.json(fridgeView({ fridge: { dishes: [dish('gratin', { dish_id: GRATIN, portions: 1 })] } }))),
-    http.get(`${API}/dishes/:id`, () => HttpResponse.json(detail)),
-    http.get(`${API}/dishes/:id/selections`, () => HttpResponse.json({ portions: [{ portion_id: GRATIN_PART, version: 1 }] })),
+    http.get(`${API}/me/fridge`, () => HttpResponse.json(fridgeView({ fridge: { dishes } }))),
+    http.get(`${API}/dishes/:id`, ({ params }) => HttpResponse.json(byId.get(String(params.id)))),
+    http.get(`${API}/dishes/:id/selections`, ({ params }) =>
+      HttpResponse.json({ portions: byId.get(String(params.id))!.portions.map(({ portion_id, version }) => ({ portion_id, version })) }),
+    ),
     http.post(`${API}/me/meal-entries`, async ({ request }) => {
       entries.push((await request.json()) as NewMealEntry)
       return HttpResponse.json({ entry: null, lines: [], lost_meals: [], patch: {}, release_offer: null, replacement_offers: [] }, { status: 201 })
@@ -850,6 +863,46 @@ describe('Ce que le jour offre encore', () => {
     expect(plain(screen.getByText(texts.eatMore.noted.strong).textContent)).toBe('C’est noté.')
     await waitFor(() => expect(gaugeNames()).toEqual(['Énergie : 2 450 sur 2 400 kcal', 'Protéines : 128 sur 160 g']))
     expect(api.reads.length).toBe(2)
+  })
+
+  it('« + Manger autre chose en plus » sur le repas d’hier ne propose ni un plat cuit après lui, ni ses parts cuites après', async () => {
+    dayApi()
+    const entries = eatMoreApi({
+      dishes: [dish('gratin', { dish_id: GRATIN, portions: 2, cooked_on: day(-2) }), dish('curry', { dish_id: CURRY, portions: 1, cooked_on: day(0) })],
+      details: [
+        dishDetail('gratin', {
+          dish: { dish_id: GRATIN, cooked_on: day(-2) },
+          portions: [dishPortion({ portion_id: COOKED_TODAY_PART, cooked_on: day(0) }), dishPortion({ portion_id: GRATIN_PART, cooked_on: day(-2) })],
+        }),
+      ],
+    })
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.eatMore.open }))
+    const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
+    const more = await within(sheet).findByRole('button', { name: texts.eatMore.more('gratin') })
+    expect(within(sheet).queryByRole('button', { name: texts.eatMore.more('curry') })).toBeNull()
+    await user.click(more)
+    await waitFor(() => expect(more).toHaveAttribute('aria-disabled', 'true'))
+    await tap(user, sheet, texts.eatMore.done)
+    await tap(user, sheet, texts.eatMore.note)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(entries).toEqual([
+      { id: expect.any(String), day: YESTERDAY, meal: 'dinner', items: [{ type: 'chosen_portion', portion_id: GRATIN_PART, portion_version: 1, expired_ok: false }] },
+    ])
+  })
+
+  it('« + Manger autre chose en plus » sur le repas d’hier, quand tout le frigo a été cuit après, le dit', async () => {
+    dayApi()
+    eatMoreApi({ dishes: [dish('curry', { dish_id: CURRY, portions: 1, cooked_on: day(0) })], details: [] })
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.eatMore.open }))
+    const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
+
+    expect(await within(sheet).findByText(texts.eatMore.allCookedAfter)).toBeVisible()
+    expect(within(sheet).queryByText(texts.eatMore.empty)).toBeNull()
   })
 
   it('« + Manger autre chose en plus » : à chacun de mes repas notables, sauf ceux où je n’étais pas là, et pas pour l’autre', async () => {

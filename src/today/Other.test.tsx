@@ -54,6 +54,7 @@ const portion = (overrides: Partial<DishPortion> = {}): DishPortion => ({
   place: 'fridge',
   state: 'fridge',
   for_person_id: null,
+  cooked_on: '2026-11-12',
   planned_on: null,
   due_on: '2026-11-15',
   urgency: { code: 'days_left', days: 2 },
