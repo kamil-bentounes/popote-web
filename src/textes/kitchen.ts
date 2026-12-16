@@ -1,13 +1,16 @@
 import type { Phrase } from './budget'
 import { formatDuration } from '../recipes/format'
-import { applianceName, capitalized, listed } from './plan'
+import { agreedWith, applianceName, capitalized, listed } from './plan'
 
 const quoted = (title: string) => `«\u00a0${title}\u00a0»`
+const ARRIVE = 'Je suis là\u202f!'
 const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 /** Proposé pour un autre que soi : « Rien pour Léa pour l'instant. » */
 const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
 const NOTHING = nothingFor('toi')
 const DRING = 'Dring\u202f!'
+const token = (title: string, name: string, rank: number, count: number) =>
+  count > 1 ? `${title} pour ${name}, ${rank} sur ${count}` : `${title} pour ${name}`
 const countOf = (containers: number) => `${containers} ${containers > 1 ? 'barquettes' : 'barquette'}`
 /** « du four », « des plaques », « de l'autocuiseur ». */
 const fromThe = (the: string) =>
@@ -75,6 +78,8 @@ export const kitchen = {
     label: 'Un minuteur sonne',
     dring: DRING,
     out: 'Sorti',
+    /** Rien n'est à sortir d'un four qui chauffe ni d'un minuteur sans appareil : on dit qu'on a entendu. */
+    seen: 'Vu',
     plus5: '+ 5 min',
     /** « Sorti, Four · Lasagnes » : le nom commence par le mot affiché (WCAG 2.5.3). */
     of: (action: string, timer: string) => `${action}, ${timer}`,
@@ -83,14 +88,15 @@ export const kitchen = {
     takeOut: (titles: readonly string[], code: string) => `Sors ${quotedList(titles)} ${fromThe(applianceName(code).the)}.`,
     hot: (code: string) => {
       const { the, plural } = applianceName(code)
-      return `${capitalized(the)} ${plural ? 'sont chaudes' : 'est chaud'}.`
+      return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'chaud')}.`
     },
     applianceDone: (code: string) => {
       const { the, plural } = applianceName(code)
       return `${capitalized(the)} ${plural ? 'ont' : 'a'} fini.`
     },
     timeUp: (titles: readonly string[]) => `Le temps de ${quotedList(titles)} est écoulé.`,
-    yours: 'Ton minuteur est fini.',
+    /** Il sonne sur chaque téléphone de la session, pas seulement chez qui l'a lancé. */
+    onDemand: 'Le minuteur est fini.',
     rang: 'Le minuteur a sonné.',
     /** Sans réponse au bout de 10 minutes, l'alarme se tait et dit qui attend : les plats, sinon l'appareil, sinon le minuteur. */
     waitsSince: (titles: readonly string[], code: string | null, minutes: number) => {
@@ -141,17 +147,31 @@ export const kitchen = {
   /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */
   leave: 'Je m’en vais',
   /** Hors de « … » : parti, qui tient le téléphone revient. */
-  arrive: 'Je suis là\u202f!',
+  arrive: ARRIVE,
   leaves: (name: string) => `${name} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
-    return `${capitalized(the)} ${plural ? 'sont prises' : 'est pris'}`
+    return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'pris')}`
   },
 
   /** La bulle de Popote, région `status` (proposé : son nom). */
   popote: 'Popote',
   notices: {
     stale: { strong: 'Le plan a changé.', after: ' Regarde ta nouvelle carte.' } satisfies Phrase,
+    /** Proposé : un geste fait sans réseau que le plan refait entre-temps refuse au retour ; sans le dire, il serait perdu en silence. */
+    lost: (gesture: 'done' | 'skip'): Phrase => ({
+      strong: 'Le plan a changé\u202f:',
+      after: ` ton ${quoted(gesture === 'done' ? 'Fait' : 'Passer')} sans réseau ne compte pas. Regarde ta nouvelle carte.`,
+    }),
+    /** Proposé : le geste d'un cuisinier noté parti (un « Fait » d'un autre téléphone, ou en file depuis son départ). */
+    away: { strong: 'Tu n’es pas en cuisine\u202f:', after: ` ${quoted(ARRIVE)} t’y remet.` } satisfies Phrase,
+    /** Proposé : le même geste sur la carte d'un autre cuisinier ; parti, il n'est plus dans l'écran relu, qui ne sait plus le nommer. */
+    otherAway: { strong: 'Ce cuisinier n’est plus en cuisine.' } satisfies Phrase,
+    /** Proposé : « Reprendre » d'une personne hors de l'équipage, quand plus personne n'est en cuisine. */
+    nobodyIn: {
+      strong: 'Personne n’est en cuisine\u202f:',
+      after: ` un cuisinier dit d’abord ${quoted(ARRIVE)}.`,
+    } satisfies Phrase,
     taken: (name: string): Phrase => ({ strong: `${name} l’a déjà prise.` }),
     /** Proposé : l'étape n'est plus dans ce que l'écran voit des autres. */
     takenUnknown: { strong: 'Elle est déjà prise.' } satisfies Phrase,
@@ -203,7 +223,7 @@ export const kitchen = {
       leave: { strong: 'Ce départ n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       arrive: { strong: 'Ton retour n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
-      out: { strong: `${quoted('Sorti')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      out: { strong: 'L’alarme n’est pas arrêtée.', after: ' Réessaie.' } satisfies Phrase,
       plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       timer: { strong: 'Ton minuteur n’est pas lancé.', after: ' Réessaie.' } satisfies Phrase,
       pause: { strong: 'La pause n’est pas partie.', after: ' Réessaie.' } satisfies Phrase,
@@ -325,9 +345,12 @@ export const kitchen = {
         : fridge === 0
           ? { strong: `${freezer} au congélateur.` }
           : { strong: `${fridge} au frigo, ${freezer} au congélateur.`, after: ` À manger avant ${before} pour le frigo.` },
-    /** Un jeton, et ce que le toucher en fait : « Lasagnes pour Sam : mettre au congélateur ». */
-    toFreezer: (title: string, name: string) => `${title} pour ${name}\u202f: mettre au congélateur`,
-    toFridge: (title: string, name: string) => `${title} pour ${name}\u202f: mettre au frigo`,
+    /**
+     * Un jeton, et ce que le toucher en fait : « Lasagnes pour Sam : mettre au congélateur ». Le rang dans la colonne quand elle en a
+     * plusieurs de la même recette pour la même personne (« Lasagnes pour Sam, 1 sur 2 ») : au lecteur d'écran, chacun a son nom.
+     */
+    toFreezer: (title: string, name: string, rank: number, count: number) => `${token(title, name, rank, count)}\u202f: mettre au congélateur`,
+    toFridge: (title: string, name: string, rank: number, count: number) => `${token(title, name, rank, count)}\u202f: mettre au frigo`,
     notFreezable: (title: string, count: number, until: string): Phrase => ({
       strong: `${quoted(title)} ne se congèle pas\u202f:`,
       after: ` ${count} à manger d’ici ${until}.`,
