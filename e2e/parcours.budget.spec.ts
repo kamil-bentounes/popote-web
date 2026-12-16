@@ -287,7 +287,7 @@ test.describe('la mise en place', () => {
       await choose(page, 'déc.')
       await forgotten.getByRole('button', { name: 'À moi', exact: true }).click()
       await expect(checkedPill(page, 'Cadeaux 25,09 €, à toi, cochée')).toBeVisible()
-      await expect(bubble(page)).toHaveText(spaced('25,09 € par mois à prévoir pour elle. Autre chose ?'))
+      await expect(bubble(page)).toHaveText(spaced('25,09 € par mois à prévoir. Autre chose ?'))
     })
   })
 

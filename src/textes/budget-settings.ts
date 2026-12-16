@@ -85,7 +85,7 @@ export const budgetSettings = {
     /** « 2 600 € et 1 400 € nets par mois », le sien d'abord. */
     perMonth: (amounts: readonly string[]) => (amounts.length === 1 ? `${amounts[0]} net par mois` : `${amounts.join(' et ')} nets par mois`),
     field: 'Ton revenu net par mois',
-    invalid: 'Un montant de 0 à 99 999 €.',
+    invalid: 'Un montant en euros entiers, de 0 à 99 999 €.',
     confirm: 'C’est bon',
     cancel: 'Annuler',
   },
