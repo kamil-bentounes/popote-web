@@ -34,6 +34,8 @@ export const addRecipe = {
   back: 'Retour aux recettes',
   // Le texte du prototype (captures 15 à 23).
   hello: { strong: 'Ta recette, comme tu veux.', after: ' Je m’occupe du reste.' },
+  // Proposé : au repos (P9), chaque lecture serait refusée ; seule « L’écrire moi-même » se passe de Popote.
+  resting: { strong: 'Je me repose.', after: ' Je ne lis plus de recette pour l’instant\u202f: tu peux l’écrire toi-même.' },
   reading: 'Je lis…',
   tiles: { text: 'Coller un texte', photo: 'Prendre en photo', link: 'Un lien', dictation: 'La dicter' },
   invent: 'Invente-moi une recette',
@@ -167,6 +169,7 @@ const notInvented: Said = { strong: 'Je n’ai pas réussi à inventer.', after:
 export const invention = {
   heading: 'Inventer une recette',
   back: 'Retour à l’ajout',
+  backToRecipes: 'Retour aux recettes',
   hello: { strong: 'Une envie\u202f?', after: ' Dis-moi, je t’invente une recette.' },
   // Proposé : au repos (P9), l'invention échouerait, et « Réessaie dans un instant » échouerait encore.
   resting: { strong: 'Je me repose.', after: ' Je n’invente plus pour l’instant\u202f: tout le reste de l’appli marche.' },
@@ -282,6 +285,7 @@ export const fix = {
 
 export const recipeDraft = {
   back: 'Retour à l’ajout',
+  backToRecipes: 'Retour aux recettes',
   reading: 'Je lis…',
   read: { strong: 'J’ai lu ta recette.', after: ' Regarde si j’ai bon.' },
   written: { strong: 'À toi d’écrire.', after: ' Le titre, les parts, les ingrédients, les étapes.' },
