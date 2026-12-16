@@ -154,6 +154,8 @@ export const budgetSettings = {
   /** Ce qui touche aux virements, tant qu'une proposition attend (§ 12.1) : une seule à la fois. */
   waitingFor: (name: string) => `En attente de ${name}`,
   waitingForMe: 'En attente de ta réponse',
+  // Hors spec : ce que dit une ligne dont le plan porte déjà le changement proposé (0166), le dernier budget accepté valant encore.
+  proposed: (summary: string) => `Proposé\u202f: ${summary}`,
   // Hors spec : ce que dit une ligne qui touche aux virements quand le budget est en pause (§ 11.5, « rien n'est à poser à un seul »).
   paused: 'En pause, jusqu’à ce que vous soyez deux.',
 

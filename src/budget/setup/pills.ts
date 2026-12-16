@@ -8,7 +8,7 @@ import type { CatalogPill, CatalogTheme, Charge } from '../../api/ressources/bud
  */
 export type Pill = { charge: Charge; pastille: CatalogPill | null; elsewhere: boolean } | { pastille: CatalogPill }
 
-const isOf = (pastille: CatalogPill, charge: Charge) => charge.code !== null && (charge.code === pastille.code || charge.code === pastille.credit_code)
+export const isOf = (pastille: CatalogPill, charge: Charge) => charge.code !== null && (charge.code === pastille.code || charge.code === pastille.credit_code)
 
 export function pillsOf(theme: CatalogTheme, charges: readonly Charge[]): Pill[] {
   const here = charges.filter((charge) => charge.theme === theme.number)

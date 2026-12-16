@@ -1,6 +1,6 @@
 import { Link, Navigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { useCatalogIfAny, useSetup, type Catalog, type Charge, type Setup } from '../../api/ressources/budget-setup'
+import { useCatalogIfAny, useSetup, type Catalog, type Charge, type Setup, type SetupStep } from '../../api/ressources/budget-setup'
 import { budget, type Phrase } from '../../textes/budget'
 import { budgetSetup as texts } from '../../textes/budget-setup'
 import { Bubble } from '../../ui/Bubble'
@@ -28,7 +28,8 @@ import { partOf, useShareChoice, type ShareChoice } from './useShareChoice'
 export function SetupScreen() {
   const { data: setup, dataUpdatedAt, isFetching } = useSetup()
   const writes = useDraftWrites()
-  const step = setup?.step ?? 'incomes'
+  // Un récapitulatif validé ici sans être à jour se relit aux charges, même si l'autre a fait passer le brouillon au partage.
+  const step = setup?.step === 'share' && writes.summaryOutdated ? 'charges' : (setup?.step ?? 'incomes')
   const catalog = useCatalogIfAny(step === 'charges')
   const choice = useShareChoice(setup, step === 'share')
   // Un thème passé où l'on est revenu, ou, les sept passés, le récapitulatif ; `null` : la carte où en est le brouillon.
@@ -82,7 +83,7 @@ export function SetupScreen() {
             ) : (
               <StrongPhrase
                 phrase={
-                  writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, choice, { justArrived, finished, themesDoneHere, forgottenNoted, celebrating })
+                  writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, step, catalog, shown, choice, { justArrived, finished, themesDoneHere, forgottenNoted, celebrating })
                 }
               />
             )}
@@ -131,6 +132,7 @@ const LAST_THEME = 7
  */
 function bubbleOf(
   setup: Setup,
+  step: SetupStep,
   catalog: Catalog | undefined,
   shown: Shown,
   choice: ShareChoice,
@@ -142,9 +144,9 @@ function bubbleOf(
     celebrating,
   }: { justArrived: boolean; finished: number | null; themesDoneHere: boolean; forgottenNoted: string | null; celebrating: boolean },
 ): Phrase {
-  if (setup.step === null || setup.step === 'incomes') return texts.bubble.incomes
-  if (setup.step === 'share') return celebrating ? texts.bubble.validated(formatAmount(setup.totals.shared.amount_cents)) : shareBubble(setup, choice)
-  if (setup.step !== 'charges') return texts.bubble.noted
+  if (step === 'incomes') return texts.bubble.incomes
+  if (step === 'share') return celebrating ? texts.bubble.validated(formatAmount(setup.totals.shared.amount_cents)) : shareBubble(setup, choice)
+  if (step !== 'charges') return texts.bubble.noted
   if (shown === 'forgotten') {
     const noted = setup.charges.find((charge) => charge.id === forgottenNoted)
     if (noted && noted.period !== 'month') return texts.bubble.forgottenNoted(formatAmount(noted.monthly.amount_cents), noted.scope === 'shared')

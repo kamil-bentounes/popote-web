@@ -29,9 +29,9 @@ const samePlan = (card: MealCard): GuestPlan => (card.kind === 'portion' ? { kin
 /**
  * La feuille d'un repas (§ 5.2), au nom du moment (« Mardi soir ») : ce qui y est prévu, puis « Un autre plat », « Autre chose », « Je ne
  * mange pas là », « Vider », « Déplacer » et « Pour qui ? ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée (« Je ne
- * mange pas là » : pour moi seul) ; sur un repas vide à deux, « Pour qui ? » dit d'abord pour lesquels. « Déplacer » ferme la feuille
- * pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis, « + Manger autre chose en plus » (§ 6.1) : les jours passés se
- * notent depuis leur détail.
+ * mange pas là » : pour moi seul, ou pour l'autre s'il est seul choisi) ; sur un repas vide à deux, « Pour qui ? » dit d'abord pour
+ * lesquels. « Déplacer » ferme la feuille pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis, « + Manger autre chose en
+ * plus » (§ 6.1) : les jours passés se notent depuis leur détail.
  */
 export function MealSheet({ week, change }: { week: Week; change: MealChangeState }) {
   const { target } = change
@@ -58,10 +58,10 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   const all = (from: string, plan: GuestPlan) => write(from, guests(meal, forIds, plan))
   // Pendant qu'un changement part, le bouton qui l'a fait partir tourne, les autres attendent sans rond.
   const hold: Hold = (from) => ({ busy: change.sending === from, pause: change.busy && change.sending !== from })
-  // « Je ne mange pas là » ne parle que de moi : sur une ligne à deux, l'autre garde son repas. Sur la ligne d'un autre, le bouton
-  // le nomme.
-  const mine = entry.personIds.includes(week.me)
-  const awayIds = mine ? [week.me] : entry.personIds
+  // « Je ne mange pas là » ne parle que de moi : sur une ligne à deux, l'autre garde son repas. Sur la ligne d'un autre, ou quand
+  // « Pour qui ? » ne choisit que lui, le bouton le nomme.
+  const mine = forIds.includes(week.me)
+  const awayIds = mine ? [week.me] : forIds
   const awayNames = week.people.filter((person) => awayIds.includes(person.person_id)).map((person) => person.first_name)
   const awayText = mine ? texts.meal.away : texts.meal.awayFor(awayNames)
   const back = () => {

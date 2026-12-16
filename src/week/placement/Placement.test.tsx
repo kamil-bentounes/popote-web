@@ -102,7 +102,7 @@ function placementApi(
 async function opens(options?: { reducedMotion?: boolean }) {
   const user = userEvent.setup()
   const rendu = mountWeek(options)
-  await waitFor(() => expect(bubbleText()).toBe('10 parts toutes fraîches ! Je les place dans votre semaine ?'))
+  await waitFor(() => expect(bubbleText()).toBe('10 parts toutes prêtes ! Je les place dans votre semaine ?'))
   return { user, ...rendu }
 }
 

@@ -52,6 +52,8 @@ export const problemes: ReadonlyMap<string, Probleme> = new Map([
   ['banque_non_configuree', definitif('Le branchement de la banque arrive bientôt.')],
   // Aucun modèle n'est admis pour cette tâche : réessayer n'y change rien.
   ['pas_encore_possible', definitif('Popote ne sait pas encore faire ça.')],
+  // En pause (§ 11.5), rien ne se branche ni ne se pose à un seul : réessayer n'y change rien.
+  ['plan_en_pause', definitif('Le budget est en pause\u202f: il reprend quand vous serez deux.')],
 ])
 
 /**

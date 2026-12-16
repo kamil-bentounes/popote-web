@@ -409,6 +409,11 @@ export const kitchen = {
       strong: `${quoted(title)} ne se congèle pas\u202f:`,
       after: ` ${count} à manger d’ici ${until}.`,
     }),
+    /** La recette ne dit pas si elle se congèle : Popote la garde au frigo sans affirmer qu'elle ne se congèle pas. */
+    freezableUnknown: (title: string, count: number, until: string): Phrase => ({
+      strong: `Je ne sais pas si ${quoted(title)} se congèle\u202f:`,
+      after: ` ${count} à manger d’ici ${until}.`,
+    }),
     cookedOn: 'Cuit le',
     today: 'Aujourd’hui',
     yesterday: 'Hier',

@@ -810,6 +810,9 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     expect(sent[0]!.headers.get('Idempotency-Key')).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(screen.getByText('Gardée')).toBeInTheDocument()
     await waitFor(() => expect(said.parentElement).toHaveFocus())
+    // Le titre du brouillon parti, l'écran garde son titre de niveau 1 et son retour.
+    expect(screen.getByRole('heading', { level: 1 })).toBe(said.parentElement)
+    expect(screen.getByRole('link', { name: 'Retour à l’ajout' })).toHaveAttribute('href', '/recettes/ajouter')
     expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${ID}`)
     expect(screen.getByRole('link', { name: 'Voir la recette' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
   })
@@ -1071,7 +1074,8 @@ describe('« Je l’ajoute à la session ? », après « Gardée »', () => {
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('button', { name: 'Oui, 4 parts' }))
 
-    expect(await screen.findByText('C’est au menu.')).toBeInTheDocument()
+    // Le bouton qui avait le focus s'en va : la phrase qui le remplace le reprend (WCAG 2.4.3).
+    await waitFor(() => expect(screen.getByText('C’est au menu.')).toHaveFocus())
     expect(cooking.writes).toEqual([
       {
         method: 'POST',
@@ -1095,6 +1099,8 @@ describe('« Je l’ajoute à la session ? », après « Gardée »', () => {
     expect(screen.queryByRole('button', { name: 'Oui, 4 parts' })).toBeNull()
     expect(cooking.writes).toEqual([])
     expect(screen.getByRole('link', { name: 'Voir la recette' })).toBeInTheDocument()
+    // Le bouton qui avait le focus s'en va : « C'est rangé dans tes recettes. » le reprend (WCAG 2.4.3).
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
   })
 
   it('un menu plein le dit, sans défaire la recette gardée', async () => {

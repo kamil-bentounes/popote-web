@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { TEXT_MAX, URL_MAX } from '../api/ressources/recipe-drafts'
 import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
 import { SoonMark } from '../today/SoonMark'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
@@ -41,6 +42,7 @@ export function AddRecipeScreen() {
   const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [given, setGiven] = useState<ReadingRequest['kind'] | null>(null)
+  const resting = usePopoteResting(true)
 
   const read = (request: ReadingRequest) => {
     setOpened(null)
@@ -48,12 +50,14 @@ export function AddRecipeScreen() {
     reading.read(request)
   }
   const open = (sheet: Exclude<Opened, null>) => {
-    if (reading.busy) return
+    if (reading.busy || resting) return
     // L'échec d'une autre façon de donner sa recette ne dit rien de celle qu'on ouvre : la bulle reprend son accueil.
     if (given !== sheet) reading.forget()
     setOpened(sheet)
   }
-  const popote: Said | string = reading.busy ? texts.reading : (reading.failure ?? (manual.failure ?? texts.hello))
+  const popote: Said | string = reading.busy
+    ? texts.reading
+    : (reading.failure ?? (manual.failure ?? (resting ? texts.resting : texts.hello)))
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -70,7 +74,7 @@ export function AddRecipeScreen() {
           <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
         </header>
         <div className="flex min-h-30 items-center gap-2">
-          <Pot etat={reading.busy ? 'reflexion' : reading.failure === null && manual.failure === null ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
+          <Pot etat={reading.busy ? 'reflexion' : reading.failure !== null || manual.failure !== null ? 'inquiet' : resting ? 'sommeil' : 'repos'} className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
             {typeof popote === 'string' ? (
               popote
@@ -83,31 +87,40 @@ export function AddRecipeScreen() {
           </Bubble>
         </div>
         {/* Des photos que Popote n'a pas lues se reprennent dans leur feuille, où elles attendent (§ 8.1). */}
-        {reading.failure !== null && given === 'photo' && (
+        {reading.failure !== null && given === 'photo' && !resting && (
           <Button variant="blanc" className="self-start" onClick={() => open('photo')}>
             {texts.again}
           </Button>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Tile tone="bg-jaune-pale" busy={reading.busy} onClick={() => open('text')}>
+          <Tile tone="bg-jaune-pale" off={reading.busy || resting} onClick={() => open('text')}>
             {texts.tiles.text}
           </Tile>
-          <Tile tone="bg-menthe-pale" busy={reading.busy} onClick={() => open('photo')}>
+          <Tile tone="bg-menthe-pale" off={reading.busy || resting} onClick={() => open('photo')}>
             {texts.tiles.photo}
           </Tile>
-          <Tile tone="bg-lilas-pale" busy={reading.busy} onClick={() => open('link')}>
+          <Tile tone="bg-lilas-pale" off={reading.busy || resting} onClick={() => open('link')}>
             {texts.tiles.link}
           </Tile>
-          <Tile tone="bg-rose-pale" busy={reading.busy} onClick={() => open('dictation')}>
+          <Tile tone="bg-rose-pale" off={reading.busy || resting} onClick={() => open('dictation')}>
             {texts.tiles.dictation}
           </Tile>
         </div>
-        <Link to="/recettes/inventer" className="bouton bouton--blanc">
-          {texts.invent}
-        </Link>
-        <LinkButton className="self-center" aria-disabled={manual.busy || undefined} onClick={manual.open}>
-          {texts.manual}
-        </LinkButton>
+        {/* Au repos, Popote n'invente plus : seule « L'écrire moi-même » reste, mise en avant. */}
+        {resting ? (
+          <Button busy={manual.busy} onClick={manual.open}>
+            {texts.manual}
+          </Button>
+        ) : (
+          <>
+            <Link to="/recettes/inventer" className="bouton bouton--blanc">
+              {texts.invent}
+            </Link>
+            <LinkButton className="self-center" aria-disabled={manual.busy || undefined} onClick={manual.open}>
+              {texts.manual}
+            </LinkButton>
+          </>
+        )}
       </div>
 
       <Sheet open={opened === 'text'} onClose={() => setOpened(null)} title={texts.text.title}>
@@ -134,15 +147,18 @@ export function AddRecipeScreen() {
 interface TileProps {
   tone: string
   children: ReactNode
-  busy?: boolean
+  off?: boolean
   soon?: boolean
   onClick?: () => void
 }
 
-/** Un chemin pour donner sa recette. Pendant une lecture, il reste focalisable mais n'ouvre rien ; pas encore construit, il est grisé. */
-function Tile({ tone, children, busy = false, soon = false, onClick }: TileProps) {
+/**
+ * Un chemin pour donner sa recette. Pendant une lecture, ou quand Popote se repose, il reste focalisable mais n'ouvre rien ; pas
+ * encore construit, il est grisé.
+ */
+function Tile({ tone, children, off = false, soon = false, onClick }: TileProps) {
   return (
-    <button type="button" className={classes(TILE, tone)} disabled={soon} aria-disabled={busy || undefined} onClick={onClick}>
+    <button type="button" className={classes(TILE, tone)} disabled={soon} aria-disabled={off || undefined} onClick={onClick}>
       <span className="titre text-titre-s leading-tight">{children}</span>
       {soon && <SoonMark />}
     </button>

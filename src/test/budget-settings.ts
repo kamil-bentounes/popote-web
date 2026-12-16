@@ -12,7 +12,7 @@ import { budgetState, catalog, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, s
 import { connection } from './budget-bank'
 import { API, problem, shareOptions, totals, type Sent } from './budget-setup'
 
-// Le foyer de Sam (2 600 €) et Léa (1 400 €), budget posé à la version 7 : trois charges à deux, 1 070 € par mois, et une à Sam.
+// Le foyer de Sam (2 600 €) et Léa (1 400 €), en décembre, budget posé à la version 7 : trois charges à deux, 1 070 € par mois, et une à Sam.
 export function posedSetup(overrides: Partial<Setup> = {}): Setup {
   const accepted = { income_confirmed: true, share_accepted: true }
   return {
@@ -21,6 +21,7 @@ export function posedSetup(overrides: Partial<Setup> = {}): Setup {
     step: null,
     theme: null,
     share_rule: 'income',
+    month: '2026-12',
     places: [seat({ income: euros(260_000), ...accepted }), partnerSeat({ income: euros(140_000), linked: true, ...accepted })],
     charges: [
       charge({ label: 'Loyer', code: 'rent', amount: euros(95_000) }),

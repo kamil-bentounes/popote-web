@@ -143,6 +143,14 @@ describe('Où je les range ? (§ 12.2)', () => {
     expect(within(card).getByText(phrase('6 au frigo, 4 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
   })
 
+  it('une recette dont on ne sait pas si elle se congèle : Popote le dit sans affirmer qu’elle ne se congèle pas', async () => {
+    open([LASAGNES_4, CURRY_6], { unknownFreezable: [LASAGNES] })
+
+    const card = await places()
+    expect(await within(card).findByText(phrase('Je ne sais pas si « Lasagnes » se congèle : 4 à manger d’ici mercredi.'))).toBeInTheDocument()
+    expect(within(card).queryByText(/ne se congèle pas/)).not.toBeInTheDocument()
+  })
+
   it('un plat qui attend la balance : rien ne se range avant', async () => {
     open([recipe(LASAGNES, { estimated_g: null }), CURRY_6])
 

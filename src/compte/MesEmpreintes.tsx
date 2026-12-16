@@ -1,5 +1,6 @@
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
@@ -16,8 +17,10 @@ import {
   useRetraitDeCle,
   type Empreinte,
 } from '../api/ressources/cles'
+import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { retiensLaCle } from '../entrer/empreinte'
 import { phraseDErreur } from '../etats/phrase-erreur'
+import { oublieLaSession } from '../etats/session-vue'
 import { useAnnonce } from '../etats/useAnnonce'
 import { compte as textes } from '../textes/compte'
 import { Block } from '../ui/Block'
@@ -45,11 +48,13 @@ function phraseDuRefus(erreur: unknown): string {
 /**
  * « Mes empreintes » (spec « Entrer », § 4.9) : les clés de la personne, à renommer, retirer, ou ajouter. Retirer et ajouter demandent une
  * preuve récente : « Prouve que c'est toi » apparaît sous la liste (`usePreuveAuBesoin`). Une seule écriture à la fois, comme pour les
- * appareils. Retirer une clé ferme les sessions qu'elle a ouvertes : les appareils sont relus. Chaque geste efface ce que disait le précédent :
- * une alerte et une annonce d'avant ne restent jamais côte à côte.
+ * appareils. Retirer une clé ferme les sessions qu'elle a ouvertes : les appareils sont relus. Celle qui a ouvert la session de cet appareil
+ * le dit sur sa ligne ; retirée, la session est finie : on part à « Entrer » comme « Me déconnecter » (la page d'abord, le cache ensuite),
+ * qui dit pourquoi. Chaque geste efface ce que disait le précédent : une alerte et une annonce d'avant ne restent jamais côte à côte.
  */
 export function MesEmpreintes() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { data: empreintes } = useEmpreintes()
   const retrait = useRetraitDeCle()
   const enregistrement = useEnregistrementDeCle()
@@ -95,6 +100,13 @@ export function MesEmpreintes() {
       } catch (erreur) {
         // L'API ne la connaît plus : elle est déjà retirée, ce qu'on voulait.
         if (!(erreur instanceof ErreurApi && erreur.status === 404)) throw erreur
+      }
+      if (empreinte.opened_this_session) {
+        await forgetEveryKitchen()
+        oublieLaSession()
+        await navigate({ to: '/entrer', search: { raison: 'retiree', retour: '/compte' }, replace: true })
+        queryClient.clear()
+        return
       }
       const suivante = empreintes[empreintes.indexOf(empreinte) + 1]
       ;(suivante === undefined ? titre.current : boutons.current.get(suivante.id))?.focus()
@@ -214,6 +226,7 @@ function LigneDEmpreinte({ empreinte, maintenant, occupe, retenu, renomme, retir
   const present = useIsPresent()
   const reduit = useMouvementReduit()
   const detailId = useId()
+  const avertissementId = useId()
   const detail = empreinte.last_used_at === null ? textes.pasEncoreUtilisee : textes.utilisee(derniereActivite(new Date(empreinte.last_used_at), maintenant))
   return (
     <m.li
@@ -226,6 +239,11 @@ function LigneDEmpreinte({ empreinte, maintenant, occupe, retenu, renomme, retir
         <p id={detailId} className="text-pastille text-gris">
           {detail}
         </p>
+        {empreinte.opened_this_session && (
+          <p id={avertissementId} className="text-pastille text-gris">
+            {textes.ouvreCetteSession}
+          </p>
+        )}
       </div>
       <div className="flex gap-2">
         <Button
@@ -245,7 +263,7 @@ function LigneDEmpreinte({ empreinte, maintenant, occupe, retenu, renomme, retir
           size="petit"
           className="px-3 text-effet"
           aria-label={textes.retirerLEmpreinte(empreinte.name)}
-          aria-describedby={detailId}
+          aria-describedby={empreinte.opened_this_session ? `${detailId} ${avertissementId}` : detailId}
           busy={occupe}
           pause={retenu && !occupe}
           onClick={retire}
