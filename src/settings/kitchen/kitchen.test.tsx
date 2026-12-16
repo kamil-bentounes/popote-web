@@ -284,6 +284,35 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     await annonce(textes.appliances.on('Four · 3 plats'))
   })
 
+  it('« C’est bon » lit le champ tapé sans l’avoir quitté : 99 est refusé, rien n’est écrit, le focus reste au champ ; 5 est écrit', async () => {
+    const { envois, note } = api()
+    serveur.use(
+      http.put(`${API}/household/kitchen/appliances/:code`, async ({ request }) => {
+        await note(request)
+        return HttpResponse.json(ecrite(avec(CUISINE, 'four', true, 5)))
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+
+    await user.click(plusDe('Four')!)
+    const feuille = await screen.findByRole('dialog', { name: textes.appliances.capacityOf('Four') })
+    const champ = within(feuille).getByRole('textbox')
+    await user.clear(champ)
+    await user.type(champ, '99')
+    await user.click(within(feuille).getByRole('button', { name: textes.confirm }))
+    expect(within(feuille).getByRole('alert')).toHaveTextContent(textes.appliances.capacityRange)
+    expect(document.activeElement).toBe(champ)
+    expect(envois).toHaveLength(0)
+
+    await user.clear(champ)
+    await user.type(champ, '5')
+    await user.click(within(feuille).getByRole('button', { name: textes.confirm }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois.map(({ body }) => body)).toEqual([{ owned: true, capacity: 5 }])
+  })
+
   it('une cuisine changée entre-temps par l’autre : l’écran montre la cuisine à jour et le dit', async () => {
     const { envois, note } = api()
     const aJour = avec(CUISINE, 'plaques', false, null)

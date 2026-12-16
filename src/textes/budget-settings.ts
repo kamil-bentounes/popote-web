@@ -154,10 +154,10 @@ export const budgetSettings = {
 
   proposal: {
     name: 'La proposition',
-    /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. » */
-    proposed: (name: string, month: string, transfers: string | null): Phrase => ({
+    /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. », et le rattrapage qu'ils comprennent. */
+    proposed: (name: string, month: string, transfers: string | null, catchUp: string | null): Phrase => ({
       strong: `C’est proposé à ${name}.`,
-      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)}\u202f: ${transfers}.`,
+      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)}\u202f: ${transfers}.${catchUp === null ? '' : ` ${catchUp}`}`,
     }),
     /** Dans une phrase : « à partir de décembre : toi 714 €, Léa 357 € ». */
     you: 'toi',

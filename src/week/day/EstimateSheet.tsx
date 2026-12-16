@@ -26,13 +26,23 @@ function proteinOf(text: string): number | null {
 
 /**
  * « estimé » (§ 6) : « Tu as les vraies valeurs ? ». « Non, ça ira » ferme ; « Je les donne » ouvre, dans la même feuille, les kcal et
- * les protéines de la ligne, envoyées à sa version lue. Fermée, la feuille repart de la question.
+ * les protéines de la ligne, envoyées à sa version lue. Fermée, la feuille repart de la question. Une part a les valeurs de son plat,
+ * que l'API ne change pas d'ici : la feuille dit où elles se corrigent.
  */
 export function EstimateSheet({ line, writes, open, onClose, afterClose }: { line: EditableLine; writes: DayWrites; open: boolean; onClose: () => void; afterClose: () => void }) {
   const [giving, setGiving] = useState(false)
   return (
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={texts.day.estimate.title}>
-      {giving ? (
+      {line.kind === 'portion' ? (
+        <>
+          <p className="mt-3">{texts.day.estimate.portion}</p>
+          <div className="mt-4">
+            <Button variant="jaune" onClick={onClose}>
+              {texts.day.estimate.understood}
+            </Button>
+          </div>
+        </>
+      ) : giving ? (
         <div className="mt-3 flex flex-col gap-3">
           <StepHeading id="values">{texts.day.estimate.values}</StepHeading>
           {writes.said !== null && (

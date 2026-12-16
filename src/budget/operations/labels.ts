@@ -44,6 +44,35 @@ export function labelText(label: Label): string {
   }
 }
 
+/** Ce qu'une règle retenue range, dans « « burger express », c'est fast-food à emporter » : chaque sorte a sa tournure. */
+function ruleOf(label: Label): string {
+  switch (label.kind) {
+    case 'post':
+    case 'fixed':
+      return texts.rule.charge(inSentence(labelText(label)))
+    case 'transfer':
+      return label.seat_name === null ? texts.rule.transfer : texts.rule.transferOf(label.seat_name)
+    case 'advance_refund':
+      return texts.rule.advanceRefund
+    case 'leftover_take':
+      return texts.rule.leftoverTake
+    case 'not_shared':
+      return texts.rule.notShared
+    case 'transfer_to_joint':
+      return texts.rule.transferToJoint
+    case 'unplanned':
+      return texts.rule.unplanned
+    case 'for_household':
+      return texts.rule.forHousehold
+    case 'other':
+      return texts.rule.other
+  }
+}
+
+/** L'étiquette dans « Léa vient de la ranger en … » : un poste ou une charge par son nom, les autres entre guillemets. */
+export const labelAfterIn = (label: Label): string =>
+  label.kind === 'post' || label.kind === 'fixed' ? labelText(label) : texts.labelAfterIn(labelText(label))
+
 export const isEmpty = (list: OperationList) => list.household.length === 0 && list.personal.length === 0
 
 export const toSay = (list: OperationList): number => [...list.household, ...list.personal].filter((one) => one.label === null).length
@@ -75,7 +104,7 @@ export function bubblePhrase(list: OperationList, said: Said, jointConnected: bo
     case 'question':
       return texts.bubble.question(said.operation.bank_label)
     case 'understood':
-      return texts.bubble.understood(said.pattern, inSentence(labelText(said.label)))
+      return texts.bubble.understood(said.pattern, ruleOf(said.label))
     case 'ready':
       return texts.bubble.ready
     case 'added':
@@ -106,3 +135,14 @@ export const personalQuestionOf = (operation: Operation): PersonalQuestionKind |
   (operation.question === 'for_household' || operation.question === 'transfer_to_joint')
     ? operation.question
     : null
+
+/**
+ * « C'était pour le foyer » parmi les étiquettes (§ 8.1) : un débit de mon compte perso, pas déjà pour le foyer, que Popote ne demande
+ * pas déjà sous l'opération. L'API ne le range pas comme une étiquette : il ouvre le bloc d'avance.
+ */
+export const offersForHousehold = (operation: Operation): boolean =>
+  operation.scope === 'personal' &&
+  operation.owner?.is_me === true &&
+  operation.direction === 'debit' &&
+  operation.label?.kind !== 'for_household' &&
+  personalQuestionOf(operation) !== 'for_household'

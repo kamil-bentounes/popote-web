@@ -24,3 +24,9 @@ export function dureeLisible(secondes: number): string {
   const minutes = minutesTotales % 60
   return deux(unite(heures, 'heure'), unite(minutes, 'minute'), minutes)
 }
+
+/**
+ * Une attente en minutes entières, arrondies au-dessus, jamais moins d'une : « 2 minutes » pour 61 s. Pour une note qui décompte à côté
+ * d'un écran qui ne bouge pas à la seconde ; arrondie au-dessus, elle ne promet pas une attente plus courte que la vraie.
+ */
+export const readableMinutes = (secondes: number): string => dureeLisible(Math.max(1, Math.ceil(secondes / 60)) * 60)
