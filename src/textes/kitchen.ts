@@ -124,6 +124,7 @@ export const kitchen = {
     minutes: 'Combien de minutes\u202f?',
     start: 'Lancer',
     bounds: (min: number, max: number) => `Entre ${min} et ${max} minutes.`,
+    wholeMinutes: (min: number, max: number) => `Un nombre entier de minutes, entre ${min} et ${max}.`,
   },
 
   /** Ce que l'appareil ne permet pas, une ligne chacun (§ 19). */
@@ -205,6 +206,11 @@ export const kitchen = {
       strong: `${name} s’en va\u202f?`,
       after: alone ? ' Je refais le plan pour toi seul.' : ' Je refais le plan.',
     }),
+    /** Proposé : la spec dit « Léa est là ! Je lui donne la sauce. » ; l'écran ne connaît que sa carte, et parfois rien de prêt pour lui. */
+    arrived: (name: string, gesture: string | null): Phrase => ({
+      strong: `${name} est là\u202f!`,
+      after: gesture === null ? ' Je refais le plan.' : ` Je lui donne\u202f: ${/[.!?…]$/.test(gesture) ? gesture : `${gesture}.`}`,
+    }),
     /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
     gone: { strong: 'C’est noté\u202f:', after: ' je refais le plan sans toi.' } satisfies Phrase,
     /** Proposé : la spec ne dit que la phrase de ceux qui restent (« Léa est là ! Je lui donne la sauce. »). */
@@ -276,6 +282,8 @@ export const kitchen = {
     remaining: (label: string) => `${label}\u202f: il en reste combien\u202f?`,
     keep: 'Garder',
     bounds: (max: string) => `Un nombre entier, de 0 à ${max}.`,
+    /** Proposé : un liquide se corrige en centilitres, la brique le dit ainsi. */
+    volumeBounds: (max: string) => `En centilitres, de 0 à ${max}, au dixième près.`,
     uncountable: (count: number) =>
       count > 1 ? `${count} ingrédients que je ne sais pas compter` : 'Un ingrédient que je ne sais pas compter',
     untouched: 'Ne touche pas au placard',
@@ -341,8 +349,8 @@ export const kitchen = {
   },
   /**
    * Où ranger, et « Tout ranger » (§ 12.2, § 12.3). Proposé : la phrase quand tout va d'un côté, le nom des jetons, la lecture, le
-   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé ne nomme pas l'autre : le
-   * dressage ne dit pas qui l'a changé.
+   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé nomme l'autre quand l'API
+   * le dit ; sinon (un jeton refusé, l'autre sans prénom), la phrase ne nomme personne.
    */
   storing: {
     title: 'Où je les range\u202f?',
@@ -375,7 +383,10 @@ export const kitchen = {
     toWeigh: 'Pèse d’abord le plat qui attend la balance\u202f: je te dis ensuite où ranger.',
     cool: 'Laisse tiédir avant de fermer les barquettes.',
     store: 'Tout ranger',
-    changed: { strong: 'Le dressage vient de changer.', after: ' Regarde, et range.' } satisfies Phrase,
+    changed: (name: string | null): Phrase => ({
+      strong: name === null ? 'Le dressage vient de changer.' : `${name} vient de changer le dressage.`,
+      after: ' Regarde, et range.',
+    }),
     tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
     stamp: 'Rangé',
     stored: (portions: number): Phrase => ({

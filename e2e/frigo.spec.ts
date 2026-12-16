@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { CURRY, FRIGO, GESTE, simuleLApi } from './aides/frigo.ts'
+import { stockageDeLaPage } from './aides/stockage.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -61,7 +62,7 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
   await expect(page.getByRole('tab', { name: 'Frigo' })).toBeFocused()
   await expect(page.getByRole('tabpanel')).toContainText('lasagnes')
 
-  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
+  expect(await stockageDeLaPage(page)).toEqual({ local: 0, session: 0 })
 
   await page.getByRole('link', { name: 'Voir la semaine' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()

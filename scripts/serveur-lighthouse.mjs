@@ -1,6 +1,6 @@
 // Le serveur que Lighthouse CI mesure : le VRAI relais (`wrangler dev`) sur le build de prod (`dist/`), CSP en `enforce`, comme `playwright.config.ts`.
 // Chromium épargne l'adresse locale d'`upgrade-insecure-requests`, mais le précache du service worker, lui, échoue alors en http : la CSP part donc sans
-// cette directive (sur l'essai, en https, elle n'a pas d'effet). `API_ORIGIN` pointe un port fermé : `/entrer` n'appelle pas l'API.
+// cette directive (sur l'essai, en https, elle n'a pas d'effet). `API_ORIGIN` pointe un port fermé : `/entrer` d'un appareil neuf n'appelle pas l'API.
 //
 // Usage : node scripts/serveur-lighthouse.mjs [port]   (lancé par `lighthouserc.json`, ne rend la main qu'à l'arrêt du serveur)
 import { spawn } from 'node:child_process'

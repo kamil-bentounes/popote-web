@@ -67,8 +67,8 @@ export type KitchenNotice =
   | { kind: 'replaced'; replacement: string }
   | { kind: 'without'; food: string }
   | { kind: 'noted' | 'missing_refused' }
-  /** Le geste d'un cuisinier noté parti : le sien (`mine`), ou celui d'un autre cuisinier de l'écran, qui ne se lit plus. */
-  | { kind: 'away'; mine: boolean }
+  /** Le geste d'un cuisinier noté parti : celui de qui tient le téléphone (`cookId` nul), ou d'un autre, qui ne se lit plus. */
+  | { kind: 'away'; cookId: string | null }
   /** Un « Fait » ou un « Passer » posé sans réseau, que le plan refait entre-temps refuse au retour : la carte partie revient. */
   | { kind: 'lost'; gesture: StepGesture['kind'] }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
@@ -88,6 +88,8 @@ export type Recalculated = { finishAt: string | null } & (
   | { kind: 'redo'; steps: readonly StepLeft[] }
   | { kind: 'dropped'; recipeIds: readonly string[] }
   | { kind: 'left'; cook: OtherCook; alone: boolean }
+  /** Un autre cuisinier revenu, dit d'un autre téléphone. */
+  | { kind: 'arrived'; cook: OtherCook }
   /** « Je m'en vais », dit de ce téléphone. */
   | { kind: 'gone' }
   /** « Je suis là ! », dit de ce téléphone. */
@@ -153,6 +155,24 @@ function focusedBy(gesture: Gesture): string | null | undefined {
   }
 }
 
+const sameCooks = (before: readonly OtherCook[], after: readonly OtherCook[]) =>
+  before.length === after.length && before.every((cook, rank) => cook.cook_id === after[rank]?.cook_id)
+
+/** Qui est parti, ou revenu, entre deux lectures ; un départ d'abord, si plusieurs ont changé à la fois. */
+function presenceChange(before: readonly OtherCook[], after: readonly OtherCook[]) {
+  const absentFrom = (cooks: readonly OtherCook[]) => (cook: OtherCook) => !cooks.some((each) => each.cook_id === cook.cook_id)
+  const left = before.find(absentFrom(after))
+  if (left !== undefined) return { kind: 'left', cook: left, alone: after.length === 0 } as const
+  const arrived = after.find(absentFrom(before))
+  return arrived === undefined ? null : ({ kind: 'arrived', cook: arrived } as const)
+}
+
+/** La bulle dit déjà ce départ ou cette arrivée : dit de ce téléphone, ou par le refus d'un geste de ce cuisinier, parti entre-temps. */
+function alreadySaid(notice: KitchenNotice | null, change: NonNullable<ReturnType<typeof presenceChange>>) {
+  if (notice?.kind === 'away') return change.kind === 'left' && notice.cookId === change.cook.cook_id
+  return notice?.kind === change.kind && notice.cook.cook_id === change.cook.cook_id
+}
+
 /** Un « Fait » ou un « Passer » en attente, de ce cuisinier, sur cette étape. */
 const isStepOf =
   (cookId: string | null, stepId: string) =>
@@ -214,6 +234,18 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       setBubble({ notice: { kind: 'finish', at: finishAt }, finish: finishAt })
   }
 
+  // Un départ ou une arrivée dit d'un autre téléphone se lit à la relecture : la bulle le dit comme un geste d'ici (§ 11.4). Le départ
+  // dit d'ici, ou le geste refusé de qui est parti, la bulle l'a déjà, quel que soit l'ordre de la relecture et de la réponse. En
+  // pause, c'est la pause qui parle.
+  const others = read.kitchen.others
+  const [seenOthers, setSeenOthers] = useState(others)
+  if (!sameCooks(seenOthers, others)) {
+    setSeenOthers(others)
+    const change = presenceChange(seenOthers, others)
+    if (change !== null && read.kitchen.session_state === 'cooking')
+      setBubble((current) => (alreadySaid(current.notice, change) ? current : { notice: { ...change, finishAt }, finish: finishAt }))
+  }
+
   /**
    * La file ou le dernier « Fait » change, ou l'écran a été relu : la mémoire de la page d'abord, l'appareil ensuite, tant que la session
    * est en cuisine. Un appareil qui refuse d'écrire (navigation privée, disque plein) ne gêne pas l'écran : seul un rechargement les
@@ -247,7 +279,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   // Ce que dit la bulle d'un geste refusé ; prise, l'étape est chez qui l'écran relu la voit (`null` : chez personne).
   const refusal = (answer: Exclude<GestureAnswer, 'written'>, stepId: string, cookId: string | null): KitchenNotice => {
     if (answer === 'taken') return { kind: 'taken', holder: reread()?.others.find((cook) => cook.current?.step_id === stepId) ?? null }
-    if (answer === 'away') return { kind: 'away', mine: cookId === null }
+    if (answer === 'away') return { kind: 'away', cookId }
     return typeof answer === 'string' ? { kind: answer } : answer
   }
 

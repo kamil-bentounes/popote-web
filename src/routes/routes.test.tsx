@@ -320,14 +320,15 @@ describe('chaque route déclare sa frontière d’erreur et son titre', () => {
   })
 
   // `autoCodeSplitting` remplace l'errorComponent par un enveloppeur toujours « vrai » : le test
-  // précédent ne verrait pas un `() => null`. Celui-ci lit le source de chaque route.
-  it('dans le source : `errorComponent: ErreurRoute` et `head` sur chaque fichier de route', () => {
+  // précédent ne verrait pas un `() => null`. Celui-ci lit le source de chaque route. `SessionRouteError` dit la session introuvable
+  // et rend toute autre erreur à `ErreurRoute`.
+  it('dans le source : `errorComponent: ErreurRoute` (ou `SessionRouteError`) et `head` sur chaque fichier de route', () => {
     const dossier = resolve(process.cwd(), 'src/routes')
     const fichiers = readdirSync(dossier).filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.') && f !== '__root.tsx')
     expect(fichiers.length).toBeGreaterThanOrEqual(3)
     for (const fichier of fichiers) {
       const source = readFileSync(resolve(dossier, fichier), 'utf8')
-      expect(source, `errorComponent de ${fichier}`).toContain('errorComponent: ErreurRoute')
+      expect(source, `errorComponent de ${fichier}`).toMatch(/errorComponent: (ErreurRoute|SessionRouteError),/)
       expect(source, `head de ${fichier}`).toMatch(/head: \(\) =>/)
     }
   })

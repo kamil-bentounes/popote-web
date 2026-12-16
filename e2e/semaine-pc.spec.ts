@@ -4,6 +4,7 @@ import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { AUJOURDHUI, SEMAINE, simuleLesRepas } from './aides/semaine.ts'
 import { FRIGO, simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
+import { stockageDeLaPage } from './aides/stockage.ts'
 
 // Sur PC (spec du monde Semaine et Frigo, § 12) : la semaine en grille de sept colonnes-jours et deux lignes, Midi et Soir, où une
 // carte se glisse d'une case à l'autre, et le détail d'un jour en panneau ; le frigo ouvert en trois colonnes, sans onglets. Sous 900 px,
@@ -102,7 +103,7 @@ for (const largeur of [900, 1440]) {
     expect(aujourdhui.y).toBeGreaterThan(avant.y + avant.height)
     await expectNoHorizontalScroll(page)
     await sansViolation(page)
-    expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
+    expect(await stockageDeLaPage(page)).toEqual({ local: 0, session: 0 })
   })
 }
 
@@ -254,7 +255,7 @@ test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 89
     await sansViolation(page)
   }
   await page.screenshot({ path: info.outputPath('frigo-pc.png'), fullPage: true })
-  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
+  expect(await stockageDeLaPage(page)).toEqual({ local: 0, session: 0 })
 
   // L'écran suit la fenêtre qu'on rétrécit : les onglets reviennent, sur le coin choisi.
   await page.setViewportSize({ width: 899, height: 900 })
