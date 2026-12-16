@@ -32,7 +32,7 @@ const RECIPES = [householdRecipe(1), householdRecipe(2), householdRecipe(3)]
 const NBSP = '\u00a0'
 
 const FIRST = proposal(0, [
-  menuItem(1, 4, { code: 'with_stock', food_id: recipeId(90), food_name: 'épinards' }),
+  menuItem(1, 4, { code: 'with_stock', food_id: recipeId(90), food_name: 'Oignon' }),
   menuItem(2, 4, { code: 'protein', grams: 40 }),
   menuItem(3, 2, { code: 'never_tried', minutes: 10 }),
 ])
@@ -67,7 +67,7 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
 
     await waitFor(() => expect(cards()).toHaveLength(3))
     expect(within(card(1)).getByText('4 parts')).toBeVisible()
-    expect(within(card(1)).getByText('Avec ce qui reste : épinards')).toBeVisible()
+    expect(within(card(1)).getByText('Avec ce qui reste : oignon')).toBeVisible()
     expect(within(card(2)).getByText('40 g de protéines par part')).toBeVisible()
     expect(within(card(3)).getByText('Jamais essayée, 10 min pour toi')).toBeVisible()
     expect(card(1).querySelector('a')).toHaveAttribute('href', `/recettes/${recipeId(1)}`)

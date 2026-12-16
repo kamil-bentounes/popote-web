@@ -28,6 +28,7 @@ export const budgetTransfer = {
     refused: 'Pas noté.',
     stale: 'Ton virement a changé entre-temps\u202f: le voici à jour.',
     planStale: 'Le budget a changé entre-temps\u202f: le voici à jour.',
+    closed: 'Cette proposition n’attend plus de réponse.',
     retry: 'Réessayer',
   },
 } as const
