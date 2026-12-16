@@ -13714,6 +13714,11 @@ export interface components {
              */
             kind: "not_freezable";
             /**
+             * Known
+             * @description `true` : la recette ne se congèle pas ; `false` : on ne sait pas si elle se congèle.
+             */
+            known: boolean;
+            /**
              * Recipe Id
              * Format: uuid
              */
