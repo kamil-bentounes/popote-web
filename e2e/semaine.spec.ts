@@ -123,10 +123,11 @@ test('les initiales de ceux qui mangent se lisent sur leur pastille, même sur l
   await page.goto('/semaine')
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+  // Les cartes sont cachées aux lecteurs d'écran (leur lien les dit) : la pastille se cherche par son attribut, qui n'attend rien.
+  const pastilles = page.getByRole('region', { name: 'Les repas' }).locator('[role="img"]')
+  await expect(pastilles.and(page.locator('[aria-label="Léa"]')).first()).toBeAttached()
 
-  const initiales = await page
-    .getByRole('region', { name: 'Les repas' })
-    .locator('[role="img"]')
+  const initiales = await pastilles
     .evaluateAll((pastilles) => pastilles.map((pastille) => ({ nom: pastille.getAttribute('aria-label'), ...((style) => ({ couleur: style.color, fond: style.backgroundColor }))(getComputedStyle(pastille)) })))
   expect(initiales.map(({ nom }) => nom)).toContain('Léa')
   for (const { nom, couleur, fond } of initiales) expect(rapport(couleur, fond), `l’initiale de ${nom} : ${couleur} sur ${fond}`).toBeGreaterThanOrEqual(4.5)

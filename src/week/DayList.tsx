@@ -272,10 +272,11 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
           {people && <span className="absolute -bottom-1.5 -left-1.5">{people}</span>}
         </span>
         {/* Partant de son mot le plus long, le nom passe sous la vignette plutôt que de couper un mot quand la carte est étroite ; seul un mot plus
-            large que la carte s'y coupe (`max-w-full`, `min-w-0` : sans eux, le nom garderait la largeur du mot). */}
+            large que la carte s'y coupe (`max-w-full`, `min-w-0` : sans eux, le nom garderait la largeur du mot). Le trait d'union, seulement dans la
+            grille du PC aux colonnes étroites : sur téléphone, il rétrécirait le mot le plus long et couperait « Lasagnes » à côté de sa vignette. */}
         <span className="flex max-w-full min-w-0 grow basis-[min-content] flex-col">
           <span className="flex items-center gap-1 leading-tight font-extrabold">
-            <span className="min-w-0 hyphens-auto">{entry.text}</span>
+            <span className="min-w-0 min-[900px]:hyphens-auto">{entry.text}</span>
             {entry.eaten && <Coche className="size-4 shrink-0" />}
           </span>
           {entry.details.map((detail) => (

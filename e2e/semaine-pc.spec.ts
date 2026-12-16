@@ -219,7 +219,7 @@ test('à 1440 px, dans le panneau du jour, une ligne au nom fait d’un seul lon
   const nom = 'a'.repeat(61)
   const lunch = AUJOURDHUI.blocks.lunch
   const jour = { ...AUJOURDHUI, blocks: { ...AUJOURDHUI.blocks, lunch: { ...lunch, lines: [{ ...lunch.lines[0]!, label: nom }] } } }
-  await page.route('**/api/v1/days/2026-11-15', (route) => route.fulfill({ json: jour }))
+  await page.route((url) => url.pathname === '/api/v1/days/2026-11-15', (route) => route.fulfill({ json: jour }))
   await page.setViewportSize({ width: 1440, height: 900 })
   await ouvreLaSemaine(page)
 
@@ -227,6 +227,7 @@ test('à 1440 px, dans le panneau du jour, une ligne au nom fait d’un seul lon
   const panneau = page.getByRole('dialog', { name: 'Dimanche 15 novembre' })
   const ligne = panneau.getByRole('region', { name: 'Midi' }).getByRole('button', { name: new RegExp(`^${nom}`) })
   await expect(ligne).toBeVisible()
+  await expect.poll(async () => Math.round((await boite(panneau)).x + (await boite(panneau)).width)).toBe(1440)
   expect(await ligne.evaluate((bouton) => bouton.scrollWidth <= bouton.clientWidth)).toBe(true)
   expect((await boite(ligne)).x + (await boite(ligne)).width).toBeLessThanOrEqual((await boite(panneau)).x + (await boite(panneau)).width)
 })
