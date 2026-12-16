@@ -128,7 +128,7 @@ export function fakeCooking(
     http.get(`${API}/cooking-sessions/:id`, ({ params }) => {
       reads.push(String(params.id))
       const found = known(String(params.id))
-      return found === undefined ? problem(404, 'introuvable') : HttpResponse.json(found, { headers: { ETag: `"v${found.version}"`, 'Cache-Control': 'no-store' } })
+      return found === undefined ? problem(404, 'session_introuvable') : HttpResponse.json(found, { headers: { ETag: `"v${found.version}"`, 'Cache-Control': 'no-store' } })
     }),
     http.post(`${API}/cooking-sessions/:id/cancellations`, ({ request, params }) => {
       const found = known(String(params.id))

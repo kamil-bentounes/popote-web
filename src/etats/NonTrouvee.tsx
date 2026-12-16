@@ -6,17 +6,24 @@ import { navigation } from '../textes/navigation'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { CadreEtat } from './CadreEtat'
 
+interface ContenuIntrouvableProps {
+  retour: ReactNode
+  /** Ce qui manque, quand ce n'est pas la page : une session que l'API ne trouve plus, par exemple. */
+  titre?: string
+  aide?: string
+}
+
 /**
  * Ce que l'on voit d'une page « introuvable », rendue dans la coque (la route `$` et le `notFoundComponent` de la racine). Une page, non une alerte : une
  * adresse inconnue n'interrompt personne, elle a son titre de niveau 1 et rien n'est annoncé. La marmite est décorative ; pas de
  * « Réessayer » (recommencer ne trouverait rien de plus), seulement le retour. Ni Motion ni `Enter` : elle s'affiche aussi hors d'un
  * fournisseur de mouvement, comme l'écran d'erreur.
  */
-export function ContenuIntrouvable({ retour }: { retour: ReactNode }) {
+export function ContenuIntrouvable({ retour, titre = etats.introuvableTitre, aide = etats.introuvableAide }: ContenuIntrouvableProps) {
   return (
     <CadreEtat marmite="inquiet">
-      <h1 className="titre text-titre-s">{etats.introuvableTitre}</h1>
-      <p className="mt-2">{etats.introuvableAide}</p>
+      <h1 className="titre text-titre-s">{titre}</h1>
+      <p className="mt-2">{aide}</p>
       <div className="mt-5 flex justify-center">{retour}</div>
     </CadreEtat>
   )

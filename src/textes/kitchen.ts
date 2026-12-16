@@ -123,6 +123,7 @@ export const kitchen = {
     minutes: 'Combien de minutes\u202f?',
     start: 'Lancer',
     bounds: (min: number, max: number) => `Entre ${min} et ${max} minutes.`,
+    wholeMinutes: (min: number, max: number) => `Un nombre entier de minutes, entre ${min} et ${max}.`,
   },
 
   /** Ce que l'appareil ne permet pas, une ligne chacun (§ 19). */
@@ -194,6 +195,11 @@ export const kitchen = {
     left: (name: string, alone: boolean): Phrase => ({
       strong: `${name} s’en va\u202f?`,
       after: alone ? ' Je refais le plan pour toi seul.' : ' Je refais le plan.',
+    }),
+    /** Proposé : la spec dit « Léa est là ! Je lui donne la sauce. » ; l'écran ne connaît que sa carte, et parfois rien de prêt pour lui. */
+    arrived: (name: string, gesture: string | null): Phrase => ({
+      strong: `${name} est là\u202f!`,
+      after: gesture === null ? ' Je refais le plan.' : ` Je lui donne\u202f: ${/[.!?…]$/.test(gesture) ? gesture : `${gesture}.`}`,
     }),
     /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
     gone: { strong: 'C’est noté\u202f:', after: ' je refais le plan sans toi.' } satisfies Phrase,
