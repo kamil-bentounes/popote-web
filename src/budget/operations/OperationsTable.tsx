@@ -1,3 +1,5 @@
+import { Link } from '@tanstack/react-router'
+import { useId } from 'react'
 import type { Operation } from '../../api/ressources/budget-operations'
 import { operations as texts } from '../../textes/budget-operations'
 import { budgetPersonal } from '../../textes/budget-personal'
@@ -22,8 +24,32 @@ export function HolderAvatar({ holder }: { holder: string }) {
   )
 }
 
-/** « estimé », puis l'étiquette d'une opération, cochée une fois validée ; « À toi de dire » quand Popote ne la devine pas. */
-export function OperationLabel({ operation }: { operation: Operation }) {
+/** Ce que dit, au lecteur d'écran, une étiquette qui mène à son opération : posé une fois, sans se voir. */
+export function CorrectHint({ id }: { id: string }) {
+  return (
+    <span id={id} hidden>
+      {texts.correctHint}
+    </span>
+  )
+}
+
+/**
+ * « estimé », puis l'étiquette d'une opération, cochée une fois validée ; « À toi de dire » quand Popote ne la devine pas. Avec `hint`
+ * (l'identifiant d'un `CorrectHint`), elle mène à son opération dans « À ranger », ses choix ouverts, pour la corriger (§ 8).
+ */
+export function OperationLabel({ operation, hint }: { operation: Operation; hint?: string }) {
+  const pill = classes('pastille px-2.75 py-1.25 text-note font-extrabold', operation.label === null ? 'bg-tomate-pale' : 'bg-papier')
+  const content = (
+    <>
+      {operation.label === null ? texts.label.unknown : labelText(operation.label)}
+      {operation.status === 'validated' && (
+        <>
+          <Coche className="ml-1 size-4" />
+          <span className="sr-seul"> {texts.validated}</span>
+        </>
+      )}
+    </>
+  )
   return (
     <>
       {operation.estimated && (
@@ -31,23 +57,27 @@ export function OperationLabel({ operation }: { operation: Operation }) {
           {texts.label.estimated}
         </Badge>
       )}{' '}
-      <span className={classes('pastille px-2.75 py-1.25 text-note font-extrabold', operation.label === null ? 'bg-tomate-pale' : 'bg-papier')}>
-        {operation.label === null ? texts.label.unknown : labelText(operation.label)}
-        {operation.status === 'validated' && (
-          <>
-            <Coche className="ml-1 size-4" />
-            <span className="sr-seul"> {texts.validated}</span>
-          </>
-        )}
-      </span>
+      {hint === undefined ? (
+        <span className={pill}>{content}</span>
+      ) : (
+        <Link
+          to="/budget/operations"
+          search={{ operation: operation.id }}
+          aria-describedby={hint}
+          // La zone d'appui dépasse le dessin : 44 px de haut au moins.
+          className={classes(pill, "relative inline-block text-encre no-underline shadow-dur-petit after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']")}
+        >
+          {content}
+        </Link>
+      )}
     </>
   )
 }
 
-const columns: readonly TableColumn<Operation>[] = [
+const columnsWith = (hint: string | undefined): readonly TableColumn<Operation>[] => [
   { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month), className: 'whitespace-nowrap texte-doux' },
   { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'break-all text-pastille font-extrabold tracking-wide' },
-  { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} /> },
+  { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} hint={hint} /> },
   {
     header: texts.table.amount,
     // Le contrat signe le montant ; le sens le redit, et c'est lui qui s'écrit.
@@ -58,10 +88,17 @@ const columns: readonly TableColumn<Operation>[] = [
 
 /**
  * Les dernières opérations en tableau, sur PC (spec du monde Budget, § 14) : jour, libellé, étiquette, montant, et l'avatar du
- * titulaire en première colonne quand le compte est celui de l'autre. En lecture : on range dans « À ranger ». Le libellé de la
- * banque s'écrit tel quel, du texte, jamais du HTML.
+ * titulaire en première colonne quand le compte est celui de l'autre. On range dans « À ranger » : `correctable`, chaque étiquette y
+ * mène ; jamais sur le compte de l'autre, qui ne se range pas ici. Le libellé de la banque s'écrit tel quel, du texte, jamais du HTML.
  */
-export function OperationsTable({ operations, holder = null }: { operations: readonly Operation[]; holder?: string | null }) {
+export function OperationsTable({ operations, holder = null, correctable = false }: { operations: readonly Operation[]; holder?: string | null; correctable?: boolean }) {
+  const hintId = useId()
+  const columns = columnsWith(correctable ? hintId : undefined)
   const shown = holder === null ? columns : [{ header: texts.table.holder, cell: () => <HolderAvatar holder={holder} />, headerHidden: true }, ...columns]
-  return <Table label={texts.latestHeading} columns={shown} rows={operations} rowKey={(operation) => operation.id} />
+  return (
+    <>
+      <Table label={texts.latestHeading} columns={shown} rows={operations} rowKey={(operation) => operation.id} />
+      {correctable && <CorrectHint id={hintId} />}
+    </>
+  )
 }

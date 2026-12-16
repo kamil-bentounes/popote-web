@@ -35,10 +35,13 @@ export const budget = {
       after: share === null ? ' D’accord\u202f?' : ` Ta part\u202f: ${share} par mois. D’accord\u202f?`,
     }),
     planChange: (author: string): Phrase => ({ strong: `${author} propose un changement.` }),
-    /** « Sam propose un changement. Électricité : 65 € au lieu de 60 €. À partir de décembre : toi 374 €, Sam 694 €. D’accord ? » (§ 12.1) */
-    planChangeDetail: (author: string, changes: readonly string[], month: string, transfers: string | null): Phrase => ({
+    /**
+     * « Sam propose un changement. Électricité : 65 € au lieu de 60 €. À partir de décembre : toi 374 €, Sam 694 €. D’accord ? » (§ 12.1),
+     * avec le rattrapage que ces virements comprennent (`change.catchUp`).
+     */
+    planChangeDetail: (author: string, changes: readonly string[], month: string, transfers: string | null, catchUp: string | null): Phrase => ({
       strong: `${author} propose un changement.`,
-      after: `${changes.map((change) => ` ${change}`).join('')}${transfers === null ? '' : ` À partir ${of(month)}\u202f: ${transfers}.`} D’accord\u202f?`,
+      after: `${changes.map((change) => ` ${change}`).join('')}${transfers === null ? '' : ` À partir ${of(month)}\u202f: ${transfers}.`}${catchUp === null ? '' : ` ${catchUp}`} D’accord\u202f?`,
     }),
     /** Hors spec : « Sam propose un changement. Le reste du mois : « On nous le demande » au lieu de « Le déduire », à partir du prochain point. D’accord ? » */
     leftoverRuleChange: (author: string, rule: string, current: string): Phrase => ({
@@ -58,6 +61,13 @@ export const budget = {
       income: (name: string, after: string, before: string | null) => `Revenu ${of(name)}\u202f: ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
       shareRule: (after: string, before: string | null) => `Partage\u202f: «\u202f${after}\u202f»${before === null ? '' : ` au lieu de «\u202f${before}\u202f»`}.`,
       shortfall: (amount: string, month: string) => `Verser les ${amount} de plus ${of(month)}.`,
+      /**
+       * Proposé (§ 4) : « En janvier, ils comprennent 160 € de rattrapage pour Copropriété et 40,50 € pour Taxe foncière. », ce que des
+       * charges posées en cours de cycle ajoutent aux virements proposés le mois où ils commencent. Dit aussi à l'auteur, dans les réglages.
+       */
+      catchUp: (month: string, parts: string) => `En ${month}, ils comprennent ${parts}.`,
+      catchUpFirst: (amount: string, label: string) => `${amount} de rattrapage pour ${label}`,
+      catchUpOther: (amount: string, label: string) => `${amount} pour ${label}`,
       /** Un changement que l'API écrirait sans ce qu'il faut pour le dire : la bulle ne le tait pas. */
       unreadable: 'Un changement que je ne sais pas dire.',
     },
@@ -86,10 +96,25 @@ export const budget = {
       strong: `${amount} bien reçus.`,
       after: ` ${partner} n’a pas encore versé.`,
     }),
+    /** L'autre a dit « C'est fait » (ou son compte perso l'a montré), sans que son virement soit encore lu sur le compte joint. */
+    transferReceivedOtherAnnounced: (amount: string, partner: string): Phrase => ({
+      strong: `${amount} bien reçus.`,
+      after: ` ${partner} a annoncé le sien\u202f: je regarde ce soir s’il est arrivé.`,
+    }),
     toSort: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération' : 'opérations'}`, after: ' à ranger ce soir.' }),
-    bankUnreachable: {
+    /**
+     * `since` : de quand datent les chiffres (« d’hier soir », « du 1er nov. »), nul quand la banque n'a jamais été lue. Le point
+     * d'une abréviation finit aussi la phrase.
+     */
+    bankUnreachable: (since: string | null): Phrase => ({
       strong: 'Ta banque ne répond pas.',
-      after: ' Tes chiffres datent d’hier soir. Je réessaie cette nuit.',
+      after: `${since === null ? '' : ` Tes chiffres datent ${since}${since.endsWith('.') ? '' : '.'}`} Je réessaie cette nuit.`,
+    }),
+    figuresFrom: {
+      yesterdayEvening: 'd’hier soir',
+      yesterday: (time: string) => `d’hier, ${time}`,
+      today: (time: string) => `de ${time}`,
+      on: (day: string) => `du ${day}`,
     },
     allSorted: { strong: 'Tout est rangé.' },
     /** Au retour de « Tout valider » (§ 8) : le gras de « Tout est rangé. » devient une fête. */
@@ -113,6 +138,8 @@ export const budget = {
     onAccount: 'Sur le compte joint',
     wholeMonth: (month: string) => `Pour tout ${month}`,
     awaitingBothTransfers: (month: string) => `Il attend vos deux virements ${of(month)}.`,
+    /** À partir du 6, dernière phrase de « Pour finir » : le compte joint n'est plus le sujet. */
+    missingBothTransfers: (month: string) => `Il manque vos deux virements ${of(month)}.`,
     missingOtherTransfer: (partner: string) => `Il manque le virement ${of(partner)}.`,
     otherPaidMissingMine: (partner: string) => `${partner} a versé sa part. Il manque la tienne.`,
     /** La spec dit « Vos 8 charges » : B1 ne rend pas ce nombre, la phrase s'en passe. */

@@ -266,11 +266,34 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     const hers = await cardOf('Rince le riz.')
     expect(within(hers).getByText('À Léa')).toBeInTheDocument()
     expect(screen.queryByText('Léa : Rince le riz.')).not.toBeInTheDocument()
+    // Une API qui refuse encore sa cuisine (403) laisse la carte lue de la mienne, sans « Fait ».
+    expect(screen.queryByRole('button', { name: 'Fait, pour Léa' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Plus d’actions' }))
     await user.click(await screen.findByRole('button', { name: 'Chacun son téléphone' }))
     expect(await screen.findByText('Léa : Rince le riz.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 2, name: 'Rince le riz.' })).not.toBeInTheDocument()
+  })
+
+  it('l’écran partagé donne à la carte de Léa sa cuisine et son « Fait », envoyé avec son cook_id', async () => {
+    const { api, user } = open({
+      screens: {
+        me: kitchen({ current: card('c1'), others: [lea({ step_id: 'l1', label_code: null, text: 'Rince le riz.' })] }),
+        [LEA_COOK]: kitchen({ current: card('l1', { text: 'Rince le riz.', recipe_ids: [CURRY] }) }),
+      },
+      onGesture: (_, change) => change(LEA_COOK, { current: card('l2', { text: 'Égoutte le riz.' }) }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(screen.getByRole('button', { name: 'Plus d’actions' }))
+    await user.click(await screen.findByRole('button', { name: 'On partage cet écran' }))
+
+    const hers = (await screen.findByRole('button', { name: 'Retourner la carte de Léa' })).closest('article') as HTMLElement
+    expect(within(hers).getByText('Curry')).toBeInTheDocument()
+    expect(api.reads.some((read) => read.cookId === LEA_COOK && read.status === 200)).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Fait, pour Léa' }))
+
+    await gesture('Égoutte le riz.')
+    expect(api.gestures).toEqual([expect.objectContaining({ target_id: 'l1', cook_id: LEA_COOK })])
   })
 
   it('sur PC (900 px et plus), l’écran est partagé : une carte par cuisinier, et « … » ne propose pas de le partager', async () => {

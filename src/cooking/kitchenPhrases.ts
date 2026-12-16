@@ -37,10 +37,15 @@ export const timerName = (timer: KitchenTimer, titleOf: (recipeId: string) => st
  */
 export function alarmPhrase(timer: KitchenTimer, titleOf: (recipeId: string) => string): string {
   const titles = timer.recipe_ids.map(titleOf)
-  if (timer.step_id === null) return texts.alarm.yours
+  if (timer.step_id === null) return texts.alarm.onDemand
   if (timer.appliance === null) return titles.length > 0 ? texts.alarm.timeUp(titles) : texts.alarm.rang
   if (timer.label_code === 'preheat') return texts.alarm.hot(timer.appliance)
   return titles.length > 0 ? texts.alarm.takeOut(titles, timer.appliance) : texts.alarm.applianceDone(timer.appliance)
+}
+
+/** Le mot du bouton qui arrête une alarme (geste `out`) : « Sorti » quand un plat sort d'un appareil, « Vu » sinon. */
+export function alarmAnswer(timer: KitchenTimer): string {
+  return timer.appliance === null || timer.label_code === 'preheat' ? texts.alarm.seen : texts.alarm.out
 }
 
 /**

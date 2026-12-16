@@ -68,13 +68,16 @@ export function StorePlaces({ placements, recipeIds, titleOf, nameOf, onMove }: 
                 Array.from({ length: placement[place] }, (_, index) => {
                   const title = titleOf(placement.recipe_id)
                   const name = nameOf(placement.person_id)
-                  const last = index === placement[place] - 1
+                  const count = placement[place]
+                  const last = index === count - 1
                   return (
                     <li key={`${rank}-${index}`}>
                       <button
                         type="button"
                         ref={last && moved?.rank === rank && moved.to === place ? movedToken : undefined}
-                        aria-label={place === 'fridge' ? texts.toFreezer(title, name) : texts.toFridge(title, name)}
+                        aria-label={
+                          place === 'fridge' ? texts.toFreezer(title, name, index + 1, count) : texts.toFridge(title, name, index + 1, count)
+                        }
                         className={classes(TOKEN, recipeColor(recipeIds, placement.recipe_id))}
                         onClick={() => move(rank, OTHER[place])}
                         onPointerDown={(event) => grab(rank, place, event)}

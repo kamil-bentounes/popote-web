@@ -15,7 +15,6 @@ const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
 export const settings = {
   title: 'Réglages',
   back: 'Retour',
-  household: (name: string) => `Foyer ${name}`,
   unnamed: 'Sans prénom',
   bubble: { strong: 'Tout se règle ici.', after: 'Ou dis-le-moi, je le fais.' },
 
@@ -172,7 +171,8 @@ export const settings = {
       title: (name: string) => `Ce que mange ${name}`,
       vegetarian: 'Végétarien',
       moreProtein: 'Plus protéiné',
-      allergies: (names: string) => `Allergies\u202f: ${names}.`,
+      // Au milieu de la phrase, les noms des allergènes perdent leur majuscule : « Allergies : arachides, lait. »
+      allergies: (names: readonly string[]) => `Allergies\u202f: ${names.map((name) => name.toLocaleLowerCase('fr-FR')).join(', ')}.`,
       noAllergy: 'Aucune allergie.',
       unknownAllergies: 'Allergies pas encore dites.',
     },
@@ -323,7 +323,7 @@ export const settings = {
         micro_ondes: 'Micro-ondes',
         plaques: 'Plaques',
         robot_cuiseur: 'Robot cuiseur',
-        friteuse_sans_huile: 'Friteuse sans huile',
+        friteuse_sans_huile: 'Friteuse à air',
         mixeur: 'Mixeur',
         cuiseur_vapeur: 'Cuiseur vapeur',
         autocuiseur: 'Autocuiseur',
@@ -519,7 +519,8 @@ export const settings = {
   },
 
   // « Notre foyer » (§ 8, § 8.1). Ne sont pas dans la spec, choix par défaut à confirmer : le nom du crayon, « Annuler », le refus du nom
-  // (repris de l'API), ce qui est annoncé après un renommage, les noms des six couleurs et de la couleur prise, la phrase du prénom.
+  // (repris de l'API), ce qui est annoncé après un renommage, les noms des six couleurs et de la couleur prise, la phrase du prénom,
+  // le lien vers les membres à deux.
   ourHousehold: {
     bubble: { strong: 'Le foyer, son nom et ses couleurs.', after: 'Tout se change ici.' },
     rename: 'Changer le nom',
@@ -538,6 +539,7 @@ export const settings = {
     freeSeat: 'Une place libre',
     invite: 'Inviter quelqu’un',
     full: 'Vous êtes deux, le foyer est complet.',
+    members: 'Les membres du foyer',
     alone: 'Tu es seul(e) dans le foyer.',
     leave: 'Quitter le foyer',
     deleteAccount: 'Supprimer mon compte',

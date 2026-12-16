@@ -54,6 +54,7 @@ const APPLIANCE_WORDS: readonly (readonly [string, string])[] = [
   ['autocuiseur', 'autocuiseur'],
   ['cocotte minute', 'autocuiseur'],
   ['air fryer', 'air_fryer'],
+  ['friteuse', 'air_fryer'],
   ['micro onde', 'micro_ondes'],
   ['robot', 'robot_cuiseur'],
   ['blender', 'blender'],

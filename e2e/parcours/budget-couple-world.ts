@@ -347,6 +347,7 @@ export class CoupleWorld {
       announced_source: null,
       received: euros(held.receivedOn === null ? 0 : cents),
       received_on: held.receivedOn,
+      reminded_today: false,
       shortfalls: [],
     }
   }
@@ -369,6 +370,7 @@ export class CoupleWorld {
       announced_source: null,
       received: euros(0),
       received_on: null,
+      reminded_today: false,
       shortfalls: [],
     }))
   }
@@ -397,6 +399,7 @@ export class CoupleWorld {
       changes: [{ type: 'charge_changed', charge_id: proposal.after.id, before: chargeJson(proposal.before), after: chargeJson(proposal.after) }],
       current_transfers: virements(this.sharesOf(this.baseline)),
       new_transfers: virements(this.sharesOf(this.plan)),
+      new_shortfalls: [],
       effective_month: this.effectiveMonth(),
       created_at: proposal.createdAt,
       answered_at: null,
