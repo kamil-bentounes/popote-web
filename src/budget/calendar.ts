@@ -112,6 +112,9 @@ export function formatReadAt(instant: string, today: string): ReadAt {
 /** Le jour de Paris d'un instant : « 2026-11-11 ». */
 export const parisDay = (instant: string): string => parisParts(instant).day
 
+/** Le jour d'aujourd'hui à Paris, celui du foyer. */
+export const parisToday = (): string => parisDay(new Date().toISOString())
+
 /** Le jour de Paris d'un instant, avec l'année : « 12 mai 2027 », « 1er novembre 2027 ». */
 export function formatInstantDay(instant: string): string {
   const { day } = parisParts(instant)
