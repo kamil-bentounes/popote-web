@@ -208,6 +208,7 @@ describe('le virement du mois', () => {
 
   it('« Lui rappeler » : un seul envoi, sans montant, « Rappel parti. », puis plus de bouton', async () => {
     const { api, user, container } = await opens(receivedOtherPending())
+    api.after.set('reminders', receivedOtherPending({ reminded_today: true }))
     await user.dblClick(button('Lui rappeler')!)
     await waitFor(() => expect(bubbleText()).toBe('Rappel parti. Sur son téléphone, sans aucun montant.'))
     expect(api.sent).toEqual([{ path: `/budget/transfers/${HERS}/reminders`, key: expect.stringMatching(KEY), body: null }])
@@ -216,13 +217,34 @@ describe('le virement du mois', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('un rappel déjà parti aujourd’hui (`429 rappel_deja_envoye`) : « Rappel parti. », rien d’autre', async () => {
+  it('le rappel du jour déjà parti (rechargement, autre appareil) : la bulle le dit, et « Lui rappeler » ne revient que demain', async () => {
+    await opens(receivedOtherPending({ reminded_today: true }))
+    expect(bubbleText()).toBe('Rappel déjà parti aujourd’hui. Un seul par jour.')
+    expect(button('Lui rappeler')).toBeNull()
+  })
+
+  it('un rappel parti entre-temps d’un autre appareil (`429 rappel_deja_envoye`) : rien n’est parti, la bulle le dit et le budget est relu', async () => {
     const { api, user } = await opens(receivedOtherPending())
     api.status.set('reminders', 429)
+    api.state = receivedOtherPending({ reminded_today: true })
+    const readsBefore = api.reads
     await user.click(button('Lui rappeler')!)
-    await waitFor(() => expect(bubbleText()).toBe('Rappel parti. Sur son téléphone, sans aucun montant.'))
+    await waitFor(() => expect(bubbleText()).toBe('Rappel déjà parti aujourd’hui. Un seul par jour.'))
+    expect(api.reads).toBeGreaterThan(readsBefore)
     expect(button('Lui rappeler')).toBeNull()
     expect(writeLine()).toBe('')
+  })
+
+  it('un rappel sans réponse : la relecture le trouve noté si le budget dit le rappel du jour', async () => {
+    const { api, user } = await opens(receivedOtherPending())
+    api.status.set('reminders', 'down')
+    api.state = receivedOtherPending({ reminded_today: true })
+    await user.click(button('Lui rappeler')!)
+    await waitFor(() => expect(bubbleText()).toBe('Rappel parti. Sur son téléphone, sans aucun montant.'), { timeout: 5000 })
+    expect(writeLine()).toBe('')
+    const write = { kind: 'remind', transferId: HERS, key: nouvelleCle() } as const
+    expect(holds(receivedOtherPending(), write)).toBe(false)
+    expect(holds(receivedOtherPending({ reminded_today: true }), write)).toBe(true)
   })
 
   it('aucun « Lui rappeler » tant que Léa n’a pas dit « D’accord » : sa ligne dit « À confirmer »', async () => {

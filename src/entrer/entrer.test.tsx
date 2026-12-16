@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { oublieLaSession, retiensLaSession } from '../etats/session-vue'
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { legal } from '../textes/legal'
@@ -828,6 +829,52 @@ describe('l’empreinte après le code', () => {
     await user.type(champDuCode(), '482913')
     await screen.findByText(entrer.pause('15 minutes'))
     expect(screen.queryByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeNull()
+  })
+})
+
+describe('la porte, une session vue sur cet appareil', () => {
+  beforeEach(() => {
+    retiensLaSession()
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+  })
+  afterEach(() => oublieLaSession())
+
+  it('ouverte : mène à l’adresse demandée, sans laisser la porte dans l’historique', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur, history } = monte('/entrer?retour=%2Fbudget')
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    expect(screen.queryByLabelText(entrer.email)).toBeNull()
+    expect(history.length).toBe(1)
+  })
+
+  it('ouverte, sans adresse demandée : l’accueil', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = monte('/entrer')
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeInTheDocument()
+    expect(routeur.state.location.href).toBe('/')
+  })
+
+  it('fermée depuis, `moi` encore en cache (« Me déconnecter » part avant de vider le cache) : la porte relit `moi` et reste', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = monte('/')
+    await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })
+    serveur.use(http.get(`${API}/me`, () => refuse(401, 'session_fermee')))
+    await act(() => routeur.navigate({ to: '/entrer' }))
+    expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/entrer')
+  })
+
+  it.each([
+    ['fermée (401)', () => refuse(401, 'non_authentifie')],
+    ['l’API en panne (503)', () => refuse(503, 'indisponible')],
+    ['sans réseau', () => HttpResponse.error()],
+  ])('%s : la porte, d’une seule lecture, l’adresse demandée gardée', async (_cas, reponse) => {
+    let lectures = 0
+    serveur.use(http.get(`${API}/me`, () => ((lectures += 1), reponse())))
+    const { routeur } = monte('/entrer?retour=%2Fbudget')
+    expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
+    expect(routeur.state.location.search).toEqual({ retour: '/budget' })
+    expect(lectures).toBe(1)
   })
 })
 

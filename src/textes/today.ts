@@ -472,11 +472,19 @@ export const today = {
     line: 'Un plat du frigo, ou dis-le-moi.',
     /** Le nom court d'un plat sur son raccourci et dans la bulle de la personne : « Chili ». */
     dish: capitalized,
-    /** Proposé, sur le modèle de l'estimation (« **Kebab-frites :** environ 950 kcal… ») : les valeurs d'un plat du stock sont connues. */
-    recap: (dish: string, kcal: number, protein: number, meal: Meal): Phrase => ({
+    /**
+     * Proposé, sur le modèle de l'estimation (« **Kebab-frites :** environ 950 kcal… ») : les valeurs de la part, « environ » quand elles
+     * sont estimées (§ 5.4) ; sans valeurs (`null`), Popote dit ce qu'elle ne sait pas plutôt que 0 kcal.
+     */
+    recap: (dish: string, values: { kcal: number; protein: number; estimated: boolean } | null, meal: Meal): Phrase => ({
       strong: `${capitalized(dish)}\u202f:`,
-      after: ` ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines. Je le note pour ${moment[meal]}\u202f?`,
+      after: `${
+        values === null
+          ? ' je ne connais pas ses valeurs.'
+          : ` ${values.estimated ? 'environ ' : ''}${number.format(values.kcal)} kcal et ${number.format(values.protein)} g de protéines.`
+      } Je le note pour ${moment[meal]}\u202f?`,
     }),
+    estimated: 'estimé',
     note: 'Noter',
     correct: 'Corriger',
     failed: didNotWork,

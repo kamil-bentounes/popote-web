@@ -57,14 +57,14 @@ export const toSortOptions = queryOptions({
 })
 
 /**
- * Les dernières opérations validées du compte joint, dans le mois ouvert du budget (« Les dernières opérations ») : celles qu'on
- * corrige encore. Une page suffit, la plus récente en haut.
+ * Les dernières opérations validées du compte joint et de mon compte perso, dans le mois ouvert du budget (« Les dernières
+ * opérations ») : celles qu'on corrige encore. Une page de cent suffit, la plus récente en haut.
  */
 export const validatedOptions = (month: string) =>
   queryOptions({
     queryKey: ['budget', 'operations', 'validated', month],
     queryFn: async ({ signal }): Promise<OperationList> => {
-      const page = await lit(client.GET('/api/v1/budget/operations', { params: { query: { status: 'validated', scope: 'household', month } }, signal }))
+      const page = await lit(client.GET('/api/v1/budget/operations', { params: { query: { status: 'validated', month, limit: PAGE } }, signal }))
       return split(page.items)
     },
   })

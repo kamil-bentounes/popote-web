@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionState } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
-import { API, fakeCooking, mount, SAM, session, sessionId } from '../test/cooking'
+import { API, fakeCooking, mount, problem, SAM, session, sessionId } from '../test/cooking'
 import { fakePlan } from '../test/plan'
 
 // Une session et ses étapes (§ 3) sur le VRAI arbre de routes : seule l'API est simulée.
@@ -116,11 +116,26 @@ describe('une session (/cuisiner/session/:id)', () => {
     expect(routeur.state.location.pathname).toBe(at('/menu'))
   })
 
-  it('une session d’un autre foyer est introuvable', async () => {
+  // Un lien gardé, un second onglet, une session d'un autre foyer : pas une panne, une page simple et le retour à Cuisiner.
+  it.each(['', '/menu', '/plan', '/cuisine', '/ranger'])('une session inconnue demandée à « %s » n’existe plus, sans écran d’erreur', async (page) => {
     fakeCooking(server, [session(1)], { stranger: ID })
-    mount(at('/menu'))
-    expect(await screen.findByText('Ce que tu cherches n’existe plus, ou n’est pas dans ton foyer.')).toBeInTheDocument()
+    fakePlan(server)
+    mount(at(page))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Session introuvable' })).toBeInTheDocument()
+    expect(screen.getByText('Cette session n’existe plus.')).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Session introuvable · Popote'))
+    expect(screen.getByRole('link', { name: 'Retour à Cuisiner' }).getAttribute('href')).toBe('/cuisiner')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Signaler' })).not.toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Les étapes de la session' })).not.toBeInTheDocument()
+  })
+
+  it('une autre panne de la session garde l’écran d’erreur', async () => {
+    fakeCooking(server, [session(1)])
+    server.use(http.get(`${API}/cooking-sessions/:id`, () => problem(500, 'erreur_interne')))
+    mount(at('/menu'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Quelque chose s’est mal passé')
+    expect(screen.queryByText('Cette session n’existe plus.')).not.toBeInTheDocument()
   })
 
   it('une adresse qui ne nomme pas une session est introuvable, sans rien demander à l’API', async () => {

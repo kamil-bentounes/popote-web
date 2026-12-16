@@ -338,10 +338,17 @@ export const week = {
    * habitude à ses quantités habituelles, se notent sans Popote. `name` : le membre pour qui l'on note, `null` pour moi.
    */
   say: {
-    /** Proposé, sur le modèle d'« Autre chose ? » (« **Chili :** 480 kcal et 28 g de protéines. Je le note pour ce soir ? »). */
-    recap: (label: string, kcal: number, protein: number, when: string, name: string | null): Phrase => ({
+    /**
+     * Proposé, sur le modèle d'« Autre chose ? » (« **Chili :** 480 kcal et 28 g de protéines. Je le note pour ce soir ? ») : « environ »
+     * quand les valeurs sont estimées ; sans valeurs (`null`), ce que Popote ne sait pas plutôt que 0 kcal (« Aujourd'hui » § 5.4).
+     */
+    recap: (label: string, values: { kcal: number; protein: number; estimated: boolean } | null, when: string, name: string | null): Phrase => ({
       strong: `${capitalized(label)}\u202f:`,
-      after: ` ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines. Je le note pour ${when}${name === null ? '' : `, pour ${name}`}\u202f?`,
+      after: `${
+        values === null
+          ? ' je ne connais pas ses valeurs.'
+          : ` ${values.estimated ? 'environ ' : ''}${number.format(values.kcal)} kcal et ${number.format(values.protein)} g de protéines.`
+      } Je le note pour ${when}${name === null ? '' : `, pour ${name}`}\u202f?`,
     }),
     note: 'Noter',
     correct: 'Corriger',

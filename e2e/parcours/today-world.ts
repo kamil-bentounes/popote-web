@@ -290,6 +290,7 @@ export class TodayWorld {
     // Le lien des Réglages précharge le foyer dès que le clavier s'y attarde.
     if (path === '/household') return { status: 200, json: this.household(me) }
     if (path === '/cooking/state') return { status: 200, json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } }
+    if (path === '/recipes/recent') return { status: 200, json: { items: [] } }
     if (path === '/assistant/limite') return { status: 200, json: this.limit() }
     if (path === '/threads') return { status: 200, json: this.threads(me) }
     if (threadId !== undefined) return this.thread(me, threadId)

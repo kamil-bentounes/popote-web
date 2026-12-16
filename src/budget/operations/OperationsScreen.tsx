@@ -31,9 +31,10 @@ const CELEBRATION_MS = 1200
  * L'écran « À ranger » (spec du monde Budget, § 8) : les opérations du soir, chacune avec l'étiquette que Popote a trouvée ; on
  * corrige ce qui est faux, on dit ce qu'elle ne devine pas, puis « Tout valider ». Le compte joint d'abord, puis « Mon compte », mon
  * compte perso (§ 8.1) ; « Tout valider » vaut pour les deux. Plus bas, les dernières opérations validées du mois ouvert, qu'on
- * corrige encore tant que le point du mois n'est pas validé. L'écran ne calcule rien : l'API range, il montre.
+ * corrige encore tant que le point du mois n'est pas validé. L'écran ne calcule rien : l'API range, il montre. `arrived` : l'opération
+ * dont on arrive (une étiquette de l'écran Budget ou de « Mon compte »), ses choix ouverts.
  */
-export function OperationsScreen() {
+export function OperationsScreen({ arrived }: { arrived?: string }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const reduced = useMouvementReduit()
@@ -123,13 +124,13 @@ export function OperationsScreen() {
           <div aria-hidden="true" className="squelette h-64" />
         ) : (
           <>
-            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} onOpen={ask} onSay={say} />
+            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} arrived={arrived} onOpen={ask} onSay={say} />
             {personal.length > 0 && (
               <section aria-labelledby={myAccountId} className="mt-3 flex flex-col gap-2">
                 <h2 id={myAccountId} className="text-libelle">
                   {texts.myAccount}
                 </h2>
-                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} onOpen={ask} onSay={say} />
+                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} arrived={arrived} onOpen={ask} onSay={say} />
               </section>
             )}
           </>
@@ -160,7 +161,7 @@ export function OperationsScreen() {
             {remaining > 0 ? texts.stillToSay(remaining) : texts.validateAll}
           </Button>
         )}
-        {list && celebrated === null && budget && <Latest month={budget.month} writes={writes} />}
+        {list && celebrated === null && budget && <Latest month={budget.month} writes={writes} arrived={arrived} onSay={say} />}
         {/* Le jet part du bouton : son origine se mesure dans cette colonne, le parent positionné du calque. */}
         <Confetti declencheur={confetti.count} origine={confetti.origin} />
       </div>
@@ -173,6 +174,7 @@ function ToSort({
   operations,
   celebrated,
   writes,
+  arrived,
   onOpen,
   onSay,
 }: {
@@ -180,6 +182,7 @@ function ToSort({
   operations: readonly Operation[]
   celebrated: boolean
   writes: ReturnType<typeof useLabelWrites>
+  arrived: string | undefined
   onOpen: (operation: Operation) => void
   onSay: (said: Said) => void
 }) {
@@ -187,7 +190,16 @@ function ToSort({
     <Block className={operations.length === 0 ? 'hidden' : 'px-3.5 py-px'}>
       <ul aria-label={name}>
         {operations.map((operation) => (
-          <OperationRow key={operation.id} operation={operation} list="to_sort" writes={writes} celebrated={celebrated} onOpen={onOpen} onSay={onSay} />
+          <OperationRow
+            key={operation.id}
+            operation={operation}
+            list="to_sort"
+            writes={writes}
+            celebrated={celebrated}
+            arrived={operation.id === arrived}
+            onOpen={onOpen}
+            onSay={onSay}
+          />
         ))}
       </ul>
     </Block>
@@ -196,10 +208,21 @@ function ToSort({
 
 /**
  * Les dernières opérations validées du mois (B14), et les dépenses à la main et avances du mois, qui s'y annulent (§ 9) : une lecture
- * ratée ne cache que sa partie.
+ * ratée ne cache que sa partie. Celles de mon compte perso suivent, sous « Mon compte », et se corrigent de même (§ 8.1).
  */
-function Latest({ month, writes }: { month: string; writes: ReturnType<typeof useLabelWrites> }) {
+function Latest({
+  month,
+  writes,
+  arrived,
+  onSay,
+}: {
+  month: string
+  writes: ReturnType<typeof useLabelWrites>
+  arrived: string | undefined
+  onSay: (said: Said) => void
+}) {
   const { data } = useValidated(month)
+  const myAccountId = useId()
   const { data: advanceList } = useAdvances()
   // Compter les annulations, et non s'en souvenir : chacune rend le focus au message, la ligne et son bouton étant partis.
   const [cancellations, setCancellations] = useState(0)
@@ -208,8 +231,12 @@ function Latest({ month, writes }: { month: string; writes: ReturnType<typeof us
     if (cancellations > 0) said.current?.focus()
   }, [cancellations])
   const operations = data?.household ?? []
+  const mine = data?.personal ?? []
   const entries = advanceList?.advances ?? []
-  if (operations.length === 0 && entries.length === 0 && cancellations === 0) return null
+  const row = (operation: Operation) => (
+    <OperationRow key={operation.id} operation={operation} list="validated" writes={writes} arrived={operation.id === arrived} onSay={onSay} />
+  )
+  if (operations.length === 0 && mine.length === 0 && entries.length === 0 && cancellations === 0) return null
   return (
     <section aria-label={texts.latestHeading} className="mt-3 flex flex-col gap-2">
       <h2 className="text-libelle">{texts.latestHeading}</h2>
@@ -225,11 +252,19 @@ function Latest({ month, writes }: { month: string; writes: ReturnType<typeof us
           {entries.map((entry) => (
             <AdvanceLine key={entry.id} entry={entry} onCancelled={() => setCancellations((count) => count + 1)} />
           ))}
-          {operations.map((operation) => (
-            <OperationRow key={operation.id} operation={operation} list="validated" writes={writes} />
-          ))}
+          {operations.map(row)}
         </ul>
       </Block>
+      {mine.length > 0 && (
+        <section aria-labelledby={myAccountId} className="mt-1 flex flex-col gap-2">
+          <h3 id={myAccountId} className="text-libelle">
+            {texts.myAccount}
+          </h3>
+          <Block className="px-3.5 py-px">
+            <ul>{mine.map(row)}</ul>
+          </Block>
+        </section>
+      )}
     </section>
   )
 }

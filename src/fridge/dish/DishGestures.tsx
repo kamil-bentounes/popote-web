@@ -225,7 +225,7 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
   const target: Meal | null = shown.data === undefined ? null : { day: shown.data.day, meal: shown.data.meal }
   // Les parts mangées au repas même où elles étaient prévues ne le quittent pas.
   const planned = choice.chosenPortions.flatMap(({ planned_on }) => (planned_on === null || (target !== null && isMeal(planned_on, target)) ? [] : [planned_on]))
-  const meals = mealsLeft(planned, today)
+  const meals = mealsLeft(planned, today, members)
   const request = (releasePlanned: boolean): GestureRequest | null => {
     const parts = choice.chosen
     if (parts === undefined) return null

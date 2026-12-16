@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useWeek } from '../api/ressources/week'
@@ -42,7 +42,7 @@ import { usePartTaken } from './taken/usePartTaken'
  * (§ 5.2, `useMealChange`), d'où l'on peut aussi déplacer sa carte ; elle se glisse aussi au pointeur (`useCardDrag`).
  */
 export function WeekScreen() {
-  const { data: read } = useWeek()
+  const { data: read, isFetching } = useWeek()
   const reducedMotion = useMouvementReduit()
   const wide = useWideScreen()
   const placement = usePlacement()
@@ -63,6 +63,16 @@ export function WeekScreen() {
     () => new Set(week === undefined ? [] : onlyMe ? [week.me] : week.people.map((person) => person.person_id)),
     [week, onlyMe],
   )
+
+  // Venue de « Oui, place-les » au rangement : la proposition se lit sur la semaine relue, une fois, s'il reste des parts à placer.
+  const placeOnArrival = useLocation({ select: (location) => location.state.placePortions === true })
+  const navigate = useNavigate()
+  const { place } = placement
+  useEffect(() => {
+    if (!placeOnArrival || read === undefined || isFetching) return
+    void navigate({ to: '.', replace: true, resetScroll: false, state: (before) => ({ ...before, placePortions: undefined }) })
+    if (step.kind === 'idle' && read.bubble.kind === 'fresh_portions') place(null)
+  }, [placeOnArrival, read, isFetching, step.kind, place, navigate])
 
   useEffect(() => {
     if (landing === null) return

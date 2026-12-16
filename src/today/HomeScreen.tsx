@@ -149,7 +149,10 @@ export function HomeScreen() {
   const latest = Math.max(eaten.since ?? -Infinity, choreSince, offeredSince ?? -Infinity)
   const offerSpeaks = offeredSince !== null && offeredSince === latest
   const choreLast = choreSince > -Infinity && choreSince === latest
-  const eatenSpeaks = eaten.step !== null && !choreLast && !offerSpeaks && !(reaction !== null && reacted && state?.chore != null)
+  // « C'est annulé. » confirme, puis rend la parole pour de bon : la chose à faire réglée ailleurs ne le ferait pas revenir. Le mot d'un
+  // repas noté ne la cède qu'à une chose à faire.
+  const reactionOver = reaction !== null && reacted && (reaction.name === 'cancelled' || state?.chore != null)
+  const eatenSpeaks = eaten.step !== null && !choreLast && !offerSpeaks && !reactionOver
   const said =
     state &&
     (offerSpeaks

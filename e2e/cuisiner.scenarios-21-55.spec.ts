@@ -167,7 +167,14 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   const unexpected: string[] = []
   const api = inKitchen()
   const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.spices] })
-  const onions = { food_id: '00000000-0000-4000-b000-000000000001', label: 'Oignons', measure: 'count', volume: false, before: 5, after: 2 } as const
+  const onions = {
+    food_id: '00000000-0000-4000-b000-000000000001',
+    label: 'Oignons',
+    measure: 'count',
+    before: 5,
+    after: 2,
+    volume: false,
+  } as const
   const stop = stopping(
     api,
     sessionId(1),
@@ -591,7 +598,7 @@ test('48. des objectifs différents : le dressage montre les parts de chacun en 
   const lasagna = dressingCard(page, 1)
   const shares = lasagna.getByRole('paragraph').first()
   await expect(shares).toContainText(/Sam\s: 3 × \d+\sg/)
-  await expect(shares).toContainText(/Léa\s: \d+\sg/)
+  await expect(shares).toContainText(/Léa\s: \d+ × \d+\sg/)
   const [sam, lea] = await containerWeights(lasagna).then((weights) => [weights[0]!, weights[5]!])
   expect(sam).toBeGreaterThan(lea)
 

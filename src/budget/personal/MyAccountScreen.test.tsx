@@ -193,6 +193,18 @@ describe('« Mon compte »', () => {
     expect(within(panel()).queryAllByRole('img', { name: /compte de/ })).toEqual([])
   })
 
+  it('chez moi, chaque étiquette rouvre son opération dans « À ranger », pour la corriger ; chez Léa, aucune', async () => {
+    const user = userEvent.setup()
+    await shows(connected(true, true))
+    const latest = () => screen.getByRole('region', { name: 'Les dernières opérations' })
+    const label = within(latest()).getByRole('link', { name: 'Pharmacie validée' })
+    expect(label.getAttribute('href')).toMatch(/^\/budget\/operations\?operation=[0-9a-f-]+$/)
+    await user.click(screen.getByRole('tab', { name: 'Léa' }))
+    await waitFor(() => expect(within(latest()).getAllByRole('listitem')).toHaveLength(3))
+    await waitFor(() => expect(items('Les dernières opérations')[0]).toBe('LCINEMA −10,00 € jeudi 12 À toi de dire'))
+    expect(within(latest()).queryAllByRole('link')).toEqual([])
+  })
+
   it('« Moi » et « Léa » : celui de Léa se lit, sans un bouton, l’avatar de Léa sur chaque ligne', async () => {
     const user = userEvent.setup()
     await shows(connected(true, true))

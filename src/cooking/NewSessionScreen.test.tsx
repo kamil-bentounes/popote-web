@@ -163,6 +163,32 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     expect(api.writes).toEqual([])
   })
 
+  it('au clavier, Entrée sur « Autre » ouvre le champ et y met le focus ; Entrée dans le champ dit les parts', async () => {
+    const api = fakeCooking(server, [])
+    const { user } = mount('/cuisiner/nouvelle')
+    ;(await screen.findByRole('button', { name: 'Autre' })).focus()
+
+    await user.keyboard('{Enter}')
+    expect(other()).toHaveFocus()
+    await user.keyboard('12{Enter}')
+
+    expect(await screen.findByText('12 parts.')).toBeInTheDocument()
+    expect(other()).toHaveFocus()
+    expect(api.writes).toEqual([])
+  })
+
+  it.each(['0', '61', '3,5'])('au clavier, Entrée dans « Autre » sur « %s » dit l’erreur sans rien envoyer', async (typed) => {
+    const api = fakeCooking(server, [])
+    const { user } = mount('/cuisiner/nouvelle')
+    await user.click(await screen.findByRole('button', { name: 'Autre' }))
+
+    await user.keyboard(`${typed}{Enter}`)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Entre 1 et 40 parts.')
+    expect(other()).toHaveAttribute('aria-invalid', 'true')
+    expect(api.writes).toEqual([])
+  })
+
   it('un double appui sur « Je choisis » n’ouvre qu’une session', async () => {
     const api = fakeCooking(server, [])
     const { user } = mount('/cuisiner/nouvelle')

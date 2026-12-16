@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
+import { stockageDeLaPage } from '../aides/stockage.ts'
 import { expect, test as guarded, surveille } from '../garde.ts'
 import { CoupleWorld, type CoupleStart } from './budget-couple-world.ts'
 import { MonthWorld, type MonthStart } from './budget-month-world.ts'
@@ -6,15 +7,16 @@ import { ReviewWorld, type ReviewStart } from './budget-review-world.ts'
 import { BudgetWorld, type Start } from './budget-world.ts'
 import { capturesOf } from './journey.ts'
 
-/** Rien du budget ne reste dans le navigateur (spec du monde Budget, § 18) : ni stockage local ou de session, ni IndexedDB, ni cache. */
+/**
+ * Rien du budget ne reste dans le navigateur (spec du monde Budget, § 18) : ni stockage local ou de session (hors le drapeau de session,
+ * `aides/stockage.ts`), ni IndexedDB, ni cache.
+ */
 async function expectNothingStored(page: Page) {
   if (!page.url().startsWith('http')) return
-  const stored = await page.evaluate(async () => ({
-    local: localStorage.length,
-    session: sessionStorage.length,
-    databases: (await indexedDB.databases()).length,
-    caches: (await caches.keys()).length,
-  }))
+  const stored = {
+    ...(await stockageDeLaPage(page)),
+    ...(await page.evaluate(async () => ({ databases: (await indexedDB.databases()).length, caches: (await caches.keys()).length }))),
+  }
   expect(stored, 'rien dans le stockage du navigateur').toEqual({
     local: 0,
     session: 0,

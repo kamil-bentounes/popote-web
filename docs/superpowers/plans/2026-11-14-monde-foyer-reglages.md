@@ -103,7 +103,7 @@ F5b, F12. **Précède :** Q2, Q3, Q5, Q6, Q8, Q9.
 - [ ] Les routes de la carte du § 3 (coquilles des neuf écrans, une frontière d'erreur par route) ; l'avatar de
   l'en-tête de l'accueil ouvre `/reglages` ; « Régler » et « M'y emmener » d'« Aujourd'hui » mènent à
   `/reglages/objectifs`, la page « Bientôt » disparaît.
-- [ ] L'en-tête (avatar, prénom, « Foyer Sam et Léa », les deux avatars), la bulle « Tout se règle ici. Ou
+- [ ] L'en-tête (avatar, prénom, « Sam et Léa », les deux avatars), la bulle « Tout se règle ici. Ou
   dis-le-moi, je le fais. », les six cartes de deux par ligne avec leur couleur et la ligne d'état rendue par
   l'API, le point jaune « À régler », le point vert de « Aide et bugs » jusqu'à ce qu'on l'ouvre, les trois lignes
   « Mon compte », « Mes données », « À propos ».

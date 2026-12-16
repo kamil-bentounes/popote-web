@@ -444,6 +444,22 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     await waitFor(() => expect(api.reads.length).toBeGreaterThan(reads))
   })
 
+  it.each([
+    ['estimées', { values_estimated: true }, 'Chili : estimé environ 540 kcal et 31 g de protéines. Je le note pour hier midi ?'],
+    ['inconnues', { values_unknown: true, kcal: 0, protein_g: 0 }, 'Chili : je ne connais pas ses valeurs. Je le note pour hier midi ?'],
+  ])('Popote au repos, « Je le dis » : un plat aux valeurs %s le dit plutôt que des chiffres sûrs (« Aujourd’hui » § 5.4)', async (_, portion, said) => {
+    catchUpApi({ cards: [nothingPlanned({ kind: 'away', day: day(-1), meal: 'lunch' })] })
+    sayApi(serveur, { portion })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    await user.click(await within(saying).findByRole('button', { name: 'Chili' }))
+
+    await waitFor(() => expect(saying).toHaveTextContent(said))
+  })
+
   it('Popote au repos, « Rattraper pour Léa » : une habitude se note à ses quantités habituelles, sur le repas de Léa, sans sort choisi pour sa part', async () => {
     const api = catchUpApi({ cards: [card()] })
     const entries = sayApi(serveur)
