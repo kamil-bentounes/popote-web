@@ -107,6 +107,7 @@ export const routesProtegees = [
   'GET /api/v1/receipt-drafts/{id}',
   'GET /api/v1/recipe-drafts/{id}',
   'GET /api/v1/recipes',
+  'GET /api/v1/recipes/recent',
   'GET /api/v1/recipes/{id}',
   'GET /api/v1/shopping-list',
   'GET /api/v1/threads',

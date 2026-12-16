@@ -9,8 +9,9 @@ import {
   type PreferenceKind,
   type RecipeSheet,
 } from '../api/ressources/recipes'
+import { parisToday } from '../budget/calendar'
 import { MenuOutcomePhrase } from '../cooking/MenuOutcomePhrase'
-import { sessionName } from '../cooking/phrases'
+import { sessionName, sessionNames } from '../cooking/phrases'
 import { CadreEtat } from '../etats/CadreEtat'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { cooking } from '../textes/cooking'
@@ -241,7 +242,7 @@ function AdditionPhrase({ outcome }: { outcome: MenuAdditionOutcome }) {
     case 'already':
       return (
         <>
-          {texts.toMenu[outcome.kind](sessionName(outcome.session))}{' '}
+          {texts.toMenu[outcome.kind](sessionName(outcome.session, parisToday()))}{' '}
           <Link to="/cuisiner/session/$id/menu" params={{ id: outcome.session.id }} className="lien">
             {texts.toMenu.see}
           </Link>
@@ -273,6 +274,8 @@ function AdditionPhrase({ outcome }: { outcome: MenuAdditionOutcome }) {
 function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: string; servings: number; recipeServings: number; busy: boolean }) {
   const navigate = route.useNavigate()
   const addition = useMenuAddition(recipeId)
+  const menus = addition.choice?.menus ?? []
+  const nameOf = sessionNames(menus, parisToday())
   const menuServings = Math.min(SERVINGS_MAX, servings)
   const change = (step: number) =>
     navigate({
@@ -324,10 +327,10 @@ function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: s
       </div>
       <Sheet open={addition.choice !== null} onClose={addition.dismiss} title={texts.toMenu.which}>
         <ul className="flex flex-col gap-3">
-          {addition.choice?.menus.map((session) => (
+          {menus.map((session) => (
             <li key={session.id}>
               <Button variant="blanc" className="w-full justify-between" onClick={() => addition.choose(session)}>
-                <span>{sessionName(session)}</span> <span className="text-note">{cooking.servings(session.target_servings)}</span>
+                <span>{nameOf(session)}</span> <span className="text-note">{cooking.servings(session.target_servings)}</span>
               </Button>
             </li>
           ))}

@@ -6,13 +6,14 @@ import { cooking as texts } from '../textes/cooking'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
-import { sessionName } from './phrases'
 import { useCancellation, useDayChange } from './useSessionWrites'
 
 type View = 'actions' | 'cancel' | 'day'
 
 interface SessionSheetProps {
   session: OpenSession
+  /** Le nom de sa carte, qui titre la feuille. */
+  name: string
   open: boolean
   close: () => void
   /** La feuille s'est refermée sur une session annulée : sa carte et son « … » n'existent plus, le focus va ailleurs. */
@@ -23,11 +24,11 @@ interface SessionSheetProps {
  * Le « … » d'une carte, avant la cuisine (§ 5) : « C'est pour quand ? » et « Annuler la session », avec sa confirmation. Chaque vue
  * pose le focus sur son premier geste : le bouton touché vient de disparaître.
  */
-export function SessionSheet({ session, open, close, afterCancel }: SessionSheetProps) {
+export function SessionSheet({ session, name, open, close, afterCancel }: SessionSheetProps) {
   const [view, setView] = useState<View>('actions')
   const [cancelled, setCancelled] = useState(false)
   const reset = () => setView('actions')
-  const title = view === 'cancel' ? texts.cancellation.title : view === 'day' ? texts.actions.when : sessionName(session)
+  const title = view === 'cancel' ? texts.cancellation.title : view === 'day' ? texts.actions.when : name
 
   return (
     <Sheet

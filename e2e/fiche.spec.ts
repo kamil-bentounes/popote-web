@@ -270,6 +270,22 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
 /** Les valeurs d'une part en fourchette, plus larges que les valeurs exactes : celles d'une recette où les œufs se comptent à la pièce. */
 const EN_FOURCHETTE = { ...BASQUAISE.values, fiber_g: valeur(3.1, 2.8, 3.4), carb_g: valeur(71.8, 70.2, 73.6), fat_g: valeur(16.8, 16.4, 17.2) }
 
+test('le brouillon d’un titre de 200 lettres sans espace : il se replie dans le récapitulatif, rien ne déborde', async ({ page, context }) => {
+  await simuleLApi(context)
+  const titre = 'Clafoutis'.repeat(22) + 'xx'
+  await context.route(`**/api/v1/recipe-drafts/${BROUILLON_ID}`, (route) => route.fulfill({ json: { ...BROUILLON, title: titre } }))
+  await page.goto(`/recettes/brouillon/${BROUILLON_ID}`)
+  const recapitulatif = page.getByRole('article', { name: 'Le récapitulatif' })
+  await expect(recapitulatif.getByRole('heading', { level: 1, name: titre })).toBeVisible()
+  const deborde = await recapitulatif.evaluate((carte) => {
+    const texte = document.createRange()
+    texte.selectNodeContents(carte.querySelector('h1')!)
+    return [...texte.getClientRects()].some((ligne) => ligne.right > carte.getBoundingClientRect().right + 0.5)
+  })
+  expect(deborde).toBe(false)
+  await expectNoHorizontalScroll(page)
+})
+
 for (const [ecran, chemin, corps] of [
   ['la fiche', `/recettes/${ID}`, { ...BASQUAISE, values: EN_FOURCHETTE }],
   ['le brouillon', `/recettes/brouillon/${BROUILLON_ID}`, { ...BROUILLON, values: EN_FOURCHETTE, values_unknown: null }],
