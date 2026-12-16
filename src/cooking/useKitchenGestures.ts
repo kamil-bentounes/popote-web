@@ -214,7 +214,7 @@ function progressOf({ done, total }: KitchenRead['kitchen']['progress'], pending
  * l'appui. Dans les deux cas, la carte qui arrive prend le focus. Un geste refusé n'écrit rien : l'écran relu montre la cuisine à jour, et
  * la bulle dit pourquoi ; un geste qui n'a pas pu partir (réseau, API indisponible) reste en tête de file, et repart au retour du réseau ou
  * à un nouvel appui. Sans réseau, une carte qu'une autre étape attend ne se passe pas. Un geste qui fait refaire le plan le dit dans la
- * bulle, avec la nouvelle fin ; sinon, la bulle redit la fin prévue quand elle bouge de plus de 5 minutes.
+ * bulle, avec la nouvelle fin une fois le plan refait ; sinon, la bulle redit la fin prévue quand elle bouge de plus de 5 minutes.
  */
 export function useKitchenGestures(id: string, owner: Owner | null, read: KitchenRead) {
   const queryClient = useQueryClient()
@@ -239,9 +239,11 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   const flushing = useRef(false)
   const lastTap = useRef(new Map<string | null, number>())
 
-  // Sans écart de plus de 5 minutes, l'heure annoncée reste la référence : de petits glissements finissent par se dire.
+  // Sans écart de plus de 5 minutes, l'heure annoncée reste la référence : de petits glissements finissent par se dire. La bulle d'un
+  // plan refait dit déjà la fin de l'écran (`NoticeSaid`), qui suit le recalcul parti après le geste : elle ne se redit pas à part.
+  const replanSaid = bubble.notice !== null && 'finishAt' in bubble.notice
   if (finishAt !== bubble.finish) {
-    if (finishAt === null || bubble.finish === null) setBubble({ ...bubble, finish: finishAt })
+    if (replanSaid || finishAt === null || bubble.finish === null) setBubble({ ...bubble, finish: finishAt })
     else if (Math.abs(Date.parse(finishAt) - Date.parse(bubble.finish)) > FINISH_MOVE_MS)
       setBubble({ notice: { kind: 'finish', at: finishAt }, finish: finishAt })
   }
