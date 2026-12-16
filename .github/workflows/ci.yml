@@ -5,9 +5,13 @@ on:
   pull_request:
     # Un brouillon n'a que la CI légère (`front`, `secrets`) ; le passage en prêt (`ready_for_review`) joue la complète sur le même commit.
     types: [opened, synchronize, reopened, ready_for_review]
+  # Chaque nuit, la suite complète sur main : le filet d'une demande ordinaire, qui ne joue que les essais liés (docs/ci.md).
+  schedule:
+    - cron: "47 1 * * *"
 permissions: {}
 concurrency:
-  group: ci-${{ github.ref }}
+  # L'événement est dans le groupe : le run de la nuit ne remplace jamais un envoi sur main en attente, ni l'inverse.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   # Annuler un run dépassé seulement sur une demande de fusion : chaque envoi sur main est vérifié.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
@@ -22,7 +26,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Sur une demande de fusion, le commit vérifié est sa fusion avec main : son premier parent est main.
+          fetch-depth: 2
           persist-credentials: false
+      - name: Choisir
+        id: choix
+        env:
+          TITRE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changes"
+          else
+            : > "$RUNNER_TEMP/changes"
+          fi
+          node scripts/selection-du-banc.mjs --event "$GITHUB_EVENT_NAME" --title "$TITRE" < "$RUNNER_TEMP/changes" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -41,6 +59,11 @@ jobs:
       - name: Les jetons sont ceux du système
         run: node scripts/verifie-jetons.mjs
       - run: npm test
+        if: ${{ steps.choix.outputs.suite == 'complete' }}
+      # Les tests qui importent, même de loin, un fichier changé depuis main ; aucun s'il n'en est aucun (une image, un texte du banc).
+      - name: Tests liés aux fichiers changés
+        if: ${{ steps.choix.outputs.suite == 'ciblee' }}
+        run: npx vitest run --changed HEAD^1 --passWithNoTests
       - run: npm run build
       # L'arbre de routes commité est celui que le plugin du routeur génère (le build l'a régénéré).
       - run: git diff --exit-code -- src/routeTree.gen.ts
@@ -67,6 +90,7 @@ jobs:
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
     # CI complète seulement. Il joue en quatre parts de durées voisines : le téléphone, le PC, et deux moitiés de l'iPhone, dont les essais
     # sous WebKit durent deux fois plus (docs/ci.md). Une part qui échoue n'arrête pas les autres : on voit tout ce qui casse d'un coup.
+    # L'iPhone ne joue qu'avec la suite complète (main, la nuit, les trains, la configuration) : ailleurs, ses parts réussissent sans rien jouer.
     name: banc, part ${{ matrix.part }} sur 4
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
@@ -89,14 +113,16 @@ jobs:
           # Sur une demande de fusion, le commit vérifié est sa fusion avec main : son premier parent est main.
           fetch-depth: 2
           persist-credentials: false
-      # Sur une demande de fusion qui ne change que la documentation, la part s'arrête ici, réussie ; sur main et sur une demande de
-      # train, elle joue toujours (scripts/selection-du-banc.mjs, qui n'importe que des modules de Node). Une étape plutôt qu'un job de
-      # sélection : les parts qui en dépendraient n'entreraient dans la file qu'à sa fin, et attendraient deux fois leur place.
+      # La part s'arrête ici, réussie, sur une demande ordinaire qui ne change que la documentation, et pour l'iPhone sur toute demande
+      # ordinaire ; sur main, la nuit et sur une demande de train, elle joue toujours (scripts/selection-du-banc.mjs, qui n'importe que des
+      # modules de Node). Une étape plutôt qu'un job de sélection : les parts qui en dépendraient n'entreraient dans la file qu'à sa fin, et
+      # attendraient deux fois leur place.
       - name: Choisir
         id: choix
         env:
           # Passé par l'environnement, jamais interpolé dans le script.
           TITRE: ${{ github.event.pull_request.title }}
+          PROJET: ${{ matrix.projet }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
@@ -105,23 +131,29 @@ jobs:
           else
             : > "$RUNNER_TEMP/changes"
           fi
-          node scripts/selection-du-banc.mjs --event "$GITHUB_EVENT_NAME" --title "$TITRE" < "$RUNNER_TEMP/changes" | tee -a "$GITHUB_OUTPUT"
+          selection=$(node scripts/selection-du-banc.mjs --event "$GITHUB_EVENT_NAME" --title "$TITRE" < "$RUNNER_TEMP/changes")
+          echo "$selection"
+          joue=false
+          if grep -qx banc=true <<< "$selection" && { [ "$PROJET" != iphone ] || grep -qx suite=complete <<< "$selection"; }; then
+            joue=true
+          fi
+          echo "joue=$joue" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
       - name: Version de Playwright
         id: playwright
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       # Les navigateurs d'une version de Playwright ne changent pas : ils se gardent d'un run à l'autre. Les bibliothèques du système, elles,
       # s'installent à chaque fois (elles ne sont pas sous ce dossier).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: navigateurs
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
         with:
           path: ~/.cache/ms-playwright
           key: navigateurs-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell-webkit
@@ -129,7 +161,7 @@ jobs:
       # `--with-deps` fails the whole job although nothing is needed from it. Drop those lists, then retry once on a network failure.
       # `--only-shell` : les essais tournent sans fenêtre, Chromium n'a besoin que de son interpréteur sans interface.
       - name: Navigateurs Playwright
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
         env:
           EN_CACHE: ${{ steps.navigateurs.outputs.cache-hit }}
         run: |
@@ -145,11 +177,11 @@ jobs:
       # Le build du banc passe la même garde que celui de la prod (seul `banc.html` y est admis, par `--banc`). Sans `tsc -b` : `front`
       # vérifie les types du même commit, et `resultat` l'attend.
       - run: npx vite build --mode banc
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
       - run: node scripts/verifie-build.mjs dist --banc
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
       - name: Essais du banc
-        if: ${{ steps.choix.outputs.banc == 'true' }}
+        if: ${{ steps.choix.outputs.joue == 'true' }}
         env:
           BANC_CONSTRUIT: "1" # le serveur des tests sert le `dist` contrôlé ci-dessus
           PROJET: ${{ matrix.projet }}
