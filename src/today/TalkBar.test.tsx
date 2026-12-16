@@ -12,13 +12,14 @@ import { MotionProvider } from '../ui/MotionProvider'
 import { TalkBar } from './TalkBar'
 import { PopoteConversation, usePopote } from './usePopote'
 
-// La feuille de Popote ouverte lit le fil du jour et la limite : aucun fil, Popote disponible.
+const AVAILABLE = { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }
+
+// La feuille de Popote ouverte lit le fil du jour et la limite : aucun fil, Popote disponible ; `resting()` la met au repos.
 const server = setupServer(
   http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
-  http.get(`${API}/assistant/limite`, () =>
-    HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }),
-  ),
+  http.get(`${API}/assistant/limite`, () => HttpResponse.json(AVAILABLE)),
 )
+const resting = () => server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...AVAILABLE, available: false, mode: 'rest' })))
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
@@ -84,6 +85,19 @@ describe('TalkBar', () => {
     expect(microphone()).toHaveFocus()
   })
 
+  it('Popote au repos, vue par le mode vocal : le micro s’éteint, et le focus revient à la barre', async () => {
+    resting()
+    const user = userEvent.setup()
+    renderBar()
+    await user.click(microphone())
+    const voice = await screen.findByRole('dialog', { name: texts.voice.name })
+    await within(voice).findByText(texts.popote.resting.title)
+    await user.click(within(voice).getByRole('button', { name: texts.voice.close }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(microphone()).toBeDisabled()
+    expect(bar()).toHaveFocus()
+  })
+
   it('montre la marmite sans la faire parler : la barre se nomme par ce qu’elle dit', () => {
     renderBar()
     expect(bar()).toHaveAccessibleName(texts.talkBar.prompt)
@@ -120,6 +134,14 @@ describe('sur PC (plan, H8 ; spec § 9)', () => {
     expect(field()).not.toHaveFocus()
     expect(within(popote).getByRole('button', { name: texts.talkBar.microphone })).toBeInTheDocument()
     expect(within(popote).queryByRole('button', { name: texts.popote.close })).toBeNull()
+  })
+
+  it('Popote au repos : le micro de la colonne est éteint, comme son champ', async () => {
+    resting()
+    stubWidth(1440)
+    renderBar()
+    await waitFor(() => expect(field()).toBeDisabled())
+    expect(within(column()).getByRole('button', { name: texts.talkBar.microphone })).toBeDisabled()
   })
 
   it('le micro de la colonne ouvre le mode vocal ; sa croix le referme en rendant le focus à ce micro', async () => {

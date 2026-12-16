@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ErreurApi, ErreurReseau } from '../api/erreurs'
+import { ErreurApi, ErreurReseau, estRefus } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { reessaie } from '../api/reprises'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
@@ -28,9 +28,10 @@ export type BudgetWish = BudgetWrite extends infer W ? (W extends BudgetWrite ? 
 /**
  * Une écriture pas encore notée (spec du monde Budget, § 18 ; spec « Aujourd'hui », § 5), les cas jamais confondus : `checking` relit
  * le budget après des reprises sans réponse, `uncertain` ne l'y a pas trouvée, `unverified` n'a pas pu relire, `refused` a reçu une
- * erreur de l'API, `stale` visait un virement ou un budget qui a changé depuis sa lecture (le budget relu montre la version à jour).
+ * erreur de l'API, `stale` visait un virement ou un budget qui a changé depuis sa lecture (le budget relu montre la version à jour),
+ * `closed` répondait à une proposition qui n'attend plus de réponse (retirée, ou déjà close) : rejouer n'y changerait rien.
  */
-export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale'; write: BudgetWrite }
+export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale' | 'closed'; write: BudgetWrite }
 
 /** Où va le focus une fois l'écriture notée : la ligne du virement de la personne, ou la bulle et son nouveau texte. */
 export type FocusTarget = { kind: 'transfer'; id: string } | { kind: 'bubble' }
@@ -156,6 +157,14 @@ export function useBudgetWrites() {
     await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
   }
 
+  // La proposition a été retirée (ou close) pendant que la personne la lisait : la bulle relue montre ce qui l'a remplacée, et le focus
+  // y va, puisque les boutons « Oui » et « Non » ont disparu.
+  const closed = async (write: BudgetWrite) => {
+    setFailure({ status: 'closed', write })
+    await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
+    setFocus(focusAfter(write))
+  }
+
   const mutation = useMutation<void, Error, BudgetWrite>({
     scope: { id: SCOPE },
     retry: reessaie,
@@ -164,6 +173,7 @@ export function useBudgetWrites() {
     onError: (error, write) => {
       if (error instanceof ErreurReseau) return check(write)
       if (error instanceof ErreurApi && STALE_CODES.has(error.code ?? '')) return stale(write)
+      if (write.kind === 'answer' && estRefus(error, 409, 'proposition_close')) return closed(write)
       setFailure({ status: 'refused', write })
       // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.
       // « Réessayer » rejoue, lui, la demande refusée.

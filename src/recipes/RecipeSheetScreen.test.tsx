@@ -357,6 +357,20 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(button('Une part de plus')).toBeDisabled()
   })
 
+  it('une recette pour plus de vingt parts se montre telle qu’écrite, mais ne propose au menu que vingt parts ; − part de vingt', async () => {
+    const { reads } = fakeApi({ ...BASQUAISE, recipe_servings: 30, servings: 30 })
+    const { user } = await opens()
+    expect(read(summary()[2]!)).toBe('pour 30 parts')
+    expect(button('Ajouter\u202f: 20 parts')).toBeInTheDocument()
+    expect(screen.getByText('Un menu en prend 20 au plus.')).toBeInTheDocument()
+    expect(button('Une part de plus')).toBeDisabled()
+
+    await user.click(button('Une part de moins'))
+    await waitFor(() => expect(reads).toEqual([null, '19']))
+    expect(await screen.findByRole('button', { name: 'Ajouter\u202f: 19 parts' })).toBeInTheDocument()
+    expect(screen.queryByText('Un menu en prend 20 au plus.')).not.toBeInTheDocument()
+  })
+
   it('une adresse avec des parts, pour une recette qui n’en écrit plus, montre la fiche telle qu’elle est', async () => {
     const { reads } = fakeApi({ ...BASQUAISE, servings: null, recipe_servings: null, servings_origin: null })
     await opens(`/recettes/${ID}?servings=6`)
@@ -402,6 +416,15 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     mount('/recettes/pas-une-recette')
     expect(await screen.findByRole('heading', { name: 'Page introuvable' })).toBeInTheDocument()
     expect(reads).toEqual([])
+  })
+
+  it('une recette supprimée ou d’un autre foyer : une page qui le dit et ramène aux recettes, sans erreur ni « Signaler »', async () => {
+    serveur.use(http.get(`${API}/recipes/${ID}`, () => problem(404, 'recette_introuvable')))
+    mount()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cette recette n’existe plus' })).toBeInTheDocument()
+    expect(screen.getByText('Elle a été supprimée, ou n’est pas dans votre foyer.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Retour aux recettes' })).toHaveAttribute('href', '/recettes')
+    expect(screen.queryByRole('button', { name: 'Signaler' })).not.toBeInTheDocument()
   })
 
   it('« Plus jamais » la retire, et se défait depuis la fiche', async () => {
@@ -660,6 +683,15 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
     expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(1)}/menu`)
   })
 
+  it('une session sans jour, dont le nom finit déjà par un point, ne prend pas un second point', async () => {
+    withCooking([session(1, { day: null, created_on: '2026-12-16' })])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText(plain('C’est au menu : Session du 16 déc.'))).toBeInTheDocument()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText(plain('Elle est déjà au menu : Session du 16 déc.'))).toBeInTheDocument()
+  })
+
   it('un menu plein le dit', async () => {
     const full = Array.from({ length: 8 }, (_, rank) => ({
       recipe_id: `00000000-0000-4000-9000-1000000000${String(rank).padStart(2, '0')}`,
@@ -774,9 +806,9 @@ describe('« Corriger » depuis la fiche', () => {
 
     await user.click(button('Corriger'))
 
-    expect(await screen.findByText('Tu l’as déjà corrigée : corrige plutôt ta version.')).toBeInTheDocument()
+    expect(await screen.findByText(plain('Elle a déjà été corrigée : corrige plutôt votre version.'))).toBeInTheDocument()
     expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
-    await user.click(screen.getByRole('link', { name: 'Voir ta version' }))
+    await user.click(screen.getByRole('link', { name: 'Voir votre version' }))
     await waitFor(() => expect(heading()).toHaveTextContent('Ma basquaise'))
   })
 
