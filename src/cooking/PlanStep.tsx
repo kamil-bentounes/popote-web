@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useSession, type SessionRecipe } from '../api/ressources/cooking'
 import { useFoyer, type MembreDuFoyer } from '../api/ressources/foyer'
 import { crewOptions, currentPlanOptions, type CrewChange, type PlanRefusal } from '../api/ressources/plan'
@@ -71,6 +71,7 @@ export function PlanStep() {
   const wide = useWideScreen()
   const reducedMotion = useMouvementReduit()
   const top = useRef<HTMLDivElement>(null)
+  const applianceList = useRef<HTMLUListElement>(null)
   const countdown = useCountdown(() => {
     if (current?.plan) requests.start(current.version)
   })
@@ -106,9 +107,12 @@ export function PlanStep() {
     const next = setAppliance(shown, code, { available: true })
     setDraft(next)
     prepare(next)
+    // « Je rallume » part avec le refus : le focus va à la pastille qu'il allume, non au corps de la page.
+    const rank = shown.appliances.findIndex((appliance) => appliance.code === code)
+    applianceList.current?.children[rank]?.querySelector('button')?.focus()
   }
 
-  const outcome = requests.outcome
+  const outcome = standing(requests.outcome, shown)
   // Au téléphone, « Préparer » est en bas et ce que Popote répond en haut : sa réponse, et ce qu'on peut y faire, remontent sous les yeux.
   const bringAnswer = useEffectEvent(() => top.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' }))
   const answered = requests.busy ? null : outcome
@@ -171,7 +175,7 @@ export function PlanStep() {
         )}
         <div className={LEFT_BOTTOM}>
           <Cooks members={foyer.members} change={shown} busy={busy} onChange={change} memberIds={memberIds} adding={adding} setAdding={setAdding} />
-          <Appliances change={shown} busy={busy} onChange={change} editing={editing} setEditing={setEditing} />
+          <Appliances listRef={applianceList} change={shown} busy={busy} onChange={change} editing={editing} setEditing={setEditing} />
           {shownPlan !== null ? (
             <Button
               busy={requests.busy}
@@ -207,6 +211,13 @@ function MenuAside({ recipes }: { recipes: readonly SessionRecipe[] }) {
       ))}
     </ul>
   )
+}
+
+/** Un appareil manquant rallumé par sa pastille : son refus ne tient plus, la bulle le retire (§ 10.1). */
+function standing(outcome: PlanOutcome | null, change: CrewChange): PlanOutcome | null {
+  if (outcome?.kind !== 'refused' || outcome.refusal.code !== 'appareil_manquant') return outcome
+  const { appliance } = outcome.refusal
+  return change.appliances.some(({ code, available }) => code === appliance && available) ? null : outcome
 }
 
 function Said({ outcome, titleOf }: { outcome: PlanOutcome; titleOf: (recipeId: string) => string }) {
@@ -283,7 +294,7 @@ function RefusalActions({ id, refusal, titleOf, turnOn }: RefusalActionsProps) {
           <Button size="petit" variant="jaune" onClick={() => turnOn(refusal.appliance)}>
             {words.turnOn(refusal.appliance)}
           </Button>
-          {toMenu(words.removeThem)}
+          {toMenu(words.removeThem(refusal.recipeIds.length))}
         </div>
       )
     case 'appareil_trop_petit':
@@ -393,6 +404,7 @@ function GuestForm({ add }: { add: (name: string) => void }) {
 }
 
 interface AppliancesProps {
+  listRef: RefObject<HTMLUListElement | null>
   change: CrewChange
   busy: boolean
   onChange: (next: CrewChange) => void
@@ -402,12 +414,12 @@ interface AppliancesProps {
 }
 
 /** Avec quoi : chaque appareil du catalogue, allumé ou non, et son « … » pour ses places. */
-function Appliances({ change, busy, onChange, editing, setEditing }: AppliancesProps) {
+function Appliances({ listRef, change, busy, onChange, editing, setEditing }: AppliancesProps) {
   const appliance = change.appliances.find(({ code }) => code === editing)
   return (
     <section aria-label={texts.appliances} className="flex flex-col gap-2">
       <p className="titre text-texte">{texts.withWhat}</p>
-      <ul className="flex flex-wrap gap-2">
+      <ul ref={listRef} className="flex flex-wrap gap-2">
         {change.appliances.map(({ code, places, available }) => (
           <li key={code} className="flex items-center gap-1">
             <Button
