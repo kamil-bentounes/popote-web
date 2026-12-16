@@ -89,7 +89,8 @@ export const week = {
   partOf: (firstName: string) => `part ${of(firstName)}`,
   forPeople: (firstNames: readonly string[]) => `pour ${list.format(firstNames)}`,
   /** Le nom d'un point du bandeau (§ 16) : « midi : rien de prévu ». */
-  dot: (meal: Meal, state: 'empty' | 'planned' | 'noted') => `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', planned: 'prévu', noted: 'noté' }[state]}`,
+  dot: (meal: Meal, state: 'empty' | 'unnoted' | 'planned' | 'noted') =>
+    `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', unnoted: 'pas noté', planned: 'prévu', noted: 'noté' }[state]}`,
   /** Ce qu'un lecteur d'écran lit d'un repas (§ 16) : « mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir ». */
   mealSentence: (day: string, meal: Meal, parts: readonly string[]) => `${day}, ${MEAL[meal]}\u202f: ${parts.join(', ')}`,
 
@@ -328,6 +329,8 @@ export const week = {
     noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${ofDish(dish)}.` }),
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé\u202f!',
+    /** Proposé : le seul repas de « Noter ce repas » noté ou passé ; d'autres peuvent rester à rattraper. */
+    mealDone: (when: string) => `${capitalized(when)}, c’est fait\u202f!`,
     close: 'Fermer',
   },
   /**

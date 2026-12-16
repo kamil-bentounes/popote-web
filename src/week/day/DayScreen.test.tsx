@@ -767,6 +767,24 @@ describe('Ce que le jour offre encore', () => {
     expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
   })
 
+  it('« Noter ce repas » noté, la feuille dit que ce repas est fait, sans parler des autres repas à rattraper', async () => {
+    const card = (meal: 'lunch' | 'dinner', when: string): CatchUpCard => ({ day: when, meal, slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null })
+    dayApi({ cards: [card('dinner', day(-2)), card('dinner', YESTERDAY)] })
+    serveur.use(
+      http.post(`${API}/catch-up-answers`, () =>
+        HttpResponse.json({ outcome: 'done', day_complete: false, release_offer: null, week_patch: weekPatchOf(week()) }, { status: 201 }),
+      ),
+    )
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.day.noteMeal }))
+    const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
+    await user.click(await within(sheet).findByRole('button', { name: texts.catchUp.nothing }))
+
+    expect(await within(sheet).findByText('Hier soir, c’est fait !')).toBeVisible()
+    expect(within(sheet).queryByText(plain(texts.catchUp.done))).toBeNull()
+  })
+
   it.each([['« Fermer »'], ['Échap']])('le repas noté, « Noter ce repas » n’est plus là : fermée par %s, la feuille rend le focus au titre du bloc', async (how) => {
     const card: CatchUpCard = { day: YESTERDAY, meal: 'dinner', slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null }
     const dinnerNoted = dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ state: 'nothing_eaten' }) } })
@@ -784,7 +802,7 @@ describe('Ce que le jour offre encore', () => {
     await user.click(within(block('Soir')).getByRole('button', { name: texts.day.noteMeal }))
     const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
     await user.click(await within(sheet).findByRole('button', { name: texts.catchUp.nothing }))
-    await within(sheet).findByText(plain(texts.catchUp.done))
+    await within(sheet).findByText('Hier soir, c’est fait !')
     await waitFor(() => expect(within(block('Soir')).queryByRole('button', { name: texts.day.noteMeal })).toBeNull())
     // jsdom n'émet pas `cancel` sur Échap : c'est l'événement que le navigateur envoie au dialogue.
     if (how === 'Échap') fireEvent(sheet, new Event('cancel', { cancelable: true }))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CookingBubble } from '../api/ressources/cooking'
-import { bubbleAction, bubblePhrase, formatTime, sessionName } from './phrases'
+import { bubbleAction, bubblePhrase, formatTime, sessionName, sessionNames } from './phrases'
 
 const ID = '00000000-0000-4000-8000-000000000001'
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
@@ -61,9 +61,37 @@ describe('la bulle de l’entrée du monde (§ 5)', () => {
 })
 
 describe('le nom d’une session (§ 4.2)', () => {
+  // Le vendredi 13 novembre 2026.
+  const TODAY = '2026-11-13'
+
   it('d’après son jour prévu, sinon le jour où elle est née', () => {
-    expect(sessionName({ day: '2026-11-15', created_on: '2026-11-13' })).toBe('Session de dimanche')
-    expect(sessionName({ day: null, created_on: '2026-11-15' })).toBe('Session du 15 nov.')
-    expect(sessionName({ day: null, created_on: '2026-12-01' })).toBe('Session du 1er déc.')
+    expect(sessionName({ day: '2026-11-15', created_on: '2026-11-13' }, TODAY)).toBe('Session de dimanche')
+    expect(sessionName({ day: null, created_on: '2026-11-13' }, TODAY)).toBe('Session du 13 nov.')
+    expect(sessionName({ day: null, created_on: '2026-12-01' }, '2026-12-03')).toBe('Session du 1er déc.')
+  })
+
+  it('le nom du jour seulement dans la semaine qui vient : plus loin ou passé, la date, et son année si ce n’est pas celle-ci', () => {
+    const named = (day: string) => sessionName({ day, created_on: '2026-11-10' }, TODAY)
+    expect(named('2026-11-13')).toBe('Session de vendredi')
+    expect(named('2026-11-19')).toBe('Session de jeudi')
+    expect(named('2026-11-20')).toBe('Session du 20 nov.')
+    expect(named('2026-11-12')).toBe('Session du 12 nov.')
+    expect(named('2099-01-01')).toBe('Session du 1er janv. 2099')
+    expect(sessionName({ day: null, created_on: '2026-12-30' }, '2027-01-02')).toBe('Session du 30 déc. 2026')
+  })
+
+  it('dans une liste, deux sessions du même nom prennent l’heure où elles sont nées ; les autres gardent le leur', () => {
+    const open = (id: string, created_at: string, day: string | null = null) => ({ id, day, created_on: '2026-11-13', created_at })
+    const morning = open('a', '2026-11-13T10:40:00Z')
+    const afternoon = open('b', '2026-11-13T13:05:00Z')
+    const sunday = open('c', '2026-11-13T14:00:00Z', '2026-11-15')
+
+    const nameOf = sessionNames([morning, afternoon, sunday], TODAY)
+
+    expect([morning, afternoon, sunday].map((session) => plain(nameOf(session)))).toEqual([
+      'Session du 13 nov., 11 h 40',
+      'Session du 13 nov., 14 h 05',
+      'Session de dimanche',
+    ])
   })
 })

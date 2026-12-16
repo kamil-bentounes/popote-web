@@ -46,6 +46,11 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
   const helpChip = useRef<HTMLButtonElement>(null)
   const energyHandle = useRef<HTMLInputElement>(null)
   const proteinHandle = useRef<HTMLInputElement>(null)
+  const energyField = useRef<HTMLInputElement>(null)
+  const proteinField = useRef<HTMLInputElement>(null)
+  const [refusedFields, setRefusedFields] = useState({ energy: false, protein: false })
+  // Remonter les champs efface une saisie refusée, même quand la valeur posée est celle d'avant (« Je prends », « Comme avant »).
+  const [fieldsRevision, setFieldsRevision] = useState(0)
   const [help, setHelp] = useState<HelpStep | null>(null)
   // Fermer l'aide retire la carte qui avait le focus : il va à « Enregistrer » après « Je prends », à la pastille sinon.
   const focusAfterHelp = useRef<'save' | 'help' | null>(null)
@@ -79,6 +84,15 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
     if (!from || !within) return
     setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
   }
+  const resetFields = (next: GoalValues) => {
+    setValues(next)
+    setFieldsRevision((revision) => revision + 1)
+  }
+  const saveOrShowRefused = () => {
+    if (refusedFields.energy) energyField.current?.focus()
+    else if (refusedFields.protein) proteinField.current?.focus()
+    else change.ask(values)
+  }
   const closeHelp = (focus: 'save' | 'help') => {
     focusAfterHelp.current = focus
     setHelp(null)
@@ -102,6 +116,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
                 <ProposalActions
                   onTake={() => {
                     choose({ energy: help.suggestion.energy, protein: help.suggestion.protein })
+                    setFieldsRevision((revision) => revision + 1)
                     closeHelp('save')
                   }}
                   onDecline={() => closeHelp('help')}
@@ -122,6 +137,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           )}
         </div>
         <Slider
+          key={`energy-${fieldsRevision}`}
           name={texts.energy.name}
           hint={texts.perDay}
           unit={texts.energy.unit}
@@ -132,9 +148,12 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           error={refusedGoal === 'energy_kcal' ? texts.energy.between(energyBounds.min, energyBounds.max) : undefined}
           tone={latest || touched ? 'tomate' : 'gris'}
           onChange={(energy) => choose({ ...values, energy })}
+          onRefusedChange={(energy) => setRefusedFields((refused) => ({ ...refused, energy }))}
           ref={energyHandle}
+          fieldRef={energyField}
         />
         <Slider
+          key={`protein-${fieldsRevision}`}
           name={texts.protein.name}
           hint={texts.perDay}
           unit={texts.protein.unit}
@@ -145,7 +164,9 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           error={refusedGoal === 'protein_g' ? texts.protein.between(proteinBounds.min, proteinBounds.max) : undefined}
           tone={latest || touched ? 'ciel' : 'gris'}
           onChange={(protein) => choose({ ...values, protein })}
+          onRefusedChange={(protein) => setRefusedFields((refused) => ({ ...refused, protein }))}
           ref={proteinHandle}
+          fieldRef={proteinField}
         />
         <MealLine goals={goals} values={values} untouched={!latest && !touched} />
         {help ? (
@@ -158,7 +179,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
                 className={CHIP}
                 onClick={() => {
                   change.dismiss()
-                  setValues(latest ?? FIRST_VALUES)
+                  resetFields(latest ?? FIRST_VALUES)
                   // Sans objectif enregistré, « comme avant » est le départ grisé.
                   setTouched(false)
                 }}
@@ -186,7 +207,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
               </Link>
             </div>
             <div ref={save} className="relative">
-              <Button ref={saveButton} className="w-full" onClick={() => change.ask(values)}>
+              <Button ref={saveButton} className="w-full" onClick={saveOrShowRefused}>
                 {texts.save}
               </Button>
               {step?.name === 'done' && (

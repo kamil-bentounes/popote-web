@@ -3,7 +3,6 @@ import type { OpenSession } from '../api/ressources/cooking'
 import { RecipePicture } from '../recipes/RecipePicture'
 import { cooking as texts } from '../textes/cooking'
 import { classes } from '../ui/classes'
-import { sessionName } from './phrases'
 
 // Le focus du lien se voit sur toute la carte, comme sur la vignette d'une recette.
 const CARD = classes(
@@ -13,6 +12,8 @@ const CARD = classes(
 
 interface SessionCardProps {
   session: OpenSession
+  /** Son nom dans la liste (`sessionNames`) : deux sessions nées le même jour s'y distinguent par l'heure. */
+  name: string
   /** Le « … » de la carte, avant la cuisine ; sans lui, la carte n'en a pas. */
   onMore?: () => void
 }
@@ -21,8 +22,7 @@ interface SessionCardProps {
  * Une session ouverte (§ 4.2) : son nom, son état en mots, les photos de ses recettes et ses parts. Toute la carte ouvre la session
  * à son étape en cours ; le lien est son nom, étendu sur la carte, et le « … » reste au-dessus.
  */
-export function SessionCard({ session, onMore }: SessionCardProps) {
-  const name = sessionName(session)
+export function SessionCard({ session, name, onMore }: SessionCardProps) {
   return (
     <article className={CARD}>
       <div className="flex items-start gap-2">
@@ -55,7 +55,7 @@ export function SessionCard({ session, onMore }: SessionCardProps) {
           {session.recipes.map((recipe) => (
             <li key={recipe.recipe_id} className="size-12 shrink-0">
               <RecipePicture
-                recipe={{ id: recipe.recipe_id, title: null, image_id: recipe.image_id }}
+                recipe={{ id: recipe.recipe_id, title: recipe.title, image_id: recipe.image_id }}
                 className="aspect-square rounded-petit border-[length:var(--trait)] border-encre"
               />
             </li>

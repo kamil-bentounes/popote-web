@@ -28,6 +28,19 @@ const renvoyer = () => screen.getByRole('button', { name: /^Renvoyer/ })
 const copier = () => screen.getByRole('button', { name: textes.copierLeLien })
 const annuler = () => screen.getByRole('button', { name: textes.annuler })
 const alerte = () => screen.getByRole('alert')
+/** La région du bloc de suivi qui confirme un geste, à côté de lui (la bulle de la marmite est sous le pli au téléphone). */
+const confirmation = () => within(suivi().parentElement!).getByRole('status')
+
+/** Tout ce que la bulle aura dit, dans l'ordre : une annonce passée, même remplacée depuis, a été lue. */
+function ecouteLaBulle() {
+  const dites = [bulle().textContent]
+  const veille = new MutationObserver(() => dites.push(bulle().textContent))
+  veille.observe(bulle(), { childList: true, characterData: true, subtree: true })
+  return () => {
+    veille.disconnect()
+    return dites
+  }
+}
 
 function montre(etat: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: etat })
@@ -86,11 +99,15 @@ describe('/foyer : le bloc de suivi', () => {
     expect(etapes()[1]).toHaveAttribute('aria-current', 'step')
   })
 
-  it('expirée : la troisième étape dit « Expirée », et « Renvoyer » passe en jaune', async () => {
+  it('expirée : la troisième étape dit « Expirée », manquée et non faite, et « Renvoyer » passe en jaune', async () => {
     apiDuFoyer({ invitations: [invitation({ status: 'expired' })] })
     monte()
     await titre()
-    expect(etapes()[2]).toHaveTextContent(`${textes.expiree}${etatsVisuels.etape.faite}`)
+    const expiree = etapes()[2]!
+    expect(expiree).toHaveTextContent(`${textes.expiree}${etatsVisuels.etape.manquee}`)
+    expect(expiree).not.toHaveAttribute('data-fait')
+    expect(expiree).toHaveAttribute('data-manquee')
+    expect(expiree).toHaveAttribute('aria-current', 'step')
     expect(screen.queryByText(textes.arrivee)).toBeNull()
     expect(renvoyer()).toHaveClass('bouton--jaune')
   })
@@ -180,6 +197,36 @@ describe('/foyer : le suivi relu', () => {
     expect(prenom).toHaveFocus()
     // Un élément qui perd son `tabindex` perd le focus au navigateur : il tombe sur `body`.
     expect(prenom).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('l’arrivée relevée, le focus sur un geste du suivi qui s’en va : il va au prénom de sa place, non à `body`', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })
+    monte()
+    await titre()
+    act(() => copier().focus())
+    releve.invitations = [invitation({ status: 'accepted', email: null })]
+    releve.foyer = foyerDe(SAM, LEA)
+    await avance(30_000)
+    await waitFor(() => expect(screen.getByText(textes.auComplet)).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: textes.copierLeLien })).toBeNull()
+    expect(within(places()[1]!).getByText('Léa')).toHaveFocus()
+  })
+
+  it('l’arrivée relevée d’une invitée qui a corrigé son prénom : la marmite ne dit que le prénom du membre, celui de sa place', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const invitee = { first_name: 'Marie-Léa d’Arc', status: 'opened' } as const
+    const releve = apiDuFoyer({ invitations: [invitation(invitee)] })
+    monte()
+    await titre()
+    const ditParLaBulle = ecouteLaBulle()
+    releve.invitations = [invitation({ ...invitee, status: 'accepted', email: null })]
+    releve.foyer = foyerDe(SAM, LEA)
+    await avance(30_000)
+    await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleArrivee('Léa'))))
+    expect(places()[1]).toHaveTextContent('Léa')
+    expect(places()[1]).not.toHaveTextContent('Marie')
+    expect(ditParLaBulle().filter((texte) => texte?.includes('Marie'))).toEqual([])
   })
 
   it('l’arrivée relevée avant la relecture du foyer : la place est déjà la sienne, jamais « Inviter »', async () => {
@@ -288,12 +335,12 @@ describe('/foyer : « Copier le lien »', () => {
       fireEvent.click(copier())
       fireEvent.click(copier())
     })
-    await waitFor(() => expect(bulle()).toHaveTextContent(textes.bulleLienCopie))
+    await waitFor(() => expect(confirmation()).toHaveTextContent(plain(textes.lienCopie)))
     expect(releve.renvois).toHaveLength(1)
     expect(releve.liens).toHaveLength(1)
   })
 
-  it('demande le lien avec une clé d’idempotence, le donne au presse-papiers dans le geste même (Safari), la marmite l’annonce, le focus reste', async () => {
+  it('demande le lien avec une clé d’idempotence, le donne au presse-papiers dans le geste même (Safari), le bloc l’annonce, le focus reste', async () => {
     const releve = apiDuFoyer({ invitations: [invitation()] })
     let repondre = () => {}
     const reponse = new Promise<void>((resolve) => (repondre = resolve))
@@ -305,7 +352,7 @@ describe('/foyer : « Copier le lien »', () => {
     expect(navigator.clipboard.write).toHaveBeenCalledTimes(1)
     expect(copier()).toHaveAttribute('aria-busy', 'true')
     repondre()
-    await waitFor(() => expect(bulle()).toHaveTextContent(textes.bulleLienCopie))
+    await waitFor(() => expect(confirmation()).toHaveTextContent(plain(textes.lienCopie)))
     expect(await navigator.clipboard.readText()).toBe(LIEN_DE_SECOURS)
     expect(releve.liens).toEqual([{ id: INVITATION_ID, cle: expect.stringMatching(/^"[0-9a-f-]{36}"$/) }])
     expect(copier()).toHaveFocus()
@@ -317,9 +364,24 @@ describe('/foyer : « Copier le lien »', () => {
     await titre()
     vi.stubGlobal('ClipboardItem', undefined)
     await user.click(copier())
-    await waitFor(() => expect(bulle()).toHaveTextContent(textes.bulleLienCopie))
+    await waitFor(() => expect(confirmation()).toHaveTextContent(plain(textes.lienCopie)))
     expect(await navigator.clipboard.readText()).toBe(LIEN_DE_SECOURS)
     expect(navigator.clipboard.write).not.toHaveBeenCalled()
+  })
+
+  it('la confirmation s’écrit dans le bloc, à côté du geste, dans une région posée d’avance ; la marmite n’en redit rien ; le geste suivant l’efface', async () => {
+    apiDuFoyer({ invitations: [invitation()] })
+    const { user } = monte()
+    await titre()
+    const region = confirmation()
+    expect(region).toBeEmptyDOMElement()
+    await user.click(copier())
+    await waitFor(() => expect(region).toHaveTextContent(plain(textes.lienCopie)))
+    expect(confirmation()).toBe(region)
+    expect(bulle()).toHaveTextContent(plain(textes.bulleADeux))
+    await user.click(renvoyer())
+    await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleJeLuiEcris)))
+    expect(region).toBeEmptyDOMElement()
   })
 
   it('un rejeu rend `link: null` : rien n’est copié, le bloc dit de redemander', async () => {
@@ -331,7 +393,7 @@ describe('/foyer : « Copier le lien »', () => {
     await user.click(copier())
     await waitFor(() => expect(alerte()).toHaveTextContent(textes.lienPerdu))
     expect(await navigator.clipboard.readText()).toBe('avant')
-    expect(bulle()).not.toHaveTextContent(textes.bulleLienCopie)
+    expect(confirmation()).toBeEmptyDOMElement()
   })
 
   it('le presse-papiers refusé : le lien s’affiche dans un champ à copier à la main, choisi et sélectionné', async () => {
@@ -345,7 +407,7 @@ describe('/foyer : « Copier le lien »', () => {
     expect(champ).toHaveAttribute('readonly')
     expect(champ).toHaveFocus()
     expect([champ.selectionStart, champ.selectionEnd]).toEqual([0, LIEN_DE_SECOURS.length])
-    expect(bulle()).not.toHaveTextContent(textes.bulleLienCopie)
+    expect(confirmation()).toBeEmptyDOMElement()
   })
 
   it('terminée entre-temps (`409 invitation_terminee`) : le bloc le dit, le suivi est relu', async () => {
