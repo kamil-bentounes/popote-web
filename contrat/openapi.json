@@ -440,7 +440,7 @@
                 "type": "null"
               }
             ],
-            "description": "La banque d'un accord neuf ; absente sinon (c'est celle du consentement remplacé)."
+            "description": "La banque d'un accord neuf ou d'un changement de banque ; absente sinon (c'est celle du consentement remplacé)."
           },
           "id": {
             "description": "L'identifiant de la demande, tiré par le client.",
@@ -449,11 +449,12 @@
             "type": "string"
           },
           "purpose": {
-            "description": "`new` : un accord neuf ; `renew` : renouveler le sien ; `take_over` : reprendre le joint de l'autre.",
+            "description": "`new` : un accord neuf ; `renew` : renouveler le sien ; `take_over` : reprendre le joint de l'autre ; `change_bank` : remplacer le sien par un accord chez une autre banque.",
             "enum": [
               "new",
               "renew",
-              "take_over"
+              "take_over",
+              "change_bank"
             ],
             "title": "Purpose",
             "type": "string"
@@ -468,7 +469,7 @@
                 "type": "null"
               }
             ],
-            "description": "Le consentement renouvelé ou repris ; absent d'un accord neuf.",
+            "description": "Le consentement renouvelé, repris ou quitté ; absent d'un accord neuf.",
             "title": "Supersedes"
           }
         },
@@ -2230,6 +2231,24 @@
           "country"
         ],
         "title": "BanqueChoisie",
+        "type": "object"
+      },
+      "BanqueDeLaDemande": {
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "country"
+        ],
+        "title": "BanqueDeLaDemande",
         "type": "object"
       },
       "BanqueDuJoint": {
@@ -29234,6 +29253,10 @@
             "title": "Account Use",
             "type": "string"
           },
+          "aspsp": {
+            "$ref": "#/components/schemas/BanqueDeLaDemande",
+            "description": "La banque de la demande, celle où la personne est allée : après un refus, « Réessayer » y retourne sans redemander la caisse."
+          },
           "outcome": {
             "description": "`received` : les comptes attendent le choix (`choosing_account`) ; `refused` : l'accord a été refusé ou son code a expiré ; `no_accounts` : aucun compte à proposer (tous déjà branchés).",
             "enum": [
@@ -29249,7 +29272,8 @@
             "enum": [
               "new",
               "renew",
-              "take_over"
+              "take_over",
+              "change_bank"
             ],
             "title": "Purpose",
             "type": "string"
@@ -29264,7 +29288,7 @@
                 "type": "null"
               }
             ],
-            "description": "Le consentement renouvelé ou repris ; nul pour un accord neuf.",
+            "description": "Le consentement renouvelé, repris ou quitté ; nul pour un accord neuf.",
             "title": "Supersedes"
           }
         },
@@ -29272,7 +29296,8 @@
           "outcome",
           "account_use",
           "purpose",
-          "supersedes"
+          "supersedes",
+          "aspsp"
         ],
         "title": "RetourRendu",
         "type": "object"
@@ -42220,7 +42245,7 @@
     },
     "/api/v1/budget/bank-authorizations": {
       "post": {
-        "description": "Ouvre une demande d'accord de 15 minutes et rend l'adresse de la banque (`https`) et ce que l'accès permettra (`disclosure`). `renew` : celui qui a donné l'accès ; `take_over` : le joint seulement, par l'autre membre. `422 banque_inconnue` si la banque n'est pas dans la liste.",
+        "description": "Ouvre une demande d'accord de 15 minutes et rend l'adresse de la banque (`https`) et ce que l'accès permettra (`disclosure`). `renew` et `change_bank` : celui qui a donné l'accès ; `take_over` : le joint seulement, par l'autre membre. `422 banque_inconnue` si la banque n'est pas dans la liste.",
         "operationId": "start_bank_authorization",
         "parameters": [
           {

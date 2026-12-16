@@ -22,6 +22,7 @@ export const navigation = {
   titreRetourBanque: 'Retour de la banque · Popote',
   titreRenouvelerBanque: 'Renouveler l’accès à la banque · Popote',
   titreReprendreBanque: 'Reprendre le compte joint · Popote',
+  titreChangerDeBanque: 'Changer de banque · Popote',
   titrePoserBudget: 'Poser le budget · Popote',
   titreARanger: 'À ranger · Popote',
   titrePoint: 'Le point · Popote',

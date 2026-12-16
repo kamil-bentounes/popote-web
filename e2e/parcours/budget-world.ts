@@ -98,6 +98,7 @@ interface Authorization {
   accountUse: Connection['account_use']
   purpose: Returned['purpose']
   supersedes: string | null
+  aspsp: Returned['aspsp']
   used: boolean
 }
 
@@ -323,6 +324,8 @@ export class BudgetWorld {
         accountUse: body.account_use as Connection['account_use'],
         purpose: body.purpose as Returned['purpose'],
         supersedes: (body.supersedes as string | undefined) ?? null,
+        // Renouveler et reprendre gardent la banque de l'accès remplacé : le monde n'en a qu'une.
+        aspsp: (body.aspsp as Returned['aspsp'] | undefined) ?? { name: BANK_NAME, country: 'FR' },
         used: false,
       }
       this.authorizations.push(authorization)
@@ -430,7 +433,7 @@ export class BudgetWorld {
     if (authorization === undefined || authorization.used) return problem(404, 'demande_introuvable')
     authorization.used = true
     // L'API rend avec l'issue la demande qu'elle termine.
-    const request = { account_use: authorization.accountUse, purpose: authorization.purpose, supersedes: authorization.supersedes }
+    const request = { account_use: authorization.accountUse, purpose: authorization.purpose, supersedes: authorization.supersedes, aspsp: authorization.aspsp }
     if (body.error !== undefined) return { status: 200, json: { outcome: 'refused', ...request } satisfies Returned }
     const owner = this.person(authorization.ownerId)
     const connection: Connection = {
