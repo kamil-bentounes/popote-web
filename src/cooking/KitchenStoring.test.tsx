@@ -355,6 +355,17 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     expect(storing.stored()).toBe(before)
   })
 
+  it('l’autre change le dressage pendant « Tout ranger » : la bulle le nomme', async () => {
+    const { dressing, storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    dressing.change(CURRY, { containers: 8 }, 'Léa')
+
+    await user.click(storeButton())
+
+    await waitFor(() => expect(said()).toBe('Léa vient de changer le dressage. Regarde, et range.'))
+    expect(storing.stored()).toBeNull()
+  })
+
   it('l’autre change le dressage pendant « Tout ranger » : rien n’est rangé, l’écran se met à jour', async () => {
     const { dressing, storing, user } = open()
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
@@ -465,6 +476,36 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
       [{ food_id: 'f-oignon', remaining: 4 }],
       [],
     ])
+  })
+
+  it('un liquide du placard se lit et se corrige en centilitres, et part en millilitres', async () => {
+    const coconutMilk = { food_id: 'f-coco', label: 'Lait de coco', measure: 'mass' as const, before: 800, after: 400, volume: true }
+    const pantry = { items: [coconutMilk], uncountable: 0 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    await user.click(within(card).getByRole('button', { name: 'Lait de coco\u202f: 80\u00a0cl, il en reste 40\u00a0cl' }))
+    const field = within(card).getByLabelText('Lait de coco : il en reste combien, en centilitres ?')
+    expect(field).toHaveValue('40')
+    await user.clear(field)
+    await user.type(field, '12,55')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(field).toHaveAccessibleDescription('En centilitres, de 0 à 80, au dixième près.')
+    await user.clear(field)
+    await user.type(field, '80,5')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(field).toHaveAccessibleDescription('Au plus 80\u00a0cl, ce que le placard avait.')
+    await user.clear(field)
+    await user.type(field, '12,5')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(within(card).getByRole('button', { name: 'Lait de coco\u202f: 80\u00a0cl, il en reste 12,5\u00a0cl' })).toHaveFocus()
+
+    await user.click(storeButton())
+
+    await waitFor(() =>
+      expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [{ food_id: 'f-coco', remaining: 125 }], touch_pantry: true }),
+    )
   })
 
   it('accessible (axe), avant et après « Tout ranger »', async () => {

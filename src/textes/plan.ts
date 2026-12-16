@@ -209,7 +209,13 @@ export const plan = {
     temperature: (degrees: number) => `${degrees}\u00a0°C`,
     from: (start: string | null) => (start === null ? 'dès le début' : `à ${start}`),
     during: (duration: string) => `pendant ${duration}`,
+    /** Le geste écrit de l'étape, lu au fil de la brique : « enfourner jusqu'à ce que le dessus dore ». */
+    gesture: (text: string) => {
+      const said = text.trim().replace(/\.+$/, '')
+      return said.charAt(0).toLocaleLowerCase('fr') + said.slice(1)
+    },
     capitalized,
+    close: 'Fermer',
   },
 
   start: 'C’est parti\u202f!',

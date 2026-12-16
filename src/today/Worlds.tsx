@@ -28,7 +28,7 @@ const tilesOf = (state: Today): Tile[] => {
     { name: texts.worlds.week.name, phrase: weekPhrase(state.worlds.week, state.day), to: '/semaine', Icon: Calendrier, tone: 'bg-lilas-pale' },
     { name: texts.worlds.fridge.name, phrase: fridgePhrase(state.worlds.fridge), to: '/frigo', Icon: Frigo, tone: 'bg-menthe-pale' },
     { name: texts.worlds.budget.name, phrase: tilePhrase(state.worlds.budget), to: '/budget', Icon: Euro, tone: 'bg-jaune-pale' },
-    { name: texts.worlds.kitchen.name, phrase: kitchenPhrase(kitchen), to: '/cuisiner', Icon: Casserole, tone: highlight ? 'bg-rose' : 'bg-rose-pale', highlight },
+    { name: texts.worlds.kitchen.name, phrase: kitchenPhrase(kitchen, state.day), to: '/cuisiner', Icon: Casserole, tone: highlight ? 'bg-rose' : 'bg-rose-pale', highlight },
   ]
 }
 

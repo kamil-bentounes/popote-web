@@ -65,41 +65,96 @@ jobs:
   banc-part:
     # Le banc (banc.html) sous le vrai relais, CSP en `enforce`, dans Chromium (téléphone, PC) et WebKit (iPhone) : garde de CSP,
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
-    # CI complète seulement. Il joue en quatre parts (`--shard`) : d'un seul tenant, il durait de 18 à 25 min à plus de 800 essais
-    # (docs/ci.md). Une part qui échoue n'arrête pas les autres : on voit tout ce qui casse d'un coup.
+    # CI complète seulement. Il joue en quatre parts de durées voisines : le téléphone, le PC, et deux moitiés de l'iPhone, dont les essais
+    # sous WebKit durent deux fois plus (docs/ci.md). Une part qui échoue n'arrête pas les autres : on voit tout ce qui casse d'un coup.
     name: banc, part ${{ matrix.part }} sur 4
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
-    # La dernière part, faite d'essais sous WebKit, est la plus lente. Le délai empêche une part bloquée de tourner six heures (le
-    # défaut) ; s'il devient court, on ajoute une part, jamais en jouant moins d'essais.
+        include:
+          - { part: 1, projet: telephone, moitie: "" }
+          - { part: 2, projet: pc, moitie: "" }
+          - { part: 3, projet: iphone, moitie: 1/2 }
+          - { part: 4, projet: iphone, moitie: 2/2 }
+    # Le délai empêche une part bloquée de tourner six heures (le défaut) ; s'il devient court, on ajoute une part, jamais en jouant
+    # moins d'essais.
     timeout-minutes: 20
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Sur une demande de fusion, le commit vérifié est sa fusion avec main : son premier parent est main.
+          fetch-depth: 2
           persist-credentials: false
+      # Sur une demande de fusion qui ne change que la documentation, la part s'arrête ici, réussie ; sur main et sur une demande de
+      # train, elle joue toujours (scripts/selection-du-banc.mjs, qui n'importe que des modules de Node). Une étape plutôt qu'un job de
+      # sélection : les parts qui en dépendraient n'entreraient dans la file qu'à sa fin, et attendraient deux fois leur place.
+      - name: Choisir
+        id: choix
+        env:
+          # Passé par l'environnement, jamais interpolé dans le script.
+          TITRE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # Sans détection des renommages : un fichier déplacé compte par son ancien chemin et par le nouveau.
+            git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changes"
+          else
+            : > "$RUNNER_TEMP/changes"
+          fi
+          node scripts/selection-du-banc.mjs --event "$GITHUB_EVENT_NAME" --title "$TITRE" < "$RUNNER_TEMP/changes" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.choix.outputs.banc == 'true' }}
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: ${{ steps.choix.outputs.banc == 'true' }}
+      - name: Version de Playwright
+        id: playwright
+        if: ${{ steps.choix.outputs.banc == 'true' }}
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      # Les navigateurs d'une version de Playwright ne changent pas : ils se gardent d'un run à l'autre. Les bibliothèques du système, elles,
+      # s'installent à chaque fois (elles ne sont pas sous ce dossier).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: navigateurs
+        if: ${{ steps.choix.outputs.banc == 'true' }}
+        with:
+          path: ~/.cache/ms-playwright
+          key: navigateurs-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell-webkit
       # The runner image ships apt lists for packages.microsoft.com; when that host answers 403, the `apt-get update` run by
       # `--with-deps` fails the whole job although nothing is needed from it. Drop those lists, then retry once on a network failure.
+      # `--only-shell` : les essais tournent sans fenêtre, Chromium n'a besoin que de son interpréteur sans interface.
       - name: Navigateurs Playwright
+        if: ${{ steps.choix.outputs.banc == 'true' }}
+        env:
+          EN_CACHE: ${{ steps.navigateurs.outputs.cache-hit }}
         run: |
           { grep -rlF packages.microsoft.com /etc/apt/sources.list.d/ || true; } | xargs -r sudo rm -f
-          npx playwright install --with-deps chromium webkit || { sleep 15; npx playwright install --with-deps chromium webkit; }
-      # Le build du banc passe la même garde que celui de la prod (seul `banc.html` y est admis, par `--banc`).
-      - run: npm run build:banc
+          installe() {
+            if [ "$EN_CACHE" = true ]; then
+              npx playwright install-deps chromium webkit
+            else
+              npx playwright install --with-deps --only-shell chromium webkit
+            fi
+          }
+          installe || { sleep 15; installe; }
+      # Le build du banc passe la même garde que celui de la prod (seul `banc.html` y est admis, par `--banc`). Sans `tsc -b` : `front`
+      # vérifie les types du même commit, et `resultat` l'attend.
+      - run: npx vite build --mode banc
+        if: ${{ steps.choix.outputs.banc == 'true' }}
       - run: node scripts/verifie-build.mjs dist --banc
-      - run: npx playwright test --shard=${{ matrix.part }}/4
+        if: ${{ steps.choix.outputs.banc == 'true' }}
+      - name: Essais du banc
+        if: ${{ steps.choix.outputs.banc == 'true' }}
         env:
           BANC_CONSTRUIT: "1" # le serveur des tests sert le `dist` contrôlé ci-dessus
+          PROJET: ${{ matrix.projet }}
+          MOITIE: ${{ matrix.moitie }}
+        run: npx playwright test --project="$PROJET" ${MOITIE:+--shard="$MOITIE"}
       # La comparaison avec reference.html : une ligne par cas, les deux captures côte à côte (e2e/comparaison.spec.ts).
       - name: Index de la comparaison
         if: ${{ always() && hashFiles('captures/comparaison/*/donnees.json') != '' }}

@@ -554,16 +554,20 @@ function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
   )
 }
 
-/** Les minutes d'un minuteur à la demande : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles. */
+/**
+ * Les minutes d'un minuteur à la demande : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles, et qu'il
+ * faut un entier quand on a tapé une décimale (« 2,5 » n'est pas hors bornes).
+ */
 function CustomTimerForm({ start }: { start: (minutes: number) => void }) {
   const [minutes, setMinutes] = useState('')
-  const [invalid, setInvalid] = useState(false)
+  const [error, setError] = useState<string>()
   const { min, max } = CUSTOM_TIMER_MINUTES
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const typed = minutes.trim()
+    if (/^\d+[.,]\d*$/.test(typed)) return setError(texts.customTimer.wholeMinutes(min, max))
     const value = Number(typed)
-    if (!/^\d+$/.test(typed) || value < min || value > max) return setInvalid(true)
+    if (!/^\d+$/.test(typed) || value < min || value > max) return setError(texts.customTimer.bounds(min, max))
     start(value)
   }
   return (
@@ -573,7 +577,7 @@ function CustomTimerForm({ start }: { start: (minutes: number) => void }) {
         autoComplete="off"
         inputMode="numeric"
         value={minutes}
-        erreur={invalid ? texts.customTimer.bounds(min, max) : undefined}
+        erreur={error}
         onChange={(event) => setMinutes(event.target.value)}
       />
       <Button type="submit">{texts.customTimer.start}</Button>
@@ -609,7 +613,7 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
     case 'lost':
       return texts.notices.lost(notice.gesture)
     case 'away':
-      return notice.mine ? texts.notices.away : texts.notices.otherAway
+      return notice.cookId === null ? texts.notices.away : texts.notices.otherAway
     case 'nobody_in':
       return texts.notices.nobodyIn
     case 'taken':
@@ -640,6 +644,8 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
       return texts.notices.dropped(notice.recipeIds.map(titleOf))
     case 'left':
       return texts.notices.left(nameOf(notice.cook), notice.alone)
+    case 'arrived':
+      return texts.notices.arrived(nameOf(notice.cook), notice.cook.current === null ? null : gestureOf(notice.cook.current))
     case 'gone':
       return texts.notices.gone
     case 'back':

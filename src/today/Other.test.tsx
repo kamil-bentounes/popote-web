@@ -61,6 +61,7 @@ const portion = (overrides: Partial<DishPortion> = {}): DishPortion => ({
   kcal: 540.4,
   protein_g: 31.2,
   values_unknown: false,
+  values_estimated: false,
   grams: 400,
   allowed: { eat: true, discard: true, take_out: false, freeze: 'yes', correct: true, remove: true, ate_expired: false },
   ...overrides,
@@ -241,6 +242,20 @@ describe('« Autre chose ? »', () => {
     })
     await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
     expect(rowText()).toContain('Chili sin carne')
+  })
+
+  it('une part aux valeurs estimées se récapitule « environ », avec la pastille « estimé » (§ 5.4)', async () => {
+    const { user } = await opens(todayState(), { dish: () => HttpResponse.json(detail([portion({ values_estimated: true })])) })
+    await chooseChili(user, await openOther(user))
+    expect(bubbles().at(-1)).toBe('popote : Chili : estimé environ 540 kcal et 31 g de protéines. Je le note pour ce soir ?NoterCorriger')
+    expect(within(screen.getByRole('log')).getByText('estimé')).toHaveClass('pastille')
+  })
+
+  it('une part aux valeurs inconnues ne se récapitule pas à 0 kcal : Popote dit qu’elle ne les connaît pas', async () => {
+    const unknown = portion({ kcal: 0, protein_g: 0, values_unknown: true })
+    const { user } = await opens(todayState(), { dish: () => HttpResponse.json(detail([unknown])) })
+    await chooseChili(user, await openOther(user))
+    expect(bubbles().at(-1)).toBe('popote : Chili : je ne connais pas ses valeurs. Je le note pour ce soir ?NoterCorriger')
   })
 
   it('Popote ne choisit jamais le sort de la part prévue : après la note, elle demande « Et ta part de lasagnes ? » sans dire où l’on a mangé', async () => {

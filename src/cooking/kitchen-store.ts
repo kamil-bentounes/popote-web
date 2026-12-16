@@ -104,6 +104,8 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     ahead: kitchen.ahead.map(cardAhead),
     progress: { done: kitchen.progress.done, total: kitchen.progress.total },
     finish_at: kitchen.finish_at,
+    // Sans réseau, rien ne se refait : la fin gardée se dit.
+    replanning: false,
     others: kitchen.others.map(otherCook),
     others_todo: [],
     timers: kitchen.timers.map(timer),

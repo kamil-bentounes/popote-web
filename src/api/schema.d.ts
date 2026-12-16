@@ -1589,7 +1589,7 @@ export interface paths {
         get: operations["get_cooking_crew"];
         /**
          * Poser qui cuisine, avec quoi
-         * @description Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: "v<version>"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue.
+         * @description Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: "v<version>"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue ; `422 prenom_deja_la` pour un invité qui porte le prénom d'un autre cuisinier de l'équipage, membre ou invité (sans casse ni accents).
          */
         put: operations["set_cooking_crew"];
         post?: never;
@@ -3589,7 +3589,7 @@ export interface paths {
         };
         /**
          * Mes clés d'accès
-         * @description Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore.
+         * @description Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore. `opened_this_session` désigne la clé qui a ouvert cette session : la retirer déconnecte cet appareil.
          */
         get: operations["list_my_passkeys"];
         put?: never;
@@ -7364,6 +7364,11 @@ export interface components {
             last_used_at: string | null;
             /** Name */
             name: string;
+            /**
+             * Opened This Session
+             * @description Vrai si cette clé a ouvert la session qui fait la requête : la retirer la ferme aussi.
+             */
+            opened_this_session: boolean;
             /** Transports */
             transports: string[];
         };
@@ -7941,6 +7946,11 @@ export interface components {
              */
             others_todo: components["schemas"]["OtherTodo"][];
             progress: components["schemas"]["Progress"];
+            /**
+             * Replanning
+             * @description Vrai tant qu'un recalcul du plan attend ou tourne : `finish_at` et les étapes sont alors celles du plan d'avant, la nouvelle fin arrive à une lecture suivante.
+             */
+            replanning: boolean;
             /**
              * Server Now
              * Format: date-time
@@ -8844,6 +8854,11 @@ export interface components {
             state: "fridge" | "freezer" | "taken_out" | "to_discard";
             /** Urgency */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
+            /**
+             * Values Estimated
+             * @description Les valeurs nutritionnelles de la part sont estimées, pas lues.
+             */
+            values_estimated: boolean;
             /**
              * Values Unknown
              * @description La recette n'avait pas de valeurs au dressage de la part : ses zéros ne disent rien.
