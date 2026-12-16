@@ -293,14 +293,14 @@ test.describe('Sam débranche le compte joint', () => {
     },
   })
 
-  test('26. rien ne part avant la confirmation ; débranché, les opérations rangées et les totaux restent visibles de Léa', async ({ page, lea, world }) => {
+  test('26. rien ne part avant la confirmation ; débranché, les opérations validées et les totaux restent visibles de Léa', async ({ page, lea, world }) => {
     await page.goto('/budget/reglages')
     const bank = page.getByRole('region', { name: 'Banque' })
     await expect(bank).toContainText('Banque d’essai. Compte joint, branché par toi.')
     await bank.getByRole('button', { name: 'Débrancher' }).click()
     const confirmation = bank.getByRole('group')
     await expect(confirmation).toContainText(
-      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas validé. Ce qui est validé reste.',
     )
     expect(world.writesTo('/budget/bank-connections')).toEqual([])
 
@@ -313,7 +313,7 @@ test.describe('Sam débranche le compte joint', () => {
     await lea.goto('/budget')
     await expect(post(lea, 'Courses')).toContainText(spaced('325 / 500 €'))
     await expect(post(lea, 'Restaurants')).toContainText(spaced('118 / 200 €'))
-    // Sur PC, l'écran Budget montre aussi les dernières opérations (§ 14) : la rangée y reste, celle qui ne l'était pas est partie.
+    // Sur PC, l'écran Budget montre aussi les dernières opérations (§ 14) : la validée y reste, celle qui ne l'était pas est partie.
     if (lea.viewportSize()!.width >= 900) {
       await expect(latest(lea, 'CB CARREFOUR MARKET')).toContainText('Courses')
       await expect(latest(lea, 'CB MONOPRIX')).toHaveCount(0)

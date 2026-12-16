@@ -55,6 +55,8 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   )
   const offered = onSay !== undefined && !celebrated && offersForHousehold(operation)
 
+  // La coque pose le focus de l'arrivée sur `data-focus-arrivee`, après cet effet quand l'opération était déjà lue ; la ligne le pose
+  // elle-même quand l'opération est lue après l'arrivée.
   useEffect(() => {
     if (arrived) labelRef.current?.focus()
   }, [arrived])
@@ -126,6 +128,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
           <button
             ref={labelRef}
             type="button"
+            data-focus-arrivee={arrived || undefined}
             className={pill}
             aria-expanded={open}
             aria-controls={open ? choicesId : undefined}

@@ -26,10 +26,15 @@ export const budgetSettings = {
     renew: budget.renew,
     takeOver: budget.takeOver,
     changeBank: 'Changer de banque',
+    // « Validé », pas « rangé » : une opération rangée sans être validée part avec l'ancienne banque (§ 11.4, B5).
+    changeBankConfirm: {
+      strong: 'Changer de banque\u202f?',
+      after: ' Une fois la nouvelle branchée, je ne lis plus l’ancienne, et j’efface ce qu’elle m’a donné et qui n’est pas validé. Ce qui est validé reste.',
+    } satisfies Phrase,
     disconnect: 'Débrancher',
     confirm: {
       strong: 'Débrancher ta banque\u202f?',
-      after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+      after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas validé. Ce qui est validé reste.',
     } satisfies Phrase,
     cancel: 'Annuler',
   },
