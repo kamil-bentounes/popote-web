@@ -1,6 +1,7 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { recipes as texts } from '../textes/recipes'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Bubble } from '../ui/Bubble'
 import { classes } from '../ui/classes'
 import { Fleche } from '../ui/icones'
@@ -27,6 +28,9 @@ export function RecipesScreen() {
   const show: ShowRecipes = (next) => void navigate({ search: (previous) => readRecipesAddress({ ...previous, ...next }), replace: true })
   const browser = useRecipeBrowser(toRecipeSearch(address), show)
   const { nothing, failure } = browser
+  // Popote au repos n'invente plus (P9) : une liste vide ne le propose pas. Seule une liste vide a besoin de le savoir.
+  const resting = usePopoteResting(nothing !== null)
+  const said = resting ? texts.nothingResting : texts.nothing
 
   return (
     <Screen className="relative flex min-h-dvh flex-col overflow-clip">
@@ -48,7 +52,7 @@ export function RecipesScreen() {
           <div className={classes('flex min-h-30 items-center gap-2', nothing !== null || failure !== null ? undefined : 'sr-seul')}>
             <Pot etat={failure === null ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
             <Bubble announce className="min-w-0 flex-auto text-texte">
-              {failure ?? (nothing !== null && <StrongPhrase phrase={texts.nothing[nothing]} />)}
+              {failure ?? (nothing !== null && <StrongPhrase phrase={said[nothing]} />)}
             </Bubble>
           </div>
           <RecipeControls browser={browser} />
@@ -59,16 +63,18 @@ export function RecipesScreen() {
         <div className="relative mx-auto flex max-w-300 flex-col gap-3 px-4 pt-6 pb-8">
           <RecipeGrid browser={browser} className={GRID} />
           {/* Une liste vide mène là où Popote le propose : ajouter la première recette (s'il n'y en a aucune), ou en inventer une. */}
-          {nothing !== null && (
+          {nothing !== null && (nothing === 'none' || !resting) && (
             <div className="flex flex-col gap-3 min-[600px]:flex-row min-[600px]:self-center">
               {nothing === 'none' && (
                 <Link to="/recettes/ajouter" className="bouton min-[600px]:px-12">
                   {texts.add}
                 </Link>
               )}
-              <Link to="/recettes/inventer" className="bouton bouton--blanc min-[600px]:px-12">
-                {texts.invent}
-              </Link>
+              {!resting && (
+                <Link to="/recettes/inventer" state={{ fromRecipes: true }} className="bouton bouton--blanc min-[600px]:px-12">
+                  {texts.invent}
+                </Link>
+              )}
             </div>
           )}
         </div>
