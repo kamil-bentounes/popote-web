@@ -741,6 +741,7 @@ export class WeekWorld {
     const others = [...this.lines.values()].some(({ line }) => line.entry_id === entry.line.entry_id)
     return {
       ask_discarded: portion !== undefined && portion.due_on < this.today,
+      lost_meals: [],
       patch: this.mealPatch(),
       removed: others ? 'line' : 'entry',
       restored_portion: portion === undefined ? null : { dish_id: DISHES[portion.dish].dish_id, portion_id: portion.portion_id, version: 2 },

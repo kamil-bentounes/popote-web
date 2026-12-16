@@ -452,8 +452,9 @@ export class FridgeWorld {
   private cancelGesture(gestureId: string) {
     const dishId = this.undoable.get(gestureId)?.before[0]?.dish_id
     if (this.undoExpired || dishId === undefined) return problem(409, 'annulation_trop_tard', { dish: dishId === undefined ? null : this.detail(dishId) })
+    // Une part rendue retrouve son `planned_on` d'avant : ce monde ne prend jamais son repas entre-temps.
     const { restored, notRestored } = this.undo(gestureId)
-    return { status: 200, json: { dish: this.detail(dishId), restored, not_restored: notRestored } }
+    return { status: 200, json: { dish: this.detail(dishId), restored, not_restored: notRestored, lost_meals: [] } }
   }
 
   /** « Jeté » ou « Je les sors » sous la bulle : une part déjà réglée (par l'autre) ne l'est pas deux fois. */

@@ -380,7 +380,10 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       }),
       http.post(`${API}/gestures/:gestureId/cancellations`, ({ request, params }) => {
         cancellations.push({ gestureId: String(params.gestureId), key: request.headers.get('Idempotency-Key') })
-        return options.cancellation?.() ?? HttpResponse.json({ dish: curryDetail({ portions: [MINE, HERS] }), restored: [MINE.portion_id], not_restored: [] })
+        return (
+          options.cancellation?.() ??
+          HttpResponse.json({ dish: curryDetail({ portions: [MINE, HERS] }), restored: [MINE.portion_id], not_restored: [], lost_meals: [] })
+        )
       }),
     )
     return { selections, sent, cancellations }
@@ -685,19 +688,19 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       expect(yes()).toBeNull()
     })
 
-    it('« Annuler » la sortie retire la question : la part revient au congélateur, sans repas prévu', async () => {
+    it('« Annuler » la sortie retire la question : la part revient au congélateur et à son repas', async () => {
       gestureApi({
         selection: () => [SATURDAY],
         gesture: tookOut([TOMORROW_LUNCH]),
         cancellation: () =>
-          HttpResponse.json({ dish: curryDetail({ portions: [{ ...SATURDAY, planned_on: null }] }), restored: [SATURDAY.portion_id], not_restored: [] }),
+          HttpResponse.json({ dish: curryDetail({ portions: [SATURDAY] }), restored: [SATURDAY.portion_id], not_restored: [], lost_meals: [] }),
       })
       const { user } = await opensWith(SATURDAY)
       await performs(user, 'Sortir', 'Sortir 1 part')
 
       await user.click(await within(sheet()).findByRole('button', { name: gestures.undo }))
 
-      await waitFor(() => expect(said()).toBe('Annulé. Elle revient sans repas prévu.'))
+      await waitFor(() => expect(said()).toBe('Annulé.'))
       expect(yes()).toBeNull()
     })
   })
@@ -729,17 +732,20 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     expect(queryClient.getQueryState(['week'])?.isInvalidated).toBe(true)
   })
 
-  it('« Annuler » rend les parts : la fiche relue, le focus sur le jeton rendu', async () => {
+  const TUESDAY_DINNER = { day: '2026-11-17', meal: 'dinner', person_id: SAM } as const
+
+  it('« Annuler » rend les parts et le repas qu’elles quittaient : la fiche relue, le focus sur le jeton rendu', async () => {
     const api = gestureApi({
-      gesture: () => done(curryDetail({ portions: [HERS] }), { released_meals: [{ day: '2026-11-17', meal: 'dinner', person_id: SAM }] }),
-      cancellation: () => HttpResponse.json({ dish: curryDetail({ portions: [HERS, MINE] }), restored: [MINE.portion_id], not_restored: [] }),
+      gesture: () => done(curryDetail({ portions: [HERS] }), { released_meals: [TUESDAY_DINNER] }),
+      cancellation: () =>
+        HttpResponse.json({ dish: curryDetail({ portions: [HERS, MINE] }), restored: [MINE.portion_id], not_restored: [], lost_meals: [] }),
     })
     const { reads, user } = await opensWith(MINE, HERS)
     await performs(user, 'Jeter', 'Jeter 1 part')
 
     await user.click(await within(sheet()).findByRole('button', { name: gestures.undo }))
 
-    await waitFor(() => expect(said()).toBe('Annulé. Elle revient sans repas prévu.'))
+    await waitFor(() => expect(said()).toBe('Annulé.'))
     expect(api.cancellations).toEqual([{ gestureId: GESTURE, key: expect.stringMatching(KEY) }])
     expect(tokens()).toHaveLength(2)
     expect(tokenOf(1)).toHaveFocus()
@@ -747,10 +753,38 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     await waitFor(() => expect(reads.fridge).toHaveLength(3))
   })
 
+  it.each([
+    { lost: [TUESDAY_DINNER], phrase: 'Annulé. Une part revient libre : le repas de mardi soir a changé entre-temps.' },
+    {
+      lost: [TUESDAY_DINNER, { day: '2026-11-19', meal: 'lunch', person_id: LEA } as const],
+      phrase: 'Annulé. 2 parts reviennent libres : les repas de mardi soir et du jeudi midi de Léa ont changé entre-temps.',
+    },
+  ])('« Annuler » laisse libre une part dont le repas a changé depuis, et le nomme : « $phrase »', async ({ lost, phrase }) => {
+    gestureApi({
+      gesture: () => done(curryDetail({ portions: [] }), { released_meals: lost }),
+      cancellation: () =>
+        HttpResponse.json({
+          dish: curryDetail({ portions: [MINE, HERS] }),
+          restored: [MINE.portion_id, HERS.portion_id],
+          not_restored: [],
+          lost_meals: lost,
+        }),
+    })
+    const { user } = await opensWith(MINE, HERS)
+    await user.click(button('Jeter'))
+    await user.click(await within(sheet()).findByRole('button', { name: gestures.more }))
+    await user.click(await within(sheet()).findByRole('button', { name: 'Jeter 2 parts' }))
+
+    await user.click(await within(sheet()).findByRole('button', { name: gestures.undo }))
+
+    await waitFor(() => expect(said()).toBe(phrase))
+  })
+
   it('« Annuler » laisse une part changée depuis, et le dit', async () => {
     gestureApi({
       gesture: () => done(null),
-      cancellation: () => HttpResponse.json({ dish: curryDetail({ portions: [MINE] }), restored: [MINE.portion_id], not_restored: [HERS.portion_id] }),
+      cancellation: () =>
+        HttpResponse.json({ dish: curryDetail({ portions: [MINE] }), restored: [MINE.portion_id], not_restored: [HERS.portion_id], lost_meals: [] }),
     })
     const { user } = await opensWith(MINE, HERS)
     await user.click(button('Jeter'))

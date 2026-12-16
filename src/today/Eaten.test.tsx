@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { EntryCancellation, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
+import type { EntryCancellation, MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
 import { API, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
@@ -30,7 +30,7 @@ function eaten(state: Today, entryId: string, journey: Today['journey'] = { goal
   return {
     ...state,
     streak: { days: state.streak.counts_today ? state.streak.days : state.streak.days + 1, counts_today: true },
-    meal_row: { ...state.meal_row, state: 'eaten', last_entry: { id: entryId, version: 1, kind: 'meal', estimated: false } },
+    meal_row: { ...state.meal_row, state: 'eaten', last_entry: { id: entryId, version: 1, kind: 'meal', estimated: false, portions: 0 } },
     journey,
     worlds: { ...state.worlds, fridge: { ...fridge, portions: fridge.portions - 1, single_dish: fridge.single_dish && { ...fridge.single_dish, portions: fridge.single_dish.portions - 1 } } },
   }
@@ -66,6 +66,8 @@ function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey
     entries: new Map<string, Entry>(),
     cancels: [] as { id: string; key: string | null; body: EntryCancellation }[],
     cancelAnswer: 'cancel' as CancelAnswer,
+    /** Les repas où les parts annulées étaient prévues, pris entre-temps : elles reviennent libres. */
+    lostMeals: [] as MealEntryCancelled['lost_meals'],
     state: start,
     reads: 0,
     readsFail: false,
@@ -125,8 +127,9 @@ function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey
       return HttpResponse.json({
         entry: { id, version: 2, kind: entry.kind, day: api.state.day, meal: api.state.meal, cancelled: true },
         restored_planned: api.state.meal_row.state === 'planned',
+        lost_meals: api.lostMeals,
         patch: patchOf(api.state),
-      })
+      } satisfies MealEntryCancelled)
     }),
   )
   return api
@@ -165,8 +168,13 @@ const DESSERT = '00000000-0000-4000-8000-0000000000e2'
 /** P1 après un dessert ajouté au repas : la saisie montrée est le dessert. */
 const withDessert = (state: Today): Today => ({
   ...state,
-  meal_row: { ...state.meal_row, last_entry: { id: DESSERT, version: 1, kind: 'addition', estimated: false } },
+  meal_row: { ...state.meal_row, last_entry: { id: DESSERT, version: 1, kind: 'addition', estimated: false, portions: 0 } },
   journey: { goals_set: true, energy: { value: 2000, goal: 2000 }, protein: { value: 118, goal: 120 } },
+})
+/** P1 après des parts du frigo mangées en plus (« + Manger autre chose en plus ») : la saisie montrée les a notées. */
+const withExtraPortions = (state: Today, portions: number): Today => ({
+  ...state,
+  meal_row: { ...state.meal_row, last_entry: { id: DESSERT, version: 1, kind: 'addition', estimated: false, portions } },
 })
 /** Sam rouvre l'accueil sur son repas noté : P1 montre la saisie, que le serveur sait défaire. */
 async function opensEaten(start = before()) {
@@ -527,6 +535,42 @@ describe('« Annuler » la saisie montrée', () => {
     await user.click(undo('Annuler le repas'))
     await waitFor(() => expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé'))
     expect(api.cancels.map((cancel) => [cancel.id, cancel.body.entry_version])).toEqual([[DESSERT, 1], [MEAL, 1]])
+  })
+
+  it('des parts mangées en plus se nomment pour ce qu’elles retirent, pas « le dessert » ; annulées, la bulle dit « C’est annulé. »', async () => {
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 2))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    expect(within(row()).queryByRole('button', { name: 'Annuler le dessert' })).toBeNull()
+
+    await user.click(undo('Annuler les 2 parts en plus'))
+    await cancelled()
+  })
+
+  it('la part mangée en plus était prévue sur un repas pris entre-temps : elle revient libre, et la bulle le dit (§ 10)', async () => {
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 1))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id }]
+
+    await user.click(undo('Annuler la part en plus'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Une part revient libre : le repas prévu demain soir a changé entre-temps.'))
+  })
+
+  it('deux repas pris entre-temps, au même moment ou non : chacun se dit une fois', async () => {
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 3))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    api.lostMeals = [
+      { day: '2026-11-14', meal: 'dinner', person_id: SAM.id },
+      { day: '2026-11-14', meal: 'dinner', person_id: 'p2' },
+      { day: '2026-11-17', meal: 'lunch', person_id: SAM.id },
+    ]
+
+    await user.click(undo('Annuler les 3 parts en plus'))
+    await waitFor(() =>
+      expect(bubbleText()).toBe('C’est annulé. 3 parts reviennent libres : les repas prévus demain soir et mardi midi ont changé entre-temps.'),
+    )
   })
 
   it('désigne la saisie montrée, pas la dernière : un dessert noté ailleurs depuis, le serveur refuse et l’écran se met à jour', async () => {

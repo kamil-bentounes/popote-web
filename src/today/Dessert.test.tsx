@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AssistantLimit } from '../api/ressources/assistant'
 import type { EditableFood } from '../api/ressources/foods'
 import type { Habit, HabitDosage } from '../api/ressources/habits'
-import type { MealPatch, NewMealEntry, Today } from '../api/ressources/today'
+import type { MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
 import { API, bubbleText, mountHome, plain, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
@@ -77,7 +77,7 @@ const NORMAL: AssistantLimit = {
 /** Sam a mangé ses lasagnes : 1 720 kcal sur 2 000, 99 g de protéines sur 120. */
 const afterMeal = (overrides: Partial<Today> = {}): Today =>
   todayState({
-    meal_row: { ...todayState().meal_row, state: 'eaten', last_entry: { id: MEAL, version: 1, kind: 'meal', estimated: false } },
+    meal_row: { ...todayState().meal_row, state: 'eaten', last_entry: { id: MEAL, version: 1, kind: 'meal', estimated: false, portions: 0 } },
     journey: { goals_set: true, energy: { value: 1720, goal: 2000 }, protein: { value: 99, goal: 120 } },
     ...overrides,
   })
@@ -133,7 +133,7 @@ function kitchen(start: Today, { habits = [DESSERT_HABIT], dosage = ADJUSTED as 
       const { energy, protein: proteins } = api.state.journey
       api.state = {
         ...api.state,
-        meal_row: { ...api.state.meal_row, last_entry: { id: body.id, version: 1, kind: 'addition', estimated: false } },
+        meal_row: { ...api.state.meal_row, last_entry: { id: body.id, version: 1, kind: 'addition', estimated: false, portions: 0 } },
         journey: { ...api.state.journey, energy: { ...energy, value: energy.value + kcal }, protein: { ...proteins, value: Math.round(proteins.value + protein) } },
       }
       return HttpResponse.json(
@@ -145,7 +145,7 @@ function kitchen(start: Today, { habits = [DESSERT_HABIT], dosage = ADJUSTED as 
       const id = String(params.id)
       api.cancels.push(id)
       api.state = api.before.get(id) ?? api.state
-      return HttpResponse.json({ entry: { id, version: 2, kind: 'addition', day: api.state.day, meal: api.state.meal, cancelled: true }, restored_planned: false, patch: patchOf(api.state) })
+      return HttpResponse.json({ entry: { id, version: 2, kind: 'addition', day: api.state.day, meal: api.state.meal, cancelled: true }, restored_planned: false, lost_meals: [], patch: patchOf(api.state) } satisfies MealEntryCancelled)
     }),
   )
   return api

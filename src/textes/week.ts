@@ -404,7 +404,11 @@ export const week = {
     },
     /** Proposé : ce que dit l'écran d'une ligne retirée ; « Retiré » d'abord, qui ne s'accorde avec aucun nom. */
     removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
-    restored: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.`, after: ' La part revient où elle était.' }),
+    /** `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). */
+    restored: (label: string, taken: string | null): Phrase => ({
+      strong: `Retiré\u202f: ${inSentence(label)}.`,
+      after: taken === null ? ' La part revient où elle était.' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`,
+    }),
     discarded: { strong: 'Tu l’as jetée\u202f?' } satisfies Phrase,
     discardedYes: 'Oui',
     discardedNo: 'Non, je l’ai encore',
