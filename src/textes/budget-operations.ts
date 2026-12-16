@@ -55,6 +55,8 @@ export const operations = {
     estimated: 'estimé',
     fixedCharge: 'charge du mois',
     unknown: 'À toi de dire',
+    /** Une opération pas encore rangée du compte perso de l'autre : seul son titulaire la range (§ 8.1). */
+    unknownFor: (name: string) => `À ${name} de dire`,
     transferOf: (name: string) => `Le virement ${of(name)}`,
     advanceRefund: 'Remboursement d’avance',
     leftoverTake: 'Reprise du reste',

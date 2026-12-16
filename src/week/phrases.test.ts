@@ -41,10 +41,10 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
   })
 
   it('2. des parts neuves : « votre semaine » à deux, « ta semaine » seul, et le singulier', () => {
-    expect(said({ kind: 'fresh_portions', count: 6 })).toEqual({ strong: '6 parts toutes fraîches\u202f!', text: '6 parts toutes fraîches\u202f! Je les place dans votre semaine\u202f?' })
-    expect(said({ kind: 'fresh_portions', count: 1 }).text).toBe('Une part toute fraîche\u202f! Je la place dans votre semaine\u202f?')
+    expect(said({ kind: 'fresh_portions', count: 6 })).toEqual({ strong: '6 parts toutes prêtes\u202f!', text: '6 parts toutes prêtes\u202f! Je les place dans votre semaine\u202f?' })
+    expect(said({ kind: 'fresh_portions', count: 1 }).text).toBe('Une part toute prête\u202f! Je la place dans votre semaine\u202f?')
     expect(said({ kind: 'fresh_portions', count: 6 }, { people: [{ person_id: SAM, first_name: 'Sam', color_slot: 1 }] }).text).toBe(
-      '6 parts toutes fraîches\u202f! Je les place dans ta semaine\u202f?',
+      '6 parts toutes prêtes\u202f! Je les place dans ta semaine\u202f?',
     )
   })
 

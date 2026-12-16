@@ -381,15 +381,21 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Logement' })))
   })
 
-  it('la passer d’« à deux » à « à moi » : la neuve est posée, puis l’ancienne retirée', async () => {
-    const { api, user } = await opens(chargesDraft({ charges: [charge()] }))
+  it('la passer d’« à deux » à « à moi » : la neuve est posée et l’ancienne retirée, d’un seul appel', async () => {
+    const { api, user } = await opens(chargesDraft({ charges: [charge({ version: 3 })] }))
     await user.click(pill('Électricité 60 €, à deux, cochée'))
     await user.click(within(line('Électricité')).getByRole('button', { name: 'À moi' }))
     await within(card()).findByRole('button', { name: named('Électricité 60 €, à toi, cochée') })
-    expect(charges(api).map(({ method, path, body }) => [method, path, body])).toEqual([
-      ['POST', '/budget/charges', expect.objectContaining({ scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(6_000), code: 'electricity' })],
-      ['DELETE', `/budget/charges/${charge().id}`, null],
+    expect(charges(api)).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/charges/${charge().id}/moves`,
+        ifMatch: '"v3"',
+        key: KEY,
+        body: expect.objectContaining({ scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(6_000), code: 'electricity' }),
+      },
     ])
+    expect(api.draft.charges).toEqual([expect.objectContaining({ scope: 'seat', owner_seat_id: SAM_SEAT })])
     await waitFor(() => expect(totals()).toBe('À deux, par mois 0 € À toi, par mois 60 €'))
   })
 
@@ -499,6 +505,18 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       await user.type(amount('Électricité'), '62{Enter}')
       await within(card()).findByRole('button', { name: named('Électricité 62 €, à deux, cochée') })
       expect(charges(api).map((sent) => sent.ifMatch)).toEqual(['"v1"', '"v2"'])
+    })
+
+    it('Léa l’a corrigée entre-temps, et Sam la passe à lui : rien ne change (412), elle n’est pas comptée deux fois', async () => {
+      const { api, user } = await opens(chargesDraft({ charges: [charge()] }))
+      api.draft = { ...api.draft, charges: [charge({ amount: euros(7_000), version: 2 })] }
+      await user.click(pill('Électricité 60 €, à deux, cochée'))
+      await user.click(within(line('Électricité')).getByRole('button', { name: 'À moi' }))
+      await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer le budget. Je te montre.'))
+      expect(pills().filter((name) => name.startsWith('Électricité'))).toEqual(['Électricité 70 €, à deux, cochée'])
+      expect(charges(api).map(({ method, path, ifMatch }) => [method, path, ifMatch])).toEqual([['POST', `/budget/charges/${charge().id}/moves`, '"v1"']])
+      expect(api.draft.charges).toEqual([charge({ amount: euros(7_000), version: 2 })])
+      await waitFor(() => expect(totals()).toBe('À deux, par mois 70 € À toi, par mois 0 €'))
     })
 
     it('Léa l’a retirée entre-temps : la correction est refusée (404), la pastille redevient vide', async () => {
@@ -668,7 +686,7 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(plain(cardButton().textContent)).toBe('Rien ici')
   })
 
-  it('« Loyer » rouvert redemande « loyer, ou crédit ? » : passer au crédit pose le crédit du logement, puis retire le loyer', async () => {
+  it('« Loyer » rouvert redemande « loyer, ou crédit ? » : passer au crédit pose le crédit du logement à la place du loyer', async () => {
     const rent = charge({ label: 'Loyer', code: 'rent', amount: euros(90_000) })
     const { api, user } = await opens(chargesDraft({ charges: [rent] }))
     await user.click(pill('Loyer 900 €, à deux, cochée'))
@@ -681,8 +699,7 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     await user.type(amount('Loyer'), '{Enter}')
     await within(card()).findByRole('button', { name: named('Crédit du logement 900 €, à deux, cochée') })
     expect(charges(api).map(({ method, path, body }) => [method, path, body])).toEqual([
-      ['POST', '/budget/charges', expect.objectContaining({ code: 'home_loan', label: 'Crédit du logement', theme: 1, scope: 'shared', amount: euros(90_000) })],
-      ['DELETE', `/budget/charges/${rent.id}`, null],
+      ['POST', `/budget/charges/${rent.id}/moves`, expect.objectContaining({ code: 'home_loan', label: 'Crédit du logement', theme: 1, scope: 'shared', amount: euros(90_000) })],
     ])
   })
 

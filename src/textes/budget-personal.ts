@@ -9,6 +9,8 @@ const notTheHousehold = ' Rien de tout ça ne touche au budget du foyer.'
 
 export const budgetPersonal = {
   heading: 'Mon compte',
+  /** Seul le compte de l'autre est branché : l'écran dit à qui il est. */
+  partnerHeading: (name: string) => `Le compte ${of(name)}`,
   backToBudget: 'Retour au budget',
   loading: 'Je lis le mois perso…',
   owners: 'À qui est le compte',

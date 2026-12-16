@@ -19,6 +19,7 @@ import { BudgetColumn } from '../BudgetColumn'
 import { formatOperationDay } from '../calendar'
 import { SignedAmount } from '../operations/OperationRow'
 import { CorrectHint, HolderAvatar, OperationLabel, OperationsTable } from '../operations/OperationsTable'
+import { nameOf } from '../phrases'
 import { PostRow } from '../Posts'
 import { StrongPhrase } from '../StrongPhrase'
 
@@ -55,7 +56,7 @@ export function MyAccountScreen() {
           <Link to="/budget" aria-label={texts.backToBudget} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
             <Fleche className="size-5 rotate-180" />
           </Link>
-          <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
+          <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{state && !state.personal.mine.connected ? texts.partnerHeading(nameOf(state.partner)) : texts.heading}</h1>
         </header>
         <div className="flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat="repos" className="size-24 shrink-0" />
@@ -232,7 +233,7 @@ function OperationLine({ operation, holder, hint }: { operation: PersonalOperati
         </div>{' '}
         <div className="mt-1.25 flex items-center gap-1.5">
           <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
-          <OperationLabel operation={operation} hint={hint} />
+          <OperationLabel operation={operation} hint={hint} holder={holder} />
         </div>
       </div>
     </li>

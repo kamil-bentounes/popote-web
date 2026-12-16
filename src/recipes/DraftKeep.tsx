@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import { recipeDraft as texts } from '../textes/recipe-drafts'
 import { Button } from '../ui/Button'
@@ -39,13 +39,21 @@ export function KeepBar({ draft, busy, onKeep }: { draft: ReadyDraft; busy: bool
 }
 
 /**
- * « Garder la recette » a gardé (spec § 8.4) : le tampon « Gardée » se pose sous les confettis, et la phrase prend le focus. Ce qui
- * suit encore la recette (sa photo, la session au menu) se dit sous la phrase (`children`).
+ * « Garder la recette » a gardé (spec § 8.4) : le tampon « Gardée » se pose sous les confettis, et la phrase, titre de l'écran, prend
+ * le focus. Ce qui suit encore la recette (sa photo, la session au menu) se dit sous la phrase (`children`) ; l'écran garde la
+ * phrase (`message`) pour y rendre le focus quand ce qui suit s'en va.
  */
-export function KeptEnd({ recipeId, children }: { recipeId: string; children?: ReactNode }) {
-  const message = useRef<HTMLParagraphElement>(null)
+export function KeptEnd({
+  recipeId,
+  message,
+  children,
+}: {
+  recipeId: string
+  message: RefObject<HTMLHeadingElement | null>
+  children?: ReactNode
+}) {
   const [burst, setBurst] = useState({ count: 0, origin: { x: 0, y: 0 } })
-  useEffect(() => message.current?.focus(), [])
+  useEffect(() => message.current?.focus(), [message])
   const celebrate = () => {
     const box = message.current?.getBoundingClientRect()
     setBurst({
@@ -56,9 +64,9 @@ export function KeptEnd({ recipeId, children }: { recipeId: string; children?: R
   return (
     <section className="relative flex min-h-[50dvh] flex-col items-center justify-center gap-5 text-center">
       <Stamp onArrive={celebrate}>{texts.kept.stamp}</Stamp>
-      <p ref={message} tabIndex={-1} data-focus-arrivee className="text-titre-s">
+      <h1 ref={message} tabIndex={-1} data-focus-arrivee className="text-titre-s">
         <strong>{texts.kept.said}</strong>
-      </p>
+      </h1>
       {children}
       <Link to="/recettes/$id" params={{ id: recipeId }} className="bouton bouton--jaune">
         {texts.kept.see}

@@ -28,8 +28,8 @@ test('Popote place les parts : les repas à remplir, l’aperçu, puis « Ça me
     if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath(nom) })
   }
   await page.goto('/semaine')
-  const bulle = page.getByRole('status').filter({ hasText: 'parts toutes fraîches' })
-  await expect(bulle).toHaveText('10 parts toutes fraîches ! Je les place dans votre semaine ?')
+  const bulle = page.getByRole('status').filter({ hasText: 'parts toutes prêtes' })
+  await expect(bulle).toHaveText('10 parts toutes prêtes ! Je les place dans votre semaine ?')
   await page.evaluate(() => document.fonts.ready)
 
   await page.getByRole('button', { name: 'Oui, place-les' }).click()
@@ -72,7 +72,7 @@ test('Popote place les parts : les repas à remplir, l’aperçu, puis « Ça me
 test('« … » : les repas à remplir se relisent et se changent, le focus revient à « … » ; « Replace le reste » propose', async ({ page, context, browserName }, testInfo) => {
   const envois = await simuleLePlacement(context)
   await page.goto('/semaine')
-  await expect(page.getByRole('status').filter({ hasText: 'parts toutes fraîches' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'parts toutes prêtes' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await expectNoHorizontalScroll(page, 'l’en-tête tient sur la largeur')
   const plus = page.getByRole('button', { name: 'Plus de choix' })

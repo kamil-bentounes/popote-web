@@ -347,7 +347,7 @@ jour » (§ 4.5) porte cette étiquette dans son bloc.
 | Priorité | Situation | Texte | Bouton |
 |---|---|---|---|
 | 1 | L'autre a mangé une part prévue pour toi (§ 4.2) | **Sam a mangé ta part de gratin.** Ton repas de ce soir est à remplir. | Je regarde |
-| 2 | Des parts neuves ne sont pas placées | **6 parts toutes fraîches !** Je les place dans votre semaine ? | Oui, place-les ; Je le fais |
+| 2 | Des parts neuves ne sont pas placées | **6 parts toutes prêtes !** Je les place dans votre semaine ? | Oui, place-les ; Je le fais |
 | 3 | Une part du frigo ne sera pas mangée à temps | **2 parts de lasagnes** ne sont prévues nulle part avant jeudi. | Place-les ; Congèle-les (seulement si « Congeler » est permis, § 4.2) |
 | 4 | Des repas passés ne sont pas notés (« pas là » compris) | **Hier, 2 repas pas notés.** On les rattrape ? | Oui |
 | 5 | Un repas à remplir, d'ici demain soir, n'a rien de prévu | **Ce soir : lasagnes.** Et demain midi, tu manges où ? | |

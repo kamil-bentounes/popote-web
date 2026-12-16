@@ -355,6 +355,12 @@ describe('l’écran Budget', () => {
     expect(line.getAttribute('href')).toBe('/budget/perso')
   })
 
+  it('seul le compte de Léa est branché : la ligne dit le sien, pas « Mon compte »', async () => {
+    await shows(budgetState({ personal: { any_connected: true, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: true } } }))
+    expect(screen.getByRole('link', { name: 'Le compte de Léa' }).getAttribute('href')).toBe('/budget/perso')
+    expect(screen.queryByText('Mon compte')).toBeNull()
+  })
+
   it('des opérations à ranger : la bulle les dit, et « Voir » y mène', async () => {
     await shows(budgetState({ bubble: bubble({ situation: 'to_sort', count: 4 }), to_sort: { count: 4, pending_at_bank: 0, household: 4, personal_mine: 0 } }))
     expect(bubbleText()).toBe('4 opérations à ranger ce soir. Voir')
@@ -912,6 +918,21 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
     expect(plain(screen.getByText('Léa a avancé 45 €.').parentElement!.textContent)).toBe('Léa a avancé 45 €.')
   })
 
+  it('l’avance de l’autre dit que le virement d’après est le sien, pas le mien', async () => {
+    await shows(
+      budgetState({
+        advances: [
+          { person: { first_name: 'Léa', is_me: false }, advanced: euros(300), next_month: '2027-01', next_transfer: euros(107_100) },
+          { person: { first_name: 'Léa', is_me: false }, advanced: euros(300), next_month: '2027-04', next_transfer: euros(107_100) },
+        ],
+      }),
+    )
+    expect(screen.getAllByText('Léa a avancé 3 €.').map((strong) => plain(strong.parentElement!.textContent))).toEqual([
+      'Léa a avancé 3 €. Son virement de janvier : 1 071 €.',
+      'Léa a avancé 3 €. Son virement d’avril : 1 071 €.',
+    ])
+  })
+
   it('sans avance, aucune carte', async () => {
     await shows(budgetState())
     expect(screen.queryByText(/a avancé|as avancé/)).toBeNull()
@@ -1065,6 +1086,11 @@ describe('sur PC, « Les dernières opérations » en tableau (§ 14, B14)', () 
     expect(screen.queryByRole('table')).toBeNull()
     expect(asked).toEqual([])
     expect(screen.getByRole('link', { name: 'Les dernières opérations' }).getAttribute('href')).toBe('/budget/operations')
+  })
+
+  it('au téléphone, les lignes vers les dernières opérations et vers un compte perso se lisent comme des liens : une flèche au bout', async () => {
+    await shows(budgetState({ personal: { any_connected: true, mine: { connected: true, to_sort: 0, read_state: 'fresh' }, partner: { connected: false } } }))
+    for (const name of ['Les dernières opérations', 'Mon compte']) expect(screen.getByRole('link', { name }).querySelector('svg.icone')).not.toBeNull()
   })
 
   it('sans compte joint branché, aucune ligne vers les dernières opérations', async () => {

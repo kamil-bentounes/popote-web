@@ -8,6 +8,7 @@ import { proposalOptions } from '../../api/ressources/budget-proposals'
 import {
   deleteCharge,
   fetchFreshSetup,
+  moveCharge,
   patchCharge,
   patchDraft,
   postCharge,
@@ -36,7 +37,7 @@ export type DraftWrite =
   | { kind: 'charge'; charge: ChargeSaid; key: CleIdempotence }
   | { kind: 'charge-change'; id: string; change: ChargeChange; key: CleIdempotence }
   | { kind: 'charge-remove'; id: string }
-  // Une charge qui change de mains : l'API ne déplace pas une charge d'une personne à l'autre, elle en pose une neuve puis retire l'ancienne.
+  // Une charge qui change de mains : l'API pose la neuve et retire l'ancienne d'un bloc.
   | { kind: 'charge-move'; id: string; charge: ChargeSaid; key: CleIdempotence }
   // La règle, à la version des parts affichées (`planVersion`) : les montants validés sont ceux qu'on a lus. `customBps` : « Autre ».
   | { kind: 'share'; rule: ShareRule; customBps: number | null; planVersion: number }
@@ -233,11 +234,8 @@ async function send(write: DraftWrite, setup: Setup): Promise<Written> {
       return { patch: without(write.id) }
     }
     case 'charge-move': {
-      // La neuve d'abord : une panne entre les deux laisse deux charges à reprendre, jamais aucune. Rejouée, sa clé ne la double pas.
-      const posted = chargeOf(await postCharge(write.charge, write.key))
-      const known = setup.charges.find((charge) => charge.id === write.id)
-      if (known) await remove(write.id, known.version)
-      return { patch: (draft) => upsert(posted)(without(write.id)(draft)), charge: posted.id }
+      const moved = chargeOf(await moveCharge(write.id, write.charge, versionOf(setup, write.id), write.key))
+      return { patch: (draft) => upsert(moved)(without(write.id)(draft)), charge: moved.id }
     }
     case 'share': {
       const { share_rule, plan_version } = await putShare(write.rule, write.customBps, write.planVersion)
@@ -287,7 +285,8 @@ function currentSetup(queryClient: QueryClient): Setup {
  * Les écritures dans le brouillon, une à la fois (`scope`) : chacune part avec la version que la précédente a laissée, lue au moment
  * de partir, jamais celle d'avant une relecture. Le résultat d'une écriture se pose dans le brouillon lu, sans relecture qui
  * pourrait rendre une version d'avant l'écriture suivante. Une version périmée (`409 plan_perime`) rend le brouillon à jour : il
- * remplace l'écran, et Popote le dit, sauf s'il porte déjà la saisie (c'était un envoi qu'on croyait perdu).
+ * remplace l'écran, et Popote le dit, sauf s'il porte déjà la saisie (c'était un envoi qu'on croyait perdu) ; un récapitulatif
+ * validé ailleurs après un changement n'est pas celui qu'on a lu : il se relit.
  */
 export function useDraftWrites() {
   const queryClient = useQueryClient()
@@ -295,6 +294,8 @@ export function useDraftWrites() {
   // Une par cible : réussir le revenu de Léa ne dit rien de celui de Sam, resté à reprendre.
   const [failures, setFailures] = useState<readonly Failure[]>([])
   const [changed, setChanged] = useState(false)
+  // Le récapitulatif validé ici ne l'était plus : l'autre l'a changé puis validé. Il se relit, à jour, avant le partage (§ 5).
+  const [summaryOutdated, setSummaryOutdated] = useState(false)
   // Chaque rechargement après une écriture périmée : les champs y reprennent la valeur du brouillon, même inchangée.
   const [reloads, setReloads] = useState(0)
   // Le moment où une charge a changé dans le brouillon lu : les compteurs, que seule l'API calcule, datent d'avant jusqu'à sa relecture.
@@ -332,6 +333,7 @@ export function useDraftWrites() {
 
   const written = (write: DraftWrite, charge?: string, version?: number) => {
     clear(write)
+    if (write.kind === 'step') setSummaryOutdated(false)
     listeners.current.get(write)?.(charge, version)
     listeners.current.delete(write)
     const next = advanceFrom(queryClient.getQueryData(setupOptions.queryKey))
@@ -379,9 +381,12 @@ export function useDraftWrites() {
     onError: async (error, write) => {
       if (error instanceof StaleDraft) {
         const read = queryClient.getQueryData(setupOptions.queryKey)
+        // Levé avant que le brouillon rendu se pose : l'écran qui le voit passer au partage sait déjà qu'il n'y a rien à fêter.
+        const outdated = write.kind === 'step' && write.step === 'share' && error.draft.step === 'share' && error.draft.plan_version !== read?.plan_version
+        if (outdated) setSummaryOutdated(true)
         await store(() => error.draft)
         await rereadPosed(queryClient)
-        if (holds(error.draft, write)) return written(write)
+        if (!outdated && holds(error.draft, write)) return written(write)
         // Elle part derrière celle-ci (`scope`), sur la version rendue : `start` la croirait déjà en route.
         if (read && changedElsewhereOnly(read, error.draft, write)) return void mutation.mutate(write)
         reload()
@@ -449,6 +454,8 @@ export function useDraftWrites() {
     retry: (failure: Failure) => start(failure.write),
     verify: (failure: Failure) => void check(failure.write),
     changed,
+    /** Le brouillon est au partage, mais le récapitulatif qu'on a validé ici n'était plus le sien : il se revalide d'abord. */
+    summaryOutdated,
     reloads,
     chargesChangedAt,
     /**
@@ -460,6 +467,7 @@ export function useDraftWrites() {
       listeners.current.clear()
       setFailures([])
       setChanged(false)
+      setSummaryOutdated(false)
     },
   }
 }

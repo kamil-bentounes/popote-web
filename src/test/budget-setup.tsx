@@ -71,6 +71,23 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
     api.draft.totals = totals(api.draft)
   }
   const stale = () => problem(409, 'plan_perime', { draft: api.draft })
+  // Comme l'API : la charge rejouée (même identifiant) ou déjà dite (même identité, même montant) est celle qui existe ; un autre
+  // montant, c'est `409 charge_existe`. Rend les charges qu'aurait le brouillon, sans les écrire.
+  type Posed = { charge: Charge; outcome: 'created' | 'already_exists'; charges: Charge[] }
+  const pose = (said: ChargeSaid): Posed | Response => {
+    const { charges } = api.draft
+    const replayed = charges.find((charge) => charge.id === said.id)
+    if (replayed) return { charge: replayed, outcome: 'created', charges }
+    const existing = charges.find((charge) => sameIdentity(charge, said))
+    if (existing) {
+      const same = existing.amount.amount_cents === said.amount.amount_cents && existing.period === said.period && existing.due_month === (said.due_month ?? null)
+      return same ? { charge: existing, outcome: 'already_exists', charges } : problem(409, 'charge_existe', { outcome: 'exists_other_amount', existing })
+    }
+    const charge = withMonthly({ owner_seat_id: null, code: null, due_month: null, ...said, version: 1 })
+    return { charge, outcome: 'created', charges: [...charges, charge] }
+  }
+  const answer = ({ charge, outcome }: Posed) =>
+    HttpResponse.json({ ...charge, outcome, auto_accepted: false, proposal_id: null }, { status: outcome === 'created' ? 201 : 200 })
   serveur.use(
     http.get(`${API}/budget/setup`, () => HttpResponse.json(api.draft)),
     http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
@@ -123,19 +140,25 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
     }),
     http.post(`${API}/budget/charges`, async ({ request }) => {
       await note(request)
+      const posed = pose((await request.json()) as ChargeSaid)
+      if (posed instanceof Response) return posed
+      if (posed.charges !== api.draft.charges) setCharges(posed.charges)
+      return answer(posed)
+    }),
+    // Comme l'API : la neuve posée et l'ancienne retirée d'un bloc ; un refus de l'une ou de l'autre ne change rien.
+    http.post(`${API}/budget/charges/:id/moves`, async ({ request, params }) => {
+      await note(request)
       const said = (await request.json()) as ChargeSaid
-      const answer = (charge: Charge, outcome: 'created' | 'already_exists', status: number) =>
-        HttpResponse.json({ ...charge, outcome, auto_accepted: false, proposal_id: null }, { status })
+      const current = api.draft.charges.find((charge) => charge.id === params.id)
       const replayed = api.draft.charges.find((charge) => charge.id === said.id)
-      if (replayed) return answer(replayed, 'created', 201)
-      const existing = api.draft.charges.find((charge) => sameIdentity(charge, said))
-      if (existing) {
-        const same = existing.amount.amount_cents === said.amount.amount_cents && existing.period === said.period && existing.due_month === (said.due_month ?? null)
-        return same ? answer(existing, 'already_exists', 200) : problem(409, 'charge_existe', { outcome: 'exists_other_amount', existing })
-      }
-      const charge = withMonthly({ owner_seat_id: null, code: null, due_month: null, ...said, version: 1 })
-      setCharges([...api.draft.charges, charge])
-      return answer(charge, 'created', 201)
+      if (!current && replayed) return answer({ charge: replayed, outcome: 'created', charges: api.draft.charges })
+      const posed = pose(said)
+      if (posed instanceof Response) return posed
+      if (posed.charge.id === params.id) return problem(422, 'deplacement_sur_elle_meme')
+      if (!current) return problem(404, 'charge_introuvable')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
+      setCharges(posed.charges.filter((charge) => charge.id !== current.id))
+      return answer(posed)
     }),
     http.patch(`${API}/budget/charges/:id`, async ({ request, params }) => {
       await note(request)
