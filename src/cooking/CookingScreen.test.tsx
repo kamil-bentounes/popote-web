@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CookingBubble } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
-import { API, fakeCooking, mount, problem, SAM, session, sessionId } from '../test/cooking'
+import { API, fakeCooking, householdRecipe, mount, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
 import { bubbleText } from '../test/home'
 
 // L'entrée du monde Cuisiner sur le VRAI arbre de routes et le vrai client : seule l'API est simulée.
@@ -279,17 +279,47 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     })
   })
 
-  it('« Mes recettes » : toutes les recettes, et l’ajout', async () => {
-    fakeCooking(server, [])
-    await opens()
-    const recipes = screen.getByRole('region', { name: 'Mes recettes' })
-    expect(within(recipes).getByRole('link', { name: 'Toutes les recettes' }).getAttribute('href')).toBe('/recettes')
-    expect(within(recipes).getByRole('link', { name: 'Ajouter une recette' }).getAttribute('href')).toBe('/recettes/ajouter')
+  describe('« Mes recettes » (§ 5)', () => {
+    const myRecipes = () => screen.getByRole('region', { name: 'Mes recettes' })
+
+    it('les dernières recettes ajoutées ou cuisinées en vignettes, dans l’ordre de l’API ; chacune ouvre sa fiche', async () => {
+      fakeCooking(server, [], { recent: [householdRecipe(2).item, householdRecipe(1).item] })
+      await opens()
+      const tiles = within(await within(myRecipes()).findByRole('list', { name: 'Les dernières recettes' })).getAllByRole('heading', {
+        level: 3,
+      })
+      expect(tiles.map((tile) => tile.textContent)).toEqual(['Recette 2', 'Recette 1'])
+      expect(within(myRecipes()).getByRole('link', { name: 'Recette 1' }).getAttribute('href')).toBe(`/recettes/${recipeId(1)}`)
+    })
+
+    it.each([
+      ['aucune recette encore', () => HttpResponse.json({ items: [] })],
+      ['une lecture en panne', () => problem(503, 'indisponible')],
+    ])('%s : pas de vignette, et toujours toutes les recettes et l’ajout', async (_case, reply) => {
+      fakeCooking(server, [])
+      let read = false
+      server.use(
+        http.get(`${API}/recipes/recent`, () => {
+          read = true
+          return reply()
+        }),
+      )
+      await opens()
+      await waitFor(() => expect(read).toBe(true))
+      await waitFor(() => expect(within(myRecipes()).queryByRole('list')).toBeNull())
+      expect(within(myRecipes()).getByRole('link', { name: 'Toutes les recettes' }).getAttribute('href')).toBe('/recettes')
+      expect(within(myRecipes()).getByRole('link', { name: 'Ajouter une recette' }).getAttribute('href')).toBe('/recettes/ajouter')
+      expect(screen.getByRole('heading', { level: 1, name: 'Cuisiner' })).toBeDefined()
+    })
   })
 
-  it('passe axe, avec des sessions et le « … » ouvert', async () => {
-    fakeCooking(server, [SUNDAY, TONIGHT], { bubble: { situation: 'cooking', session_id: sessionId(2), done: 3, total: 9 } })
+  it('passe axe, avec des sessions, des recettes récentes et le « … » ouvert', async () => {
+    fakeCooking(server, [SUNDAY, TONIGHT], {
+      bubble: { situation: 'cooking', session_id: sessionId(2), done: 3, total: 9 },
+      recent: [householdRecipe(1).item],
+    })
     const { container, user } = await opens()
+    await screen.findByRole('list', { name: 'Les dernières recettes' })
     expect(await verifieAxe(container)).toEqual([])
     await user.click(more('Session de dimanche'))
     expect(await verifieAxe(await dialog('Session de dimanche'))).toEqual([])

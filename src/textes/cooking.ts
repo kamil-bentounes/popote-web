@@ -92,6 +92,7 @@ export const cooking = {
   },
 
   myRecipes: 'Mes recettes',
+  latestRecipes: 'Les dernières recettes',
   allRecipes: 'Toutes les recettes',
   addRecipe: 'Ajouter une recette',
 

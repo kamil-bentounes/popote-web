@@ -94,7 +94,12 @@ const RECIPES_MAX = 8
 export function fakeCooking(
   server: SetupServer,
   start: CookingSession[],
-  { bubble = { situation: 'nothing' }, stranger, recipes = [] }: { bubble?: CookingBubble; stranger?: string; recipes?: KnownRecipe[] } = {},
+  {
+    bubble = { situation: 'nothing' },
+    stranger,
+    recipes = [],
+    recent = [],
+  }: { bubble?: CookingBubble; stranger?: string; recipes?: KnownRecipe[]; recent?: RecipeItem[] } = {},
 ) {
   const sessions = new Map(start.map((each) => [each.id, each]))
   const writes: Write[] = []
@@ -200,6 +205,7 @@ export function fakeCooking(
       return HttpResponse.json({ id: confirmed.id, state: confirmed.state, version: confirmed.version })
     }),
     http.get(`${API}/recipes`, () => HttpResponse.json({ items: recipes.map((each) => each.item), next_cursor: null })),
+    http.get(`${API}/recipes/recent`, () => HttpResponse.json({ items: recent })),
     http.get(`${API}/recipes/:id`, ({ params }) => {
       reads.push(`recipe/${String(params.id)}`)
       const recipe = recipeOf(String(params.id))
