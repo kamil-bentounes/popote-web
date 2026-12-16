@@ -43,6 +43,11 @@ export function alarmPhrase(timer: KitchenTimer, titleOf: (recipeId: string) => 
   return titles.length > 0 ? texts.alarm.takeOut(titles, timer.appliance) : texts.alarm.applianceDone(timer.appliance)
 }
 
+/** Le mot du bouton qui arrête une alarme (geste `out`) : « Sorti » quand un plat sort d'un appareil, « Vu » sinon. */
+export function alarmAnswer(timer: KitchenTimer): string {
+  return timer.appliance === null || timer.label_code === 'preheat' ? texts.alarm.seen : texts.alarm.out
+}
+
 /**
  * Un cuisinier : le prénom d'un membre du foyer, celui d'un cuisinier sans compte, ou « Quelqu’un ». Dans la cuisine rouverte sans
  * réseau, aucun prénom n'est gardé ni lu : « L’autre cuisinier » (§ 19).
