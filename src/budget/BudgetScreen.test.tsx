@@ -1020,7 +1020,7 @@ describe('sur PC, « Les dernières opérations » en tableau (§ 14, B14)', () 
     // Mon compte perso a son écran (§ 8.1) : la pharmacie, à ranger chez moi, n'est pas une opération du joint.
     expect(within(table).queryByText('CB PHARMACIE DES QUAIS')).toBeNull()
     const done = asked.find((query) => query.get('status') === 'validated')
-    expect([done?.get('scope'), done?.get('month')]).toEqual(['household', '2026-11'])
+    expect([done?.get('scope'), done?.get('month')]).toEqual([null, '2026-11'])
     expect(section('Les postes')).toBeTruthy()
   })
 
@@ -1037,12 +1037,29 @@ describe('sur PC, « Les dernières opérations » en tableau (§ 14, B14)', () 
     )
   })
 
-  it('au téléphone, ni tableau ni lecture des opérations : elles se rangent dans « À ranger »', async () => {
+  it('au téléphone, ni tableau ni lecture des opérations : une ligne y mène, pour les rouvrir et les corriger', async () => {
     const asked = operationsAnswer()
     await shows(budgetState())
     expect(section('Les postes')).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
     expect(asked).toEqual([])
+    expect(screen.getByRole('link', { name: 'Les dernières opérations' }).getAttribute('href')).toBe('/budget/operations')
+  })
+
+  it('sans compte joint branché, aucune ligne vers les dernières opérations', async () => {
+    await shows(budgetState({ bank: { ...budgetState().bank, state: 'none' } }))
+    expect(screen.queryByRole('link', { name: 'Les dernières opérations' })).toBeNull()
+  })
+
+  it('sur PC, chaque étiquette du tableau rouvre son opération dans « À ranger », pour la corriger', async () => {
+    setViewport(DESKTOP)
+    operationsAnswer()
+    await shows(budgetState())
+    const table = await screen.findByRole('table', { name: 'Les dernières opérations' })
+    const label = await within(table).findByRole('link', { name: 'Électricité validée' })
+    expect(label.getAttribute('href')).toBe(`/budget/operations?operation=${energy.id}`)
+    expect(label.getAttribute('aria-describedby')).toBeTruthy()
+    expect(plain(document.getElementById(label.getAttribute('aria-describedby')!)?.textContent ?? null)).toBe('Touche une étiquette pour la corriger.')
   })
 
   it('une lecture en panne ne cache que sa partie ; les deux en panne, le tableau ne se montre pas et le reste de l’écran demeure', async () => {
