@@ -32,9 +32,9 @@ const recipe = (recipe_id: string, title: string) => ({ recipe_id, title, image_
 const LATER = '2026-11-14T11:30:00Z'
 
 function open(script: Parameters<typeof fakeKitchen>[1]) {
-  fakeCooking(server, [session(1, { state: 'cooking', recipes: [recipe(CURRY, 'Curry'), recipe(LASAGNES, 'Lasagnes')] })])
+  const cooking = fakeCooking(server, [session(1, { state: 'cooking', recipes: [recipe(CURRY, 'Curry'), recipe(LASAGNES, 'Lasagnes')] })])
   const api = fakeKitchen(server, script)
-  return { api, ...mount(`/cuisiner/session/${ID}/cuisine`) }
+  return { api, cooking, ...mount(`/cuisiner/session/${ID}/cuisine`) }
 }
 
 const lea: OtherCook = { cook_id: LEA_COOK, person_id: LEA.id, display_name: null, current: null }
@@ -584,13 +584,21 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     expect(button('Je suis là\u202f!')).toBeInTheDocument()
     expect(screen.getByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
   })
+})
 
-  it('« Le four est pris » : l’équipage n’est lu que « … » ouvert, le plan se refait sans le four, qui n’est plus proposé', async () => {
+describe('« Le four est pris » (§ 11.4)', () => {
+  const out = (...waiting_recipes: { recipe_id: string; removable: boolean }[]) => [
+    { appliance: 'four', out_since: '2026-11-14T10:40:00Z', waiting_recipes },
+  ]
+  const ovenOut = () => screen.getByRole('region', { name: 'Le four est pris' })
+  const textOf = (element: HTMLElement) => element.textContent?.replace(/\s+/g, ' ').trim()
+
+  it('l’équipage n’est lu que « … » ouvert ; le plan se refait sans le four, et la cuisine dit ce qui l’attend, avec les choix du § 10.1', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ current: card('c1') }) },
       crew: crew(),
       onOutage: (appliance, change) => {
-        change('me', { current: next, finish_at: LATER })
+        change('me', { current: next, finish_at: LATER, appliances_out: out({ recipe_id: LASAGNES, removable: true }) })
         return HttpResponse.json({ appliance, outcome: 'applied' })
       },
     })
@@ -599,12 +607,120 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     await user.click(more())
     await user.click(await screen.findByRole('button', { name: 'Le four est pris' }))
 
-    await waitFor(() => expect(said()).toBe('Sans le four, je refais le plan. Fin vers 12 h 30.'))
+    await waitFor(() => expect(said()).toBe('C’est noté : je refais le plan sans le four. Fin vers 12 h 30.'))
     expect(api.outages).toEqual(['four'])
+    expect(textOf(within(ovenOut()).getByText(/attend/))).toBe('Sans le four, « Lasagnes » attend.')
+    expect(within(ovenOut()).getByText('Sans le four', { selector: 'strong' })).toBeInTheDocument()
+    expect(within(ovenOut()).getByRole('button', { name: 'Je rallume le four' })).toBeInTheDocument()
+    expect(within(ovenOut()).getByRole('button', { name: 'Je l’enlève' })).toBeInTheDocument()
     await user.click(more())
     expect(await screen.findByRole('button', { name: 'Les plaques sont prises' })).toBeInTheDocument()
+    expect(button('Le four est libre')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Le four est pris' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'L’autocuiseur est pris' })).not.toBeInTheDocument()
+  })
+
+  it('l’autre téléphone le voit à sa prochaine lecture, sans rien avoir dit', async () => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+    expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument()
+
+    api.change('me', { appliances_out: out({ recipe_id: CURRY, removable: false }, { recipe_id: LASAGNES, removable: false }) })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(textOf(within(ovenOut()).getByText(/attendent/))).toBe('Sans le four, « Curry » et « Lasagnes » attendent.'))
+    expect(api.outages).toEqual([])
+    // Commencées, elles ne quittent plus le menu : seul le retour du four les débloque.
+    expect(within(ovenOut()).getAllByRole('button').map((each) => each.textContent)).toEqual(['Je rallume le four'])
+  })
+
+  it('« Je rallume le four » le rend à la cuisine : le plan se refait avec lui, et la bulle le dit avec la nouvelle fin', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: LASAGNES, removable: true }) }) },
+      onReturn: (appliance, change) => {
+        change('me', { appliances_out: [], finish_at: LATER })
+        return HttpResponse.json({ appliance, outcome: 'applied' })
+      },
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je rallume le four' }))
+
+    await waitFor(() => expect(said()).toBe('Le four est de retour : je refais le plan. Fin vers 12 h 30.'))
+    expect(api.returns).toEqual([{ appliance: 'four', idempotencyKey: expect.any(String) }])
+    expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument()
+  })
+
+  it('« Le four est libre », dans « … », le rend aussi quand rien ne l’attend', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1'), appliances_out: out() }) },
+      crew: crew(),
+      onReturn: (appliance, change) => {
+        change('me', { appliances_out: [] })
+        return HttpResponse.json({ appliance, outcome: 'applied' })
+      },
+    })
+    await gesture('Émince 3 oignons.')
+    expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument()
+    await user.click(more())
+    await user.click(await screen.findByRole('button', { name: 'Le four est libre' }))
+
+    await waitFor(() => expect(said()).toBe('Le four est de retour : je refais le plan. Fin vers 12 h 20.'))
+    expect(api.returns.map(({ appliance }) => appliance)).toEqual(['four'])
+  })
+
+  it('« Je les enlève » retire du menu chaque recette qui attend, à la version que rend la précédente', async () => {
+    const { cooking, user } = open({
+      screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: CURRY, removable: true }, { recipe_id: LASAGNES, removable: true }) }) },
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je les enlève' }))
+
+    await waitFor(() => expect(said()).toBe('On laisse tomber « Curry » et « Lasagnes » : les recettes ne seront pas dressées. Fin vers 12 h 20.'))
+    expect(cooking.writes.filter(({ method }) => method === 'DELETE')).toEqual([
+      { method: 'DELETE', path: `recipes/${CURRY}`, key: null, ifMatch: '"v3"' },
+      { method: 'DELETE', path: `recipes/${LASAGNES}`, key: null, ifMatch: '"v4"' },
+    ])
+  })
+
+  it('une recette commencée reste : seules les autres s’enlèvent, et le bouton les nomme', async () => {
+    const { cooking, user } = open({
+      screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: CURRY, removable: false }, { recipe_id: LASAGNES, removable: true }) }) },
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'J’enlève «\u00a0Lasagnes\u00a0»' }))
+
+    await waitFor(() => expect(said()).toBe('On laisse tomber « Lasagnes » : la recette ne sera pas dressée. Fin vers 12 h 20.'))
+    expect(cooking.writes.filter(({ method }) => method === 'DELETE').map(({ path }) => path)).toEqual([`recipes/${LASAGNES}`])
+  })
+
+  it('une recette déjà retirée ailleurs ne fait pas échouer « Je l’enlève »', async () => {
+    const { user } = open({ screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: LASAGNES, removable: true }) }) } })
+    server.use(http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, () => problem(404, 'recette_introuvable')))
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je l’enlève' }))
+
+    await waitFor(() => expect(said()).toBe('On laisse tomber « Lasagnes » : la recette ne sera pas dressée. Fin vers 12 h 20.'))
+  })
+
+  it('une recette commencée entre-temps reste au menu : la bulle le dit', async () => {
+    const { user } = open({ screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: LASAGNES, removable: true }) }) } })
+    server.use(http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, () => problem(409, 'recette_commencee')))
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je l’enlève' }))
+
+    await waitFor(() => expect(said()).toBe('Une recette est déjà commencée : elle reste au menu.'))
+  })
+
+  it('un retour refusé ne change rien : la bulle le dit, et le choix reste', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: LASAGNES, removable: true }) }) },
+      onReturn: () => problem(409, 'session_etat_incompatible', { state: 'to_store' }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je rallume le four' }))
+
+    await waitFor(() => expect(said()).toBe('Le retour de l’appareil n’est pas noté. Réessaie.'))
+    expect(within(ovenOut()).getByRole('button', { name: 'Je rallume le four' })).toBeInTheDocument()
   })
 })
 
@@ -632,6 +748,15 @@ describe('accessibilité', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Il me manque un ingrédient' }))
     await user.click(within(sheet).getByRole('button', { name: 'Épinards frais' }))
     await within(sheet).findByRole('button', { name: 'Enlever du menu' })
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('ce qui attend le four et ses choix passent axe', async () => {
+    const waiting = [{ recipe_id: LASAGNES, removable: true }]
+    const { container } = open({
+      screens: { me: kitchen({ current: card('c1'), appliances_out: [{ appliance: 'four', out_since: '2026-11-14T10:40:00Z', waiting_recipes: waiting }] }) },
+    })
+    await screen.findByRole('region', { name: 'Le four est pris' })
     expect(await verifieAxe(container)).toEqual([])
   })
 })

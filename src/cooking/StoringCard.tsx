@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { dressingOptions, type Dressing } from '../api/ressources/cooking-dressing'
 import {
@@ -14,6 +14,7 @@ import {
   WEIGHING_NEEDED,
   type Storage,
   type StoragePlacement,
+  type StoredBefore,
 } from '../api/ressources/cooking-storing'
 import { delaiDeReprise, optionsEcriture } from '../api/reprises'
 import { Choices } from '../budget/setup/Choices'
@@ -23,10 +24,10 @@ import { capitalized } from '../textes/plan'
 import { Block } from '../ui/Block'
 import { Button } from '../ui/Button'
 import { initiale } from '../ui/initiale'
-import { formatWeekdayIn, shiftDay } from '../week/days'
+import { formatWeekdayIn, formatWeekdayNumber, offsetFrom, shiftDay } from '../week/days'
 import { PantryCard } from './PantryCard'
 import { recipeColor } from './recipeColor'
-import type { Stored } from './StoredEnd'
+import type { Stored, StoredToken } from './StoredEnd'
 import { StorePlaces, type Place } from './StorePlaces'
 
 const texts = kitchen.storing
@@ -43,7 +44,7 @@ interface StoringCardProps {
   titleOf: (recipeId: string) => string
   nameOf: (personId: string) => string
   onEvent: (event: StoringEvent) => void
-  /** Tout est rangé : les barquettes que dit l'API, les mêmes quand un autre téléphone l'avait déjà fait. */
+  /** Tout est rangé : par cet écran, ou par un autre « Tout ranger » passé avant (`elsewhere`). */
   onStored: (stored: Stored) => void
 }
 
@@ -52,7 +53,8 @@ interface StoringCardProps {
  * proposition se relit quand il change. Un jeton déplacé s'écrit aussitôt sur la version lue, qu'il avance : les deux téléphones lisent
  * les mêmes places, les avertissements se recomptent, et un « Tout ranger » d'avant est refusé. « Tout ranger » écrit les barquettes et
  * le placard en une fois, sur la version lue ; refusé parce que l'autre a changé le dressage entre-temps, rien n'est rangé et l'écran se
- * relit.
+ * relit. « Cuit le » et le placard ne vivent qu'ici jusqu'à « Tout ranger » : rangé par l'autre (le dressage relu le dit, ou le refus de
+ * ce « Tout ranger »), l'écran passe à la fin, dit ce qui est rangé et si ce qu'il avait choisi est perdu.
  */
 export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }: StoringCardProps) {
   const queryClient = useQueryClient()
@@ -91,6 +93,26 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     if (tooFar) backToToday()
   }, [tooFar, backToToday])
 
+  const sessionRecipes = () => recipeIds.map((recipeId) => ({ recipeId, title: titleOf(recipeId) }))
+  const storedElsewhere = ({ portions, cooked_on, stored_by }: StoredBefore) =>
+    onStored({
+      portions,
+      tokens: storedTokens(placements, recipeIds, nameOf),
+      recipes: sessionRecipes(),
+      elsewhere: {
+        by: stored_by,
+        cookedDay: today === null ? formatWeekdayNumber(cooked_on) : dayName(today, cooked_on, -offsetFrom(today, cooked_on)).toLowerCase(),
+        lost: (cookedOn !== null && cookedOn !== cooked_on) || corrections.size > 0 || !touch,
+      },
+    })
+  // Le dressage relu dit la session rangée : par l'autre, ou par ce « Tout ranger » dont la réponse dira la suite.
+  const seenStored = useEffectEvent((stored: StoredBefore) => {
+    if (!storing.current) storedElsewhere(stored)
+  })
+  useEffect(() => {
+    if (dressing.stored !== null) seenStored(dressing.stored)
+  }, [dressing.stored])
+
   const store = useMutation({
     ...optionsEcriture(({ cle, storage }: { cle: CleIdempotence; storage: Storage }) => storeAll(id, storage, cle)),
     mutationKey: storingKey(id),
@@ -108,6 +130,10 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
         await queryClient.invalidateQueries({ queryKey: storagePreviewOptions(id, dressing.version, cookedOn).queryKey })
         return
       }
+      if ('storedBefore' in answer) {
+        storedElsewhere(answer.storedBefore)
+        return
+      }
       if ('changedBy' in answer) {
         onEvent(answer)
         await queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
@@ -115,13 +141,9 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
       }
       onStored({
         portions: answer.portion_ids.length,
-        tokens: storage.placements.flatMap(({ recipe_id, person_id, fridge, freezer }) =>
-          Array.from({ length: fridge + freezer }, () => ({
-            color: recipeColor(recipeIds, recipe_id),
-            initial: initiale(nameOf(person_id)),
-          })),
-        ),
-        recipes: recipeIds.map((recipeId) => ({ recipeId, title: titleOf(recipeId) })),
+        tokens: storedTokens(storage.placements, recipeIds, nameOf),
+        recipes: sessionRecipes(),
+        elsewhere: null,
       })
     },
     onError: () => onEvent('failed'),
@@ -248,6 +270,16 @@ function dayName(today: string, day: string, back: number) {
   if (back === 2) return texts.dayBefore
   return capitalized(formatWeekdayIn(today, day))
 }
+
+/** Les barquettes rangées, comme leurs jetons les montraient. */
+const storedTokens = (
+  stored: readonly StoragePlacement[],
+  recipeIds: readonly string[],
+  nameOf: (personId: string) => string,
+): StoredToken[] =>
+  stored.flatMap(({ recipe_id, person_id, fridge, freezer }) =>
+    Array.from({ length: fridge + freezer }, () => ({ color: recipeColor(recipeIds, recipe_id), initial: initiale(nameOf(person_id)) })),
+  )
 
 const countsOf = (placements: readonly StoragePlacement[]) =>
   placements.reduce<[number, number]>(([fridge, freezer], placement) => [fridge + placement.fridge, freezer + placement.freezer], [0, 0])
