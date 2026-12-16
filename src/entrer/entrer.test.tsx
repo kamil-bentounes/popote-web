@@ -589,6 +589,44 @@ describe('le code', () => {
     expect(champDuCode()).toHaveAttribute('readonly')
   })
 
+  it('pause d’un nouveau code (429) : le code déjà reçu fait encore entrer ; le focus va aux cases, qui disent la pause à la minute', async () => {
+    const user = userEvent.setup()
+    let demandes = 0
+    serveur.use(
+      http.post(`${API}/login-codes`, () =>
+        (demandes += 1) === 1 ? HttpResponse.json({ ...DEMANDE, resend_after_s: 0 }, { status: 202 }) : refuse(429, 'trop_de_demandes', { 'Retry-After': '665' }),
+      ),
+      http.post(`${API}/sessions`, () => HttpResponse.json({ id: 's1' }, { status: 201 })),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = await versLeCode(user)
+    ;(await screen.findByRole('button', { name: entrer.nouveauCode })).focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText(entrer.pause('12 minutes'))).toBeInTheDocument()
+    expect(champDuCode()).toHaveFocus()
+    expect(champDuCode()).toHaveAccessibleDescription(entrer.pause('12 minutes'))
+    expect(champDuCode()).not.toHaveAttribute('readonly')
+    await user.type(champDuCode(), '482913')
+    expect(await screen.findByText(plain(entrer.codeJuste))).toBeInTheDocument()
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/'), { timeout: 3000 })
+  })
+
+  it('la pause d’un nouveau code finie : le renvoi revient, et les chiffres déjà tapés restent', async () => {
+    const user = userEvent.setup()
+    let demandes = 0
+    serveur.use(
+      http.post(`${API}/login-codes`, () =>
+        (demandes += 1) === 1 ? HttpResponse.json({ ...DEMANDE, resend_after_s: 0 }, { status: 202 }) : refuse(429, 'trop_de_demandes', { 'Retry-After': '1' }),
+      ),
+    )
+    await versLeCode(user)
+    await user.type(champDuCode(), '48')
+    await user.click(await screen.findByRole('button', { name: entrer.nouveauCode }))
+    await screen.findByText(entrer.pause('1 minute'))
+    expect(await screen.findByRole('button', { name: entrer.nouveauCode }, { timeout: 3000 })).toBeInTheDocument()
+    expect(champDuCode()).toHaveValue('48')
+  })
+
   it('une panne (503) dit la phrase commune dans une alerte, et le code reste à retaper', async () => {
     const user = userEvent.setup()
     serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => new HttpResponse(null, { status: 503 })))
@@ -682,7 +720,7 @@ describe('le code', () => {
     )
     await versLeCode(user)
     await user.type(champDuCode(), '482913')
-    await screen.findByText(entrer.pause('1 seconde'))
+    await screen.findByText(entrer.pause('1 minute'))
     await waitFor(() => expect(champDuCode()).not.toHaveAttribute('readonly'), { timeout: 3000 })
     expect(champDuCode()).toHaveValue('')
     expect(champDuCode()).toHaveFocus()
