@@ -19,6 +19,8 @@ export type OtherCook = Schemas['OtherCook']
 export type OtherCard = Schemas['OtherCookCard']
 export type KitchenTimer = Schemas['KitchenTimer']
 export type OtherTodo = Schemas['OtherTodo']
+/** Un appareil pris en cuisine, et les recettes qui l'attendent. */
+export type ApplianceOut = Schemas['ApplianceOut']
 /** Une étape que « C'est raté » remet à faire. */
 export type StepLeft = Schemas['StepLeft']
 /** « Terminer quand même » : les étapes qui restent, et les recettes à demander. */
@@ -281,6 +283,15 @@ export const releaseHandsFree = (id: string) => lit(client.DELETE('/api/v1/cooki
 export const reportOutage = (id: string, appliance: string, key: CleIdempotence) =>
   lit(
     client.POST('/api/v1/cooking-sessions/{id}/appliance-outages', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: { appliance },
+    }),
+  )
+
+/** « Le four est libre » : l'appareil pris revient, et le plan se refait avec lui. */
+export const returnAppliance = (id: string, appliance: string, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/appliance-returns', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body: { appliance },
     }),
