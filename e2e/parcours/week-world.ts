@@ -705,6 +705,7 @@ export class WeekWorld {
         kcal,
         protein_g,
         estimated: false,
+        values_unknown: false,
         editable: true,
         line_version: 1,
       })

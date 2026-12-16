@@ -74,9 +74,11 @@ type Sent = { key: string | null; body: NewMealEntry }
  * chaque lecture du frigo (la dernière ensuite), `answer` à chaque saisie (par défaut : notée, sans proposition), `changed` à chaque
  * remplacement posé (par défaut : fait).
  */
-function eatMoreApi(options: { before?: Week; fridge?: (() => Response)[]; answer?: () => Response; changed?: () => Response } = {}) {
-  const { before = week(), fridge = [() => HttpResponse.json(FRIDGE)] } = options
-  const details = new Map(DETAILS.map((detail) => [detail.dish.dish_id, detail]))
+function eatMoreApi(
+  options: { before?: Week; fridge?: (() => Response)[]; dishes?: readonly DishDetail[]; answer?: () => Response; changed?: () => Response } = {},
+) {
+  const { before = week(), fridge = [() => HttpResponse.json(FRIDGE)], dishes = DETAILS } = options
+  const details = new Map(dishes.map((detail) => [detail.dish.dish_id, detail]))
   const entries: Sent[] = []
   const changes: Record<string, unknown>[] = []
   const reads = { fridge: 0, week: 0, dishes: 0, selections: 0 }
@@ -155,7 +157,7 @@ async function recap(user: User, sheet: HTMLElement) {
   await waitFor(() => expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).toBeEnabled())
   await waitFor(() => expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).not.toHaveAttribute('aria-busy'))
   await tap(user, sheet, texts.eatMore.done)
-  return plain((await within(sheet).findByText(plain(texts.eatMore.recap([], 0, 0).strong))).parentElement!.textContent)
+  return plain((await within(sheet).findByText(plain(texts.eatMore.recap([], null).strong))).parentElement!.textContent)
 }
 
 describe('Manger autre chose en plus (§ 6.1)', () => {
@@ -257,6 +259,24 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(title(sheet)).toHaveFocus()
     expect(count(sheet, texts.eatMore.fridge, 'gratin')).toBe('2')
     expect(await recap(user, sheet)).toBe('Si j’ai bien compris : 2 parts de gratin, ≈ 960 kcal, 56 g de protéines.')
+  })
+
+  it('un plat aux valeurs inconnues le dit dans le récapitulatif, qui ne compte que les valeurs connues ; seul, sans « ≈ »', async () => {
+    const POELEE = '00000000-0000-4000-8000-0000000000d4'
+    const poelee = dishDetail('Poêlée express', { dish: { dish_id: POELEE }, portions: [0, 8].map((index) => dishPortion({ portion_id: part(index), kcal: 0, protein_g: 0, values_unknown: true })) })
+    const fridge = fridgeView({ fridge: { dishes: [dish('gratin', { dish_id: GRATIN, portions: 3 }), dish('Poêlée express', { dish_id: POELEE, portions: 2 })] }, freezer: { dishes: [dish('curry', { dish_id: CURRY, portions: 1 })] } })
+    eatMoreApi({ fridge: [() => HttpResponse.json(fridge)], dishes: [...DETAILS, poelee] })
+    const { user, sheet } = await eatsMore()
+
+    await add(user, sheet, texts.eatMore.fridge, 'Poêlée express', 2)
+    expect(await recap(user, sheet)).toBe('Si j’ai bien compris : 2 parts de poêlée express (valeurs inconnues).')
+
+    await tap(user, sheet, texts.eatMore.edit)
+    await add(user, sheet, texts.eatMore.fridge, 'gratin')
+    await add(user, sheet, texts.eatMore.freezer, 'curry')
+    expect(await recap(user, sheet)).toBe(
+      'Si j’ai bien compris : 1 part de gratin, 2 parts de poêlée express (valeurs inconnues) et 1 part de curry (à décongeler), ≈ 970 kcal, 42 g de protéines pour le reste.',
+    )
   })
 
   it('le nom du plat perd sa majuscule au milieu de la phrase : le compteur et le récapitulatif', async () => {

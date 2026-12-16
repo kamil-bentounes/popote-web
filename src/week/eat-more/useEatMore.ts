@@ -70,11 +70,19 @@ const PART_CODES = new Set(['parts_changees', 'part_plus_disponible', 'part_non_
 const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
 
 /** « Si j'ai bien compris : 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » */
-function recapPhrase(shelves: readonly ShelfDish[], chosen: readonly Chosen[]): Phrase {
-  const items = shelves.filter((shelf) => shelf.count > 0).map((shelf) => texts.eatMore.item(shelf.count, shelf.dish.short_name, shelf.place === 'freezer'))
-  const kcal = chosen.reduce((sum, { portion }) => sum + portion.kcal, 0)
-  const protein = chosen.reduce((sum, { portion }) => sum + portion.protein_g, 0)
-  return texts.eatMore.recap(items, Math.round(kcal), Math.round(protein))
+function recapPhrase(shelves: readonly { shelf: ShelfDish; parts: readonly Chosen[] }[]): Phrase {
+  const items = shelves
+    .filter(({ shelf }) => shelf.count > 0)
+    .map(({ shelf, parts }) =>
+      texts.eatMore.item(shelf.count, shelf.dish.short_name, { thaw: shelf.place === 'freezer', unknown: parts.some(({ portion }) => portion.values_unknown) }),
+    )
+  // Une part aux valeurs inconnues vaut 0 pour l'API : la compter dirait un total juste qui ne l'est pas.
+  const chosen = shelves.flatMap(({ parts }) => parts)
+  const known = chosen.filter(({ portion }) => !portion.values_unknown)
+  if (known.length === 0) return texts.eatMore.recap(items, null)
+  const kcal = known.reduce((sum, { portion }) => sum + portion.kcal, 0)
+  const protein = known.reduce((sum, { portion }) => sum + portion.protein_g, 0)
+  return texts.eatMore.recap(items, { kcal: Math.round(kcal), protein: Math.round(protein), partial: known.length < chosen.length })
 }
 
 /** « Il t'en manquera une lundi soir. », une fois par repas à venir dont une part prise était prévue. */
@@ -243,7 +251,7 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     /** Ce que Popote dit de la dernière écriture : `null`, rien. */
     said,
     failure,
-    recap: recapPhrase(counted, chosen),
+    recap: recapPhrase(shelves),
     missing: missingPhrases(target, chosen),
     /** Au moins une part prise, et toutes celles des compteurs lues. */
     ready: chosen.length > 0 && counted.every((shelf) => shelf.count === 0 || (!shelf.loading && !shelf.unread)),
