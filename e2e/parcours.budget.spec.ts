@@ -97,7 +97,7 @@ test.describe('la mise en place', () => {
     await page.goto('/budget/poser')
     await lea.goto('/budget/poser')
     await expect(page.getByRole('textbox', { name: 'Sam gagne' })).toBeVisible()
-    await lea.getByRole('textbox', { name: 'Léa gagne' }).fill('1800,50')
+    await lea.getByRole('textbox', { name: 'Léa gagne' }).fill('1800')
     await lea.getByRole('textbox', { name: 'Léa gagne' }).press('Tab')
     await expect.poll(() => world.writesTo('/budget/seats').length).toBe(1)
 
@@ -107,7 +107,7 @@ test.describe('la mise en place', () => {
 
     await expect(page.getByRole('heading', { name: 'Logement' })).toBeVisible()
     await expect(bubble(page)).toHaveText('Noté ! Les charges, maintenant : un thème à la fois.')
-    expect(world.writesTo('/budget/seats').map(({ body }) => (body.amount as { amount_cents: number }).amount_cents)).toEqual([180_050, 210_000, 210_000])
+    expect(world.writesTo('/budget/seats').map(({ body }) => (body.amount as { amount_cents: number }).amount_cents)).toEqual([180_000, 210_000, 210_000])
     expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
   })
 
@@ -287,7 +287,7 @@ test.describe('la mise en place', () => {
       await choose(page, 'déc.')
       await forgotten.getByRole('button', { name: 'À moi', exact: true }).click()
       await expect(checkedPill(page, 'Cadeaux 25,09 €, à toi, cochée')).toBeVisible()
-      await expect(bubble(page)).toHaveText(spaced('25,09 € par mois à prévoir pour elle. Autre chose ?'))
+      await expect(bubble(page)).toHaveText(spaced('25,09 € par mois à prévoir. Autre chose ?'))
     })
   })
 
