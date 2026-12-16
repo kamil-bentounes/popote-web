@@ -58,13 +58,16 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
 }
 
 function IncomeForm({ saved, busy, onSave, onCancel }: { saved: number | null; busy: boolean; onSave: (cents: number) => void; onCancel: () => void }) {
-  const [typed, setTyped] = useState(saved === null ? '' : formatAmount(saved))
+  const shown = saved === null ? '' : formatAmount(saved)
+  const [typed, setTyped] = useState(shown)
   const [invalid, setInvalid] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    // Un revenu repris de l'ancienne appli peut avoir des centimes : laissé tel quel, il ne change pas, il n'est pas refusé.
+    if (saved !== null && typed === shown) return onCancel()
     const cents = parseIncome(typed)
     setInvalid(cents === null)
     if (cents === null) return

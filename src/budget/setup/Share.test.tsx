@@ -133,8 +133,10 @@ describe('« Poser le budget » : le partage', () => {
     expect(within(card()).getByRole('link', { name: 'Plus tard' }).getAttribute('href')).toBe('/budget')
     expect(within(card()).queryByRole('link', { name: 'Voir le budget' })).toBeNull()
     expect(steps()).toEqual(['Revenus, faite', 'Charges, faite', 'Partage, faite', 'Banque, en cours'])
-    // « C'est bon » part avec la pose : le focus passe à ce qui le remplace.
-    await waitFor(() => expect(connect).toHaveFocus())
+    // « C'est bon » part avec la pose : le focus passe au titre de l'étape suivante (§ 18), puis Tab mène à la banque.
+    await waitFor(() => expect(within(card()).getByRole('heading', { level: 2, name: 'La banque' })).toHaveFocus())
+    await user.tab()
+    expect(connect).toHaveFocus()
   })
 
   it('posé quand le compte joint est déjà branché (un budget reposé après une pause) : seulement « Voir le budget »', async () => {

@@ -153,11 +153,21 @@ function bubbleOf(
   if (shown === 'summary') return setup.charges.some((charge) => charge.scope === 'shared') ? texts.bubble.summary : texts.bubble.noSharedCharge
   const said = (theme: number) => setup.charges.some((charge) => charge.theme === theme)
   if (justArrived && shown === setup.theme && setup.theme === 1 && !said(1)) return texts.bubble.noted
+  const opening = themeOpening(setup, catalog, shown, said)
   if (finished !== null && shown === setup.theme) {
     const noted = setup.charges.filter((charge) => charge.theme === finished)
     const converted = noted.filter((charge) => charge.period !== 'month')
-    if (converted.length > 0) return texts.bubble.themeNoted(noted.length, converted.map((charge) => ({ label: charge.label, perMonth: formatAmount(charge.monthly.amount_cents) })))
+    if (converted.length > 0) {
+      // Ce qui vient d'être noté, puis le thème qui s'ouvre : sans lui, la bulle ne dirait que le thème quitté.
+      const done = texts.bubble.themeNoted(noted.length, converted.map((charge) => ({ label: charge.label, perMonth: formatAmount(charge.monthly.amount_cents) })))
+      return { strong: done.strong, after: `${done.after ?? ''} ${opening.strong}${opening.after ?? ''}` }
+    }
   }
+  return opening
+}
+
+/** Ce que Popote dit en ouvrant un thème : son nom, et ce qu'il montre de déjà dit ailleurs ; le dernier, vide, se passe. */
+function themeOpening(setup: Setup, catalog: Catalog | undefined, shown: number, said: (theme: number) => boolean): Phrase {
   const theme = catalog?.themes.find((other) => other.number === shown)
   const opening = texts.bubble.themes[shown as keyof typeof texts.bubble.themes]
   const already = theme ? [...new Set(saidElsewhere(theme, setup.charges).map((charge) => alreadySaid(charge, shown)))] : []
