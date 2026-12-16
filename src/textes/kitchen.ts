@@ -1,5 +1,6 @@
 import type { Phrase } from './budget'
 import { formatDuration } from '../recipes/format'
+import { lowerFirst } from '../shopping/written'
 import { agreedWith, applianceName, capitalized, listed } from './plan'
 
 const quoted = (title: string) => `«\u00a0${title}\u00a0»`
@@ -148,6 +149,15 @@ export const kitchen = {
   failedQuestion: { strong: 'Raté\u202f?', after: ' Je la refais, ou on laisse tomber cette recette\u202f?' } satisfies Phrase,
   redo: 'Je la refais',
   drop: 'On laisse tomber',
+  /**
+   * « Il me manque un ingrédient » (§ 11.2) : les phrases de « Pas trouvé » (§ 9.4). Proposé : « Lequel ? » pour une carte à
+   * plusieurs ingrédients, et « Enlever du menu » sous la phrase de « Retirer » (§ 9.3), dont la question ne se pose pas ici.
+   */
+  missing: {
+    open: 'Il me manque un ingrédient',
+    which: 'Lequel\u202f?',
+    dropRecipe: 'Enlever du menu',
+  },
   /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */
   leave: 'Je m’en vais',
   /** Hors de « … » : parti, qui tient le téléphone revient. */
@@ -213,12 +223,18 @@ export const kitchen = {
     // Proposé : la spec ne dit ni l'annulation faite, ni l'annulation refusée, ni l'envoi qui échoue.
     undone: { strong: `Ton ${quoted('Fait')} est annulé.` } satisfies Phrase,
     tooLate: { strong: 'Trop tard pour annuler\u202f:', after: ' la suite est déjà donnée.' } satisfies Phrase,
+    // Proposé : la spec dit seulement que Popote « le note et on continue » quand rien n'est possible.
+    replaced: (name: string): Phrase => ({ strong: 'C’est noté\u202f:', after: ` ${lowerFirst(name)} à la place.` }),
+    without: (name: string): Phrase => ({ strong: 'C’est noté\u202f:', after: ` on fait sans ${lowerFirst(name)}.` }),
+    noted: { strong: 'Je le note,', after: ' et on continue.' } satisfies Phrase,
+    missingRefused: { strong: 'Ce choix ne va plus.', after: ' Redis-moi ce qui manque.' } satisfies Phrase,
     failed: {
       done: { strong: `Ton ${quoted('Fait')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       undo: { strong: `${quoted('Annuler')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       claim: { strong: 'Cette étape ne t’est pas donnée.', after: ' Réessaie.' } satisfies Phrase,
       skip: { strong: `Ton ${quoted('Passer')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       failed: { strong: `${quoted('C’est raté')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      missing: { strong: 'Ce manque n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       leave: { strong: 'Ce départ n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       arrive: { strong: 'Ton retour n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,

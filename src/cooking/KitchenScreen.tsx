@@ -6,9 +6,9 @@ import {
   CUSTOM_TIMER_MINUTES,
   isMyGuest,
   kitchenOptions,
+  type CardIngredient,
   type KitchenRead,
   type OtherCook,
-  type StepFailed,
 } from '../api/ressources/cooking-kitchen'
 import { foyerOptions } from '../api/ressources/foyer'
 import { crewOptions } from '../api/ressources/plan'
@@ -35,6 +35,7 @@ import { KitchenPaused } from './KitchenPaused'
 import { KitchenTimers } from './KitchenTimers'
 import { HandsFreeSwitch, KitchenTalkBar } from './KitchenVoice'
 import { formatTime } from './phrases'
+import { TroubleSheet } from './TroubleSheet'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
 import { useWakeLock } from './useWakeLock'
 
@@ -395,8 +396,10 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
   const gestureRef = useRef<HTMLHeadingElement>(null)
   const nothingRef = useRef<HTMLParagraphElement>(null)
   const focused = useRef<KitchenFocus | null>(null)
-  // L'étape vue à l'ouverture de « Un souci » : c'est elle qui est ratée, même si la carte change entre-temps.
-  const [troubled, setTroubled] = useState<string | null>(null)
+  // La carte vue à l'ouverture de « Un souci » : c'est elle qui a le souci, même si la carte change entre-temps. Elle reste le temps que
+  // la feuille se ferme, pour ne pas changer sous le doigt.
+  const [troubled, setTroubled] = useState<{ stepId: string; ingredients: CardIngredient[]; open: boolean } | null>(null)
+  const closeTrouble = () => setTroubled((trouble) => trouble && { ...trouble, open: false })
   const card = gestures.shownCard(cookId, read)
   const noCard = noCardPhrase(online, read.kitchen, nothing)
   // Sur un écran à plusieurs cartes, le nom dit pour qui ; il commence par le mot affiché (WCAG 2.5.3).
@@ -444,20 +447,39 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
             >
               {texts.skip}
             </Button>
-            <Button variant="blanc" size="petit" onClick={() => setTroubled(card.step_id)} aria-label={forOwner(texts.trouble)}>
+            <Button
+              variant="blanc"
+              size="petit"
+              onClick={() => setTroubled({ stepId: card.step_id, ingredients: card.ingredients, open: true })}
+              aria-label={forOwner(texts.trouble)}
+            >
               {texts.trouble}
             </Button>
           </div>
         </>
       )}
-      <TroubleSheet
-        open={troubled !== null}
-        onClose={() => setTroubled(null)}
-        onFail={(choice) => {
-          if (troubled !== null) gestures.fail(cookId, troubled, choice)
-          setTroubled(null)
-        }}
-      />
+      {troubled !== null && (
+        <TroubleSheet
+          open={troubled.open}
+          ingredients={troubled.ingredients}
+          titleOf={titleIn(recipes)}
+          onClose={closeTrouble}
+          afterClose={() => setTroubled(null)}
+          onFail={(choice) => {
+            gestures.fail(cookId, troubled.stepId, choice)
+            closeTrouble()
+          }}
+          onPause={() => {
+            gestures.pause()
+            closeTrouble()
+          }}
+          ask={(food) => gestures.askMissing(troubled.stepId, food.id)}
+          onMissing={(chosen) => {
+            gestures.missing(cookId, troubled.stepId, chosen)
+            closeTrouble()
+          }}
+        />
+      )}
       {gestures.undoUnder === cookId && (
         <Button
           variant="blanc"
@@ -497,42 +519,6 @@ function OtherCookSlot({
       recipes={recipes}
       gestures={gestures}
     />
-  )
-}
-
-/** « Un souci » sur une carte (§ 11.2) : « C'est raté », puis la refaire ou laisser tomber sa recette. La pause vient avec son écran. */
-function TroubleSheet({ open, onClose, onFail }: { open: boolean; onClose: () => void; onFail: (choice: StepFailed['choice']) => void }) {
-  const [failed, setFailed] = useState(false)
-  const redoRef = useRef<HTMLButtonElement>(null)
-  // « C'est raté » laisse la place à la question : le focus va à sa première réponse.
-  useEffect(() => {
-    if (failed) redoRef.current?.focus()
-  }, [failed])
-
-  return (
-    <Sheet open={open} onClose={onClose} afterClose={() => setFailed(false)} title={texts.trouble}>
-      {failed && (
-        <p>
-          <StrongPhrase phrase={texts.failedQuestion} />
-        </p>
-      )}
-      <div className="mt-5 flex flex-col gap-3">
-        {failed ? (
-          <>
-            <Button ref={redoRef} variant="blanc" onClick={() => onFail('redo')}>
-              {texts.redo}
-            </Button>
-            <Button variant="blanc" onClick={() => onFail('drop')}>
-              {texts.drop}
-            </Button>
-          </>
-        ) : (
-          <Button variant="blanc" onClick={() => setFailed(true)}>
-            {texts.failed}
-          </Button>
-        )}
-      </div>
-    </Sheet>
   )
 }
 
@@ -632,6 +618,14 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
       return texts.notices.undone
     case 'too_late':
       return texts.notices.tooLate
+    case 'replaced':
+      return texts.notices.replaced(notice.replacement)
+    case 'without':
+      return texts.notices.without(notice.food)
+    case 'noted':
+      return texts.notices.noted
+    case 'missing_refused':
+      return texts.notices.missingRefused
     case 'failed':
       return texts.notices.failed[notice.gesture]
     case 'finish':

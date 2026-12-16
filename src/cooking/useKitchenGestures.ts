@@ -9,6 +9,7 @@ import {
   isStepGesture,
   kitchenOptions,
   reportFailure,
+  reportMissing,
   reportOutage,
   rereadKitchen,
   sendArrival,
@@ -19,11 +20,17 @@ import {
   type CardAhead,
   type CurrentCard,
   type GestureAnswer,
+  type IngredientFood,
+  type IngredientMissing,
+  type IngredientReplacement,
   type KitchenGesture,
   type KitchenRead,
+  type MissingChoice,
+  type MissingRefused,
   type NotSkippable,
   type OtherCook,
   type OtherTodo,
+  type Outdated,
   type PendingGesture,
   type StepFailed,
   type StepGesture,
@@ -58,6 +65,13 @@ export type KitchenNotice =
   | { kind: 'away'; mine: boolean }
   /** Un « Fait » ou un « Passer » posé sans réseau, que le plan refait entre-temps refuse au retour : la carte partie revient. */
   | { kind: 'lost'; gesture: StepGesture['kind'] }
+  /**
+   * « Il me manque un ingrédient » (§ 11.2) : le remplaçant noté, l'ingrédient laissé, le manque seulement noté quand rien n'est
+   * possible, ou un choix qui ne tient plus.
+   */
+  | { kind: 'replaced'; replacement: string }
+  | { kind: 'without'; food: string }
+  | { kind: 'noted' | 'missing_refused' }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
   | { kind: 'back_in_pause' }
   | { kind: 'timer'; minutes: number }
@@ -98,14 +112,21 @@ export interface KitchenFocus {
 type KeptGestures = Pick<KeptKitchen, 'pending'> & { lastDone: LastDone | null }
 const NO_GESTURES: KeptGestures = { pending: [], lastDone: null }
 
+/** Un choix de « Il me manque un ingrédient » : l'aliment, et pour `replace` le remplaçant proposé ; leurs noms disent la bulle. */
+export type MissingChosen = { food: IngredientFood } & (
+  | { choice: 'replace'; replacement: IngredientReplacement }
+  | { choice: Exclude<MissingChoice, 'replace'> }
+)
+
 /**
- * « Aider », « Annuler », « C'est raté », un cuisinier qui s'en va ou qui revient, un appareil pris et « Reprendre » : ils demandent le
- * réseau, et partent l'un après l'autre, après les gestes en attente.
+ * « Aider », « Annuler », « C'est raté », « Il me manque un ingrédient », un cuisinier qui s'en va ou qui revient, un appareil pris et
+ * « Reprendre » : ils demandent le réseau, et partent l'un après l'autre, après les gestes en attente.
  */
 type Gesture =
   | { kind: 'claim'; cookId: string | null; step: OtherTodo; key: CleIdempotence }
   | { kind: 'undo'; done: LastDone; key: CleIdempotence }
   | { kind: 'failed'; cookId: string | null; stepId: string; choice: StepFailed['choice']; gestureKey: string; key: CleIdempotence }
+  | { kind: 'missing'; cookId: string | null; stepId: string; chosen: MissingChosen; gestureKey: string; key: CleIdempotence }
   /** `cook` nul : qui tient le téléphone s'en va (« Je m'en vais »). */
   | { kind: 'leave'; cookId: string; cook: OtherCook | null; key: CleIdempotence }
   /** « Je suis là ! » : qui tient le téléphone revient en cuisine. */
@@ -119,6 +140,7 @@ function focusedBy(gesture: Gesture): string | null | undefined {
   switch (gesture.kind) {
     case 'claim':
     case 'failed':
+    case 'missing':
       return gesture.cookId
     case 'undo':
       return gesture.done.cookId
@@ -148,9 +170,9 @@ function progressOf({ done, total }: KitchenRead['kitchen']['progress'], pending
 }
 
 /**
- * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur et un minuteur à la
- * demande (§ 11.3), un cuisinier qui s'en va ou qui revient et un appareil pris (§ 11.4), « Pause » et « Reprendre » (§ 11.6), et la
- * cuisine sans réseau (§ 19 ; K-C14).
+ * « Fait », « Annuler », « Passer », « Aider », « C'est raté » et « Il me manque un ingrédient » (§ 11.2), « Sorti » et « + 5 min »
+ * d'un minuteur et un minuteur à la demande (§ 11.3), un cuisinier qui s'en va ou qui revient et un appareil pris (§ 11.4), « Pause » et
+ * « Reprendre » (§ 11.6), et la cuisine sans réseau (§ 19 ; K-C14).
  *
  * Un « Fait », un « Passer », un « Sorti », un « + 5 min » ou « Pause » va en file avec ses clés, gardée sur l'appareil avec la
  * dernière lecture de l'écran (`kitchen-store.ts`) : la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de
@@ -234,6 +256,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     return typeof answer === 'string' ? { kind: answer } : answer
   }
 
+  // « Il me manque un ingrédient » refusé : un écran qui n'était plus à jour, ou un choix que la question proposait et qui ne tient plus.
+  const missingRefusal = (answer: Outdated | MissingRefused, stepId: string): KitchenNotice =>
+    answer === 'refused' ? { kind: 'missing_refused' } : refusal(answer, stepId, null)
+
   // Le plan refait dit sa nouvelle fin : la bulle la garde comme annoncée, sans la redire une seconde fois. Écrit sans rien changer
   // au plan (`null`), la bulle n'a rien à dire : la fin prévue que l'écran relu vient peut-être d'annoncer reste. « Le plan a changé »
   // montre le plan relu : sa fin va avec, sans se dire par-dessus la phrase que le § 11.4 donne à ce refus, quel que soit l'ordre des rendus.
@@ -266,6 +292,22 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         return answer.choice === 'redo'
           ? { kind: 'redo', steps: answer.redo, finishAt: finishNow() }
           : { kind: 'dropped', recipeIds: answer.dropped_recipe_ids, finishAt: finishNow() }
+      }
+      case 'missing': {
+        const { stepId, chosen } = gesture
+        const replacementFoodId = chosen.choice === 'replace' ? chosen.replacement.food_id : undefined
+        const missing = { stepId, foodId: chosen.food.id, choice: chosen.choice, replacementFoodId }
+        const answer = await thenReread(reportMissing(id, missing, gesture.gestureKey, gesture.key))
+        if (typeof answer === 'string') return missingRefusal(answer, stepId)
+        // La ressource rend la réponse du choix fait, ou refuse.
+        switch (chosen.choice) {
+          case 'replace':
+            return { kind: 'replaced', replacement: chosen.replacement.name }
+          case 'without':
+            return { kind: 'without', food: chosen.food.name }
+          case 'drop_recipe':
+            return { kind: 'dropped', recipeIds: answer.recipe_ids, finishAt: finishNow() }
+        }
       }
       case 'leave': {
         const { state } = await thenReread(sendDeparture(id, gesture.cookId, gesture.key))
@@ -398,6 +440,25 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
 
   const queueTimer = (kind: TimerGesture['kind'], timerId: string) => queue({ key: crypto.randomUUID(), kind, target_id: timerId })
 
+  /**
+   * La question de « Il me manque un ingrédient » : ce qu'on peut faire, ou `null` quand la bulle a déjà répondu (le manque noté faute
+   * de choix, un refus, un échec). Elle n'écrit rien d'autre que ce manque noté : elle part sans attendre les gestes en cours.
+   */
+  const askMissing = async (stepId: string, foodId: string): Promise<IngredientMissing | null> => {
+    setNotice(null)
+    try {
+      const answer = await reportMissing(id, { stepId, foodId }, crypto.randomUUID(), nouvelleCle())
+      if (typeof answer !== 'string' && answer.outcome === 'options') return answer
+      await rereadKitchen(queryClient, id)
+      // Sans choix, la ressource ne rend que `options` ou `noted`.
+      say(typeof answer === 'string' ? missingRefusal(answer, stepId) : { kind: 'noted' })
+    } catch {
+      setNotice({ kind: 'failed', gesture: 'missing' })
+      void rereadKitchen(queryClient, id)
+    }
+    return null
+  }
+
   /** En ligne, l'API dit si la carte se passe, et ce qui l'attend ; sans réseau, la carte le dit d'avance. */
   const skip = (cookId: string | null, card: CurrentCard | CardAhead) => {
     if (!online && !card.passable) setNotice({ kind: 'not_skippable', recipeIds: [] })
@@ -425,6 +486,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     claim: (step: OtherTodo) => start({ kind: 'claim', cookId: null, step, key: nouvelleCle() }),
     fail: (cookId: string | null, stepId: string, choice: StepFailed['choice']) =>
       start({ kind: 'failed', cookId, stepId, choice, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
+    askMissing,
+    /** Le choix fait après la question : un autre geste, sous une autre clé. */
+    missing: (cookId: string | null, stepId: string, chosen: MissingChosen) =>
+      start({ kind: 'missing', cookId, stepId, chosen, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
     leave: (cook: OtherCook) => start({ kind: 'leave', cookId: cook.cook_id, cook, key: nouvelleCle() }),
     /** « Je m'en vais » : `myCookId`, le cuisinier de ce téléphone que l'écran lu nomme. */
     leaveMyself: (myCookId: string) => start({ kind: 'leave', cookId: myCookId, cook: null, key: nouvelleCle() }),
