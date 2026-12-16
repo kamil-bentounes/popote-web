@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCharge, parseIncome } from './typedAmount'
+import { parseCharge, parseIncome, withDecimalComma } from './typedAmount'
 
 describe('parseIncome : un revenu net par mois, en euros entiers, de 0 à 99 999 € (spec du monde Budget, § 5.1 ; l’API, `RevenuDit`)', () => {
   it.each([
@@ -35,5 +35,21 @@ describe('parseCharge : le montant d’une charge, de 0,01 à 99 999 € (§ 5.2
 
   it.each(['0', '0,00', '-5', '100 000', '99 999,01', 'soixante', '12,345', ''])('refuse « %s »', (text) => {
     expect(parseCharge(text)).toBeNull()
+  })
+})
+
+describe('withDecimalComma : un montant de charge tapé avec un point pour les centimes, réécrit avec la virgule', () => {
+  it.each([
+    ['78.40', '78,40'],
+    [' 78.4 ', '78,4'],
+    ['1 200.50 €', '1 200,50 €'],
+  ])('« %s » se lit « %s »', (text, fixed) => {
+    expect(withDecimalComma(text)).toBe(fixed)
+    expect(parseCharge(fixed)).not.toBeNull()
+  })
+
+  // « 2.600 » : 2,60 € ou 2 600 € selon l'habitude, le point n'y est pas lu ; une virgule n'aiderait pas un montant hors bornes.
+  it.each(['2.600', '78,40', '78', '0.00', '100000.50', '78.40.1', '.40', ''])('rien pour « %s »', (text) => {
+    expect(withDecimalComma(text)).toBeNull()
   })
 })

@@ -46,25 +46,26 @@ export function BankStart({ use, bank, replacing }: { use: AccountUse; bank?: st
   }
   const pick = (from: Choosing) => (bank: BankProposal) =>
     bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: 'FR' }, from: { ...from, picked: bank.name } })
+  // Les clés, uniques parmi les enfants de `BankLayout`, refont le titre et la liste à chaque étape.
   switch (step.kind) {
     case 'bank':
       return (
         <BankLayout bubble={flow.bubble} heading={flow.heading}>
-          <StepTitle key="bank" focus={moved}>
+          <StepTitle key="title:bank" focus={moved}>
             {texts.bank.stepTitle}
           </StepTitle>
-          <BankList key="bank" group={null} labels={texts.bank} returnTo={step.picked} onPick={pick(step)} />
+          <BankList key="list:bank" group={null} labels={texts.bank} returnTo={step.picked} onPick={pick(step)} />
           <Later use={use} purpose={gesture} />
         </BankLayout>
       )
     case 'branch':
       return (
         <BankLayout bubble={texts.branch.bubble} heading={flow.heading} onBack={() => go({ kind: 'bank', picked: step.bank.name })}>
-          <StepTitle key="branch" focus={moved}>
+          <StepTitle key="title:branch" focus={moved}>
             {texts.branch.stepTitle}
           </StepTitle>
           <p className="px-1 text-note">{texts.branch.note(step.bank.name, step.bank.entities_count)}</p>
-          <BankList key={step.bank.name} group={step.bank.group?.name ?? step.bank.name} labels={texts.branch} returnTo={step.picked} onPick={pick(step)} />
+          <BankList key={`list:${step.bank.name}`} group={step.bank.group?.name ?? step.bank.name} labels={texts.branch} returnTo={step.picked} onPick={pick(step)} />
           <Later use={use} purpose={gesture} />
         </BankLayout>
       )

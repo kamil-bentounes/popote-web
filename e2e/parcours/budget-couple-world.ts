@@ -570,6 +570,7 @@ export class CoupleWorld {
       plan_version: this.planVersion,
       step: 'share',
       theme: null,
+      month: MONTH,
       share_rule: 'income',
       charges: structuredClone(this.plan),
       places,

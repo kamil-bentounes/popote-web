@@ -113,6 +113,8 @@ function fakeApi({
     suggestionRequests: [] as Sent[],
     /** Ce que le catalogue reconnaît de l'enseigne : la pharmacie, rangée en « Santé et loisirs ». */
     recognized: { theme: 6, suggested_code: 'pharmacy', suggested_name: 'Pharmacie' } as Pick<Suggestion, 'theme' | 'suggested_code' | 'suggested_name'>,
+    /** Le mois courant du foyer, que l'API rend avec la suggestion. */
+    month: '2026-12',
     /** Une charge « à moi » du même nom, d'un autre montant : l'API la rend avec `409 charge_existe`. */
     existingCharge: null as Charge | null,
     /** La charge du foyer que le libellé d'une dépense « pour le foyer » évoque ; nulle : à choisir. */
@@ -260,7 +262,7 @@ function fakeApi({
       if (known) return HttpResponse.json(known)
       const current = api.toSort.personal.find((one) => one.id === body.operation_id)
       if (current?.label?.kind !== 'unplanned') return problem(409, 'hors_pas_prevu')
-      const created: Suggestion = { id: body.id, operation_id: current.id, state: 'open', charge_id: null, ...api.recognized }
+      const created: Suggestion = { id: body.id, operation_id: current.id, state: 'open', charge_id: null, month: api.month, ...api.recognized }
       api.suggestions.set(created.id, created)
       return HttpResponse.json(created, { status: 201 })
     }),
@@ -929,6 +931,19 @@ describe('l’écran « À ranger »', () => {
       expect(within(row('CB BURGER EXPRESS 1121')).getByRole('button', { expanded: true })).toHaveFocus()
     })
 
+    it('arrivé d’un autre écran, l’opération déjà lue : le focus reste sur son étiquette, pas sur le contenu de la page', async () => {
+      const lunch = validated({ id: '00000000-0000-4000-8000-000000000b26', bank_label: 'CB BURGER EXPRESS 1121' })
+      fakeApi({ validated: [lunch] })
+      const { routeur } = mount()
+      await screen.findByText('CB BURGER EXPRESS 1121', {}, { timeout: 4000 })
+      // Une page sans lecture, le temps de quitter l'écran : les opérations lues restent dans le cache.
+      await routeur.navigate({ to: '/conditions' })
+      await waitFor(() => expect(screen.queryByText('CB BURGER EXPRESS 1121')).toBeNull())
+      await routeur.navigate({ to: '/budget/operations', search: { operation: lunch.id } })
+      await screen.findByText('CB BURGER EXPRESS 1121')
+      await waitFor(() => expect(within(row('CB BURGER EXPRESS 1121')).getByRole('button', { expanded: true })).toHaveFocus())
+    })
+
     it('le point du mois validé pendant que l’écran est ouvert : le refus de l’API (409) est dit, sans « Réessayer »', async () => {
       const late = validated({
         id: '00000000-0000-4000-8000-000000000b23',
@@ -1111,6 +1126,34 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     expect(api.sent[0]!.body).toEqual({ name: 'Soins <b>et</b> pharmacie', amount: { amount_cents: 12_000, currency: 'EUR' }, period: 'year', theme: 5, due_month: 3 })
   })
 
+  it('par trimestre, la prochaine se choisit parmi le mois du foyer et les deux suivants ; par an, les douze à partir de lui', async () => {
+    const api = fakeApi({ toSort: myPharmacy() })
+    api.month = '2027-11'
+    const { user } = mount()
+    await user.click(await inSuggestion('Modifier'))
+    const dueMonths = async () =>
+      within(within(await suggestion()).getByRole('group', { name: 'Elle tombe quand, la prochaine fois\u202f?' }))
+        .getAllByRole('radio')
+        .map((radio) => radio.parentElement?.textContent)
+    await user.click(within(await suggestion()).getByRole('radio', { name: 'Par trimestre' }))
+    expect(await dueMonths()).toEqual(['nov.', 'déc.', 'janv.'])
+    await user.click(within(await suggestion()).getByRole('radio', { name: 'déc.' }))
+    await user.click(within(await suggestion()).getByRole('radio', { name: 'Par an' }))
+    expect(await dueMonths()).toEqual(['nov.', 'déc.', 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.'])
+    expect(within(await suggestion()).getByRole('radio', { name: 'déc.' })).toHaveProperty('checked', true)
+  })
+
+  it('un montant aux centimes après un point (78.40) : le champ dit d’écrire la virgule, et rien ne part', async () => {
+    const { api, user } = await opens({ toSort: myPharmacy() })
+    await user.click(await inSuggestion('Modifier'))
+    const amount = within(await suggestion()).getByRole('textbox', { name: 'Combien\u202f?' })
+    await user.clear(amount)
+    await user.type(amount, '78.40')
+    await user.click(await inSuggestion('Valider'))
+    expect(within(await suggestion()).getByRole('alert').textContent).toBe('Écris les centimes après une virgule\u202f: 78,40.')
+    expect(api.sent).toEqual([])
+  })
+
   it('une enseigne que le catalogue ne connaît pas : « À nommer », la saisie ouverte, et rien ne part sans un nom, un montant et un thème', async () => {
     const api = fakeApi({ toSort: myPharmacy() })
     api.recognized = { theme: null, suggested_code: null, suggested_name: null }
@@ -1145,7 +1188,7 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
 
   it('une suggestion déjà écartée ne se repose pas', async () => {
     const api = fakeApi({ toSort: myPharmacy() })
-    api.suggestions.set('s1', { id: 's1', operation_id: pharmacy.id, state: 'dismissed', charge_id: null, ...api.recognized })
+    api.suggestions.set('s1', { id: 's1', operation_id: pharmacy.id, state: 'dismissed', charge_id: null, month: api.month, ...api.recognized })
     mount()
     await waitFor(() => expect(api.suggestionRequests).toHaveLength(1))
     await screen.findByText('CB PHARMACIE DES QUAIS')
@@ -1321,7 +1364,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     expect(api.sent.some(({ body }) => JSON.stringify(body).includes(GYM))).toBe(false)
   })
 
-  it('« Modifier » : une partie seulement de l’opération pour le foyer, jamais plus qu’elle', async () => {
+  it('« Modifier » : une partie seulement de l’opération pour le foyer, jamais plus qu’elle, ses centimes après une virgule', async () => {
     const { api, user } = await opens(toAnswer([groceries]))
     await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
     const recap = await recapOf('CB CARREFOUR MARKET')
@@ -1335,6 +1378,12 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     await user.type(amount, '50')
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
     expect(within(row('CB CARREFOUR MARKET')).getByText('Un montant de 0,01 à 41 €.')).toBeTruthy()
+    expect(advances(api)).toEqual([])
+
+    await user.clear(amount)
+    await user.type(amount, '20.50')
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
+    expect(within(row('CB CARREFOUR MARKET')).getByRole('alert').textContent).toBe('Écris les centimes après une virgule\u202f: 20,50.')
     expect(advances(api)).toEqual([])
 
     await user.clear(amount)

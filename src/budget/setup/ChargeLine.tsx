@@ -8,8 +8,9 @@ import { classes } from '../../ui/classes'
 import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
 import { Choices } from './Choices'
+import { dueChoices, upcomingDue } from './dueMonths'
 import { isOf } from './pills'
-import { parseCharge } from './typedAmount'
+import { chargeAmountError, parseCharge } from './typedAmount'
 import type { DraftWrite } from './useDraftWrites'
 import { send, type DraftWrites } from './send'
 import { WriteLine } from './WriteLine'
@@ -69,7 +70,9 @@ export function ChargeLine({
   const [newId] = useState(() => crypto.randomUUID())
   const [typed, setTyped] = useState(charge ? formatAmount(charge.amount.amount_cents) : '')
   const [period, setPeriod] = useState<Period>(charge?.period ?? (opened.kind === 'new' ? opened.pastille.period : 'month'))
-  const [due, setDue] = useState<number | null>(charge?.due_month ?? null)
+  // Une prochaine se choisit parmi les mois à venir du cycle : celle d'une charge rouverte s'y montre à sa place dans le cycle.
+  const shownDue = charge ? upcomingDue(charge.due_month, setup.month, charge.period) : null
+  const [due, setDue] = useState(shownDue)
   const [errors, setErrors] = useState({ amount: false, due: false, owner: false, loan: false })
   const loanRef = useRef<HTMLInputElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -125,12 +128,17 @@ export function ChargeLine({
       const change: ChargeChange = {
         ...(cents === charge.amount.amount_cents ? {} : { amount: euros(cents) }),
         ...(period === charge.period ? {} : { period }),
-        ...(dueMonth === charge.due_month ? {} : { due_month: dueMonth }),
+        ...(dueMonth === (period === charge.period ? shownDue : charge.due_month) ? {} : { due_month: dueMonth }),
       }
       if (Object.keys(change).length === 0) return onDone(charge.id)
       write = { kind: 'charge-change', id: charge.id, change, key: nouvelleCle() }
     }
     send(writes, write, true, onDone)
+  }
+
+  const choosePeriod = (next: Period) => {
+    setPeriod(next)
+    setDue((month) => upcomingDue(month, setup.month, next))
   }
 
   const submit = (event: FormEvent) => {
@@ -164,20 +172,20 @@ export function ChargeLine({
           inputMode="decimal"
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
-          erreur={errors.amount || failure?.status === 'invalid' ? texts.line.invalid : undefined}
+          erreur={errors.amount || failure?.status === 'invalid' ? chargeAmountError(typed) : undefined}
         />
       </form>
-        <Choices legend={texts.line.period} name={`${id}-period`} options={PERIODS.map((value) => ({ value, text: texts.line.periods[value] }))} value={period} onChange={setPeriod} />
+        <Choices legend={texts.line.period} name={`${id}-period`} options={PERIODS.map((value) => ({ value, text: texts.line.periods[value] }))} value={period} onChange={choosePeriod} />
         {period !== 'month' && (
           <Choices
             legend={texts.line.due}
             name={`${id}-due`}
-            options={texts.line.months.map((text, index) => ({ value: index + 1, text }))}
+            options={dueChoices(setup.month, period)}
             ref={dueRef}
             value={due}
             onChange={setDue}
             error={errors.due ? texts.line.dueMissing : undefined}
-            columns
+            columns={period === 'year'}
           />
         )}
         <div className="flex overflow-hidden rounded-[12px] border-[length:var(--trait-fin)] border-encre">
