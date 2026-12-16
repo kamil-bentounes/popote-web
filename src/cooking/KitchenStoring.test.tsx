@@ -394,7 +394,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('« Ne touche pas au placard » : rien n’est retiré, aucune correction ne part', async () => {
-    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2 }], uncountable: 0 }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const pantry = { items: [onions], uncountable: 0 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
     const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
@@ -411,7 +412,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('une ligne du placard corrigée part avec les barquettes', async () => {
-    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2 }], uncountable: 1 }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const pantry = { items: [onions], uncountable: 1 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
     const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
@@ -426,6 +428,32 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
 
     await waitFor(() =>
       expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [{ food_id: 'f-oignon', remaining: 3 }], touch_pantry: true }),
+    )
+  })
+
+  it('un liquide du placard se lit et se corrige en centilitres, et part en millilitres', async () => {
+    const coconutMilk = { food_id: 'f-coco', label: 'Lait de coco', measure: 'mass' as const, before: 800, after: 400, volume: true }
+    const pantry = { items: [coconutMilk], uncountable: 0 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    await user.click(within(card).getByRole('button', { name: 'Lait de coco\u202f: 80\u00a0cl, il en reste 40\u00a0cl' }))
+    const field = within(card).getByLabelText('Lait de coco : il en reste combien ?')
+    expect(field).toHaveValue('40')
+    await user.clear(field)
+    await user.type(field, '12,55')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(field).toHaveAccessibleDescription('En centilitres, de 0 à 10\u202f000, au dixième près.')
+    await user.clear(field)
+    await user.type(field, '12,5')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(within(card).getByRole('button', { name: 'Lait de coco\u202f: 80\u00a0cl, il en reste 12,5\u00a0cl' })).toHaveFocus()
+
+    await user.click(storeButton())
+
+    await waitFor(() =>
+      expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [{ food_id: 'f-coco', remaining: 125 }], touch_pantry: true }),
     )
   })
 

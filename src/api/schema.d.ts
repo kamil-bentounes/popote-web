@@ -14256,6 +14256,11 @@ export interface components {
              * @enum {string}
              */
             measure: "mass" | "count";
+            /**
+             * Volume
+             * @description Tout ce qui est compté au placard l'est en volume : `before`, `after` et la correction sont alors des millilitres (la liste compte un millilitre pour un gramme).
+             */
+            volume: boolean;
         };
         /** PantryLine */
         PantryLine: {

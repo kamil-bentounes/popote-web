@@ -240,6 +240,8 @@ export const kitchen = {
     remaining: (label: string) => `${label}\u202f: il en reste combien\u202f?`,
     keep: 'Garder',
     bounds: (max: string) => `Un nombre entier, de 0 à ${max}.`,
+    /** Proposé : un liquide se corrige en centilitres, la brique le dit ainsi. */
+    volumeBounds: (max: string) => `En centilitres, de 0 à ${max}, au dixième près.`,
     uncountable: (count: number) =>
       count > 1 ? `${count} ingrédients que je ne sais pas compter` : 'Un ingrédient que je ne sais pas compter',
     untouched: 'Ne touche pas au placard',

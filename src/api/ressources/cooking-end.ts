@@ -15,7 +15,7 @@ export type PantryCard = Schemas['PantryCard']
 export type PantryItem = Schemas['PantryItem']
 type PantryCorrection = Schemas['PantryCorrection']
 
-/** Ce qui reste d'un aliment au placard, dans la mesure de la carte (grammes ou pièces) : au plus, selon le contrat. */
+/** Ce qui reste d'un aliment au placard, dans la mesure de la carte (grammes, millilitres ou pièces) : au plus, selon le contrat. */
 export const PANTRY_REMAINING_MAX = 100_000
 
 /**
