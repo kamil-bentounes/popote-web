@@ -97,6 +97,7 @@ const etape = (step_id: string, cook_ref: number | null, start_min: number, dura
   recipe_ids: [recipe],
   start_min,
   temperature: null,
+  text: null,
 })
 const PLAN = {
   version: 'plan-1',
