@@ -6,6 +6,8 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { evenements } from '../../api/evenements'
+import { recentErrors } from '../../api/recent-errors'
 import { creeRouteur } from '../../router'
 import { compte } from '../../textes/compte'
 import { erreurs } from '../../textes/erreurs'
@@ -23,9 +25,14 @@ import { screenName } from './screens'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
 const serveur = setupServer()
+// Comme `main.tsx` : les dernières erreurs sont branchées avant tout écran.
+const unplugRecentErrors = recentErrors.listen(evenements)
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => serveur.resetHandlers())
-afterAll(() => serveur.close())
+afterAll(() => {
+  serveur.close()
+  unplugRecentErrors()
+})
 
 const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
@@ -745,19 +752,23 @@ describe('le détail d’un signalement (§ 10.2)', () => {
     expect(screen.queryByRole('button', { name: help.detail.add })).toBeNull()
   })
 
-  it('« Ajouter un mot » : vide refusé, 1 001 caractères refusés, 1 et 1 000 passent, chacun avec son identifiant et sa clé', async () => {
+  it('« Ajouter un mot » : vide refusé, 1 001 caractères refusés, 1 et 1 000 passent, chacun avec son identifiant et sa clé ; le focus revient au champ', async () => {
     api()
     const { words } = detail(report(2))
     const user = userEvent.setup()
     monte(`/reglages/aide/${reportId(2)}`)
     await addWord(user, '   ')
     expect(await wordField()).toHaveAccessibleDescription(help.detail.wordEmpty)
+    expect(await wordField()).toHaveFocus()
     await addWord(user, 'a'.repeat(1001))
     expect(await wordField()).toHaveAccessibleDescription(help.detail.wordTooLong)
+    expect(await wordField()).toHaveFocus()
     expect(words).toHaveLength(0)
     await addWord(user, '  ?  ')
     expect(await screen.findByText(help.detail.added)).toHaveRole('status')
     expect(await wordField()).toHaveValue('')
+    // Prêt pour un autre mot : le bouton retenu pendant l'envoi ne laisse pas le focus au corps de la page.
+    await waitFor(async () => expect(await wordField()).toHaveFocus())
     await addWord(user, 'b'.repeat(1000))
     await waitFor(() => expect(words).toHaveLength(2))
     expect(words.map(({ body }) => body)).toEqual([

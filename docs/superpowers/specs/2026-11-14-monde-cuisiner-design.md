@@ -109,8 +109,10 @@ rend.
   restent au placard. Une session rangée ne s'annule pas ; ses barquettes se gèrent dans le Frigo.
 - Une session appartient au foyer : chaque membre la voit et y agit. Elle garde qui a fait quoi.
 - **Pour quand.** Une session peut porter un jour (« c'est pour dimanche », dit à Popote, ou choisi dans « … ») :
-  elle s'appelle alors « Session de dimanche » ; sans jour, « Session du 15 nov. », le jour où elle est née. Le
-  jour ne bloque rien : on cuisine quand on veut.
+  elle s'appelle alors « Session de dimanche » ; sans jour, « Session du 15 nov. », le jour où elle est née. Un
+  jour hors de la semaine qui vient (passé, ou plus loin) se dit en date : « Session du 22 nov. », avec l'année si
+  ce n'est pas celle-ci. Dans une liste, deux sessions du même nom prennent l'heure où elles sont nées
+  (« Session du 16 déc., 11 h 40 »). Le jour ne bloque rien : on cuisine quand on veut.
 - **Une session oubliée.** En cuisine sans aucun geste depuis 12 heures, et sans minuteur en cours, elle passe en
   pause toute seule (une étape « sans toi » de plusieurs heures ne la met donc pas en pause). Au menu,
   aux courses ou prête sans aucun geste depuis 14 jours, la bulle propose : « **Toujours d'actualité ?** » avec
