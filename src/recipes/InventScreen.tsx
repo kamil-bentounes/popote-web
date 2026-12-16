@@ -1,4 +1,4 @@
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { getRouteApi, Link, useLocation, useRouter } from '@tanstack/react-router'
 import { useId, useState, type FormEvent } from 'react'
 import { WISH_MAX, type Scope } from '../api/ressources/recipe-drafts'
 import { Choices } from '../budget/setup/Choices'
@@ -27,6 +27,8 @@ const SCOPES: { value: Scope; text: string }[] = (['fridge', 'plus3', 'free'] as
  */
 export function InventScreen() {
   const navigate = route.useNavigate()
+  const router = useRouter()
+  const fromRecipes = useLocation({ select: (location) => location.state.fromRecipes === true })
   const fieldId = useId()
   const [scope, setScope] = useState<Scope>('fridge')
   const [wish, setWish] = useState('')
@@ -54,8 +56,14 @@ export function InventScreen() {
       <div className="relative z-10 mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 pb-32">
         <header className="flex items-center gap-2">
           <Link
-            to="/recettes/ajouter"
-            aria-label={texts.back}
+            to={fromRecipes ? '/recettes' : '/recettes/ajouter'}
+            aria-label={fromRecipes ? texts.backToRecipes : texts.back}
+            onClick={(event) => {
+              if (!fromRecipes) return
+              // L'historique rend la liste telle qu'on l'a quittée, avec sa recherche et ses filtres.
+              event.preventDefault()
+              router.history.back()
+            }}
             className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit"
           >
             <Fleche className="size-5 rotate-180" />

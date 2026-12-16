@@ -189,6 +189,20 @@ describe('le focus à la navigation', () => {
     expect(contenu()).toHaveFocus()
   })
 
+  it('passe à #contenu sans faire défiler la page : le bandeau du réseau, au-dessus du contenu, reste à l’écran', async () => {
+    const user = userEvent.setup()
+    monte('/inexistant')
+    await screen.findByRole('heading', { name: 'Page introuvable' })
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    await user.click(screen.getByRole('link', { name: 'Retour à l’accueil' }))
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
+    expect(contenu()).toHaveFocus()
+    // happy-dom ne fait rien défiler : on regarde comment le focus est demandé.
+    const surLeContenu = focus.mock.contexts.flatMap((element, rang) => (element === contenu() ? [focus.mock.calls[rang]] : []))
+    expect(surLeContenu).toEqual([[{ preventScroll: true }]])
+    focus.mockRestore()
+  })
+
   it('passe à #contenu au retour arrière dans l’historique', async () => {
     const { history } = monte('/entrer')
     await screen.findByRole('heading', { level: 1 })

@@ -20,11 +20,18 @@ const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household:
 const RECIPE = 'Gratin de courgettes. 800 g de courgettes, 150 g de chèvre. Coupe, mélange, enfourne 40 minutes à 180 °C.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
+// Popote répond ; `resting()` la met au repos (P9).
+const AVAILABLE = { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }
+const resting = () => serveur.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...AVAILABLE, available: false, mode: 'rest' })))
+
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   onlineManager.setOnline(true)
-  serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
+  serveur.use(
+    http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    http.get(`${API}/assistant/limite`, () => HttpResponse.json(AVAILABLE)),
+  )
 })
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
@@ -346,6 +353,27 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
 
     await waitFor(() => expect(read(bubble())).toBe('Trop de demandes. Réessaie dans 30 secondes.'))
     expect(routeur.state.location.pathname).toBe('/recettes/ajouter')
+  })
+
+  it('Popote au repos : elle le dit dès l’arrivée, les quatre chemins n’ouvrent rien, et « L’écrire moi-même » passe devant', async () => {
+    resting()
+    const api = fakeApi()
+    const { user, routeur, container } = await opens()
+
+    await waitFor(() => expect(read(bubble())).toBe('Je me repose. Je ne lis plus de recette pour l’instant : tu peux l’écrire toi-même.'))
+    for (const tile of ['Coller un texte', 'Prendre en photo', 'Un lien', 'La dicter']) {
+      expect(button(tile)).toHaveAttribute('aria-disabled', 'true')
+      await user.click(button(tile))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    }
+    expect(screen.queryByRole('link', { name: 'Invente-moi une recette' })).not.toBeInTheDocument()
+    expect(button('L’écrire moi-même')).toHaveClass('bouton')
+    expect(await verifieAxe(container)).toEqual([])
+
+    await user.click(button('L’écrire moi-même'))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${api.opened[0]!.id}`))
+    expect(api.readings).toEqual([])
   })
 })
 
@@ -673,6 +701,22 @@ describe('Prendre en photo', () => {
     expect(pages(sheet)).toEqual(['Page 1', 'Page 2'])
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter une photo' }))
     expect(choose).toHaveBeenCalledOnce()
+  })
+
+  it('au clavier, « Retirer » pose le focus sur la page d’à côté, puis sur « Ajouter une photo » quand il n’en reste plus', async () => {
+    fakeApi()
+    const { user } = await opens()
+    const sheet = await photograph(user)
+    await user.upload(picker(sheet), taken('page-1.jpg', 'page-2.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2']))
+
+    within(sheet).getByRole('button', { name: 'Retirer la page 2' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Retirer la page 1' })).toHaveFocus())
+
+    await user.keyboard('{Enter}')
+    expect(pages(sheet)).toEqual([])
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Ajouter une photo' })).toHaveFocus())
   })
 
   it('une photo illisible ou trop lourde le dit et n’est pas ajoutée ; des photos trop lourdes ensemble aussi', async () => {

@@ -17,9 +17,10 @@ import { useEditing } from './useEditing'
 /**
  * La ligne « Charges à deux » (spec du monde Budget, § 12 et § 12.1) : combien, et leur total par mois, puis la liste par thème avec
  * les pastilles du § 5.2. Sur un budget posé, chaque changement s'écrit tout de suite et devient une proposition à l'autre si elle a
- * déjà dit « D'accord » (l'API le décide) ; tant qu'une proposition attend, la liste ne s'ouvre pas. `waiting` : ce qu'elle dit alors.
+ * déjà dit « D'accord » (l'API le décide) ; tant qu'une proposition attend, la liste ne s'ouvre pas. `waiting` : ce qu'elle dit alors,
+ * et `proposed` : le plan porte déjà les charges proposées.
  */
-export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
+export function SharedChargesSetting({ setup, waiting, proposed }: { setup: Setup; waiting: string | null; proposed: boolean }) {
   const { editing, opener, open, close, dismiss } = useEditing()
   const writes = useDraftWrites()
   const waitingLine = useRef<HTMLParagraphElement>(null)
@@ -33,11 +34,12 @@ export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting
     if (interrupted) waitingLine.current?.focus()
   }, [interrupted])
   const shared = setup.charges.filter((charge) => charge.scope === 'shared')
+  const summary = shared.length === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared.length, formatAmount(setup.totals.shared.amount_cents))
 
   return (
     <SettingRow
       name={texts.sharedCharges.name}
-      summary={shared.length === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared.length, formatAmount(setup.totals.shared.amount_cents))}
+      summary={proposed ? texts.proposed(summary) : summary}
       disclosure={
         waiting === null
           ? {

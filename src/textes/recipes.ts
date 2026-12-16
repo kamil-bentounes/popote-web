@@ -34,6 +34,12 @@ export const recipes = {
     searched: { strong: 'Rien ne correspond.', after: ' Cherche autrement, ou demande-moi d’inventer.' },
     none: { strong: 'Pas encore de recette.', after: ' Ajoute la première, ou demande-moi d’en inventer une.' },
   } satisfies Record<EmptyReason, Phrase>,
+  // Proposé : au repos (P9), Popote n'invente plus, la bulle ne le propose pas.
+  nothingResting: {
+    filtered: { strong: 'Rien ne correspond.', after: ' Enlève un filtre.' },
+    searched: { strong: 'Rien ne correspond.', after: ' Cherche autrement.' },
+    none: { strong: 'Pas encore de recette.', after: ' Ajoute la première.' },
+  } satisfies Record<EmptyReason, Phrase>,
   add: 'Ajouter une recette',
   invent: 'Inventer une recette',
 } as const

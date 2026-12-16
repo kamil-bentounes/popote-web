@@ -21,7 +21,7 @@ function DraftGone() {
   useEffect(() => void (document.title = navigation.titreBrouillonIntrouvable), [])
   const back = (
     <Link to="/recettes" className="lien">
-      {texts.gone.back}
+      {texts.backToRecipes}
     </Link>
   )
   return <ContenuIntrouvable titre={texts.gone.title} aide={texts.gone.help} retour={back} />

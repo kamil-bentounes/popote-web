@@ -36,6 +36,13 @@ describe('phraseDErreur, pour une erreur de l’API', () => {
     })
   })
 
+  it('un budget en pause se dit, sans proposer de réessayer : il reprend quand le foyer est de nouveau à deux', () => {
+    expect(phraseDErreur(api({ status: 409, type: `${BASE}plan_en_pause` }))).toMatchObject({
+      phrase: 'Le budget est en pause\u202f: il reprend quand vous serez deux.',
+      rejouable: false,
+    })
+  })
+
   it('un `type` inconnu retombe sur la phrase de sa classe de statut', () => {
     expect(phraseDErreur(api({ status: 500, type: `${BASE}code_jamais_vu` })).phrase).toBe(erreurs.serveur)
     expect(phraseDErreur(api({ status: 503, type: `${BASE}code_jamais_vu` })).phrase).toBe(erreurs.serveur)

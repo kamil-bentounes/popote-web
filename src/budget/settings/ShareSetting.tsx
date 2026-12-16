@@ -23,9 +23,10 @@ interface ShareSend {
 /**
  * La ligne Partage (spec du monde Budget, § 12 et § 12.1) : la règle et la part de chacun, puis la carte du § 5.4 pour la changer.
  * Sur un budget posé, la changer est une proposition à l'autre (l'API le décide) ; tant qu'une proposition attend, rien ne se change
- * ici. `waiting` : ce que la ligne dit alors. En pause (§ 11.5), la ligne ne dit plus les parts : à un seul, il n'y a rien à partager.
+ * ici. `waiting` : ce que la ligne dit alors, et `proposed` : le plan porte déjà la règle ou les parts proposées. En pause (§ 11.5), la
+ * ligne ne dit plus les parts : à un seul, il n'y a rien à partager.
  */
-export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
+export function ShareSetting({ setup, waiting, proposed }: { setup: Setup; waiting: string | null; proposed: boolean }) {
   const queryClient = useQueryClient()
   const { editing, opener, row, open, close } = useEditing(waiting === null)
   const settings = useBudgetSettings()
@@ -54,7 +55,7 @@ export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string
     <SettingRow
       ref={row}
       name={texts.share.name}
-      summary={setup.state === 'paused' ? undefined : <ShareSummary setup={setup} savedBps={savedBps} />}
+      summary={setup.state === 'paused' ? undefined : <ShareSummary setup={setup} savedBps={savedBps} proposed={proposed} />}
       disclosure={waiting === null ? { open: editing, onToggle: editing ? close : open, opener } : undefined}
       panel={panel}
     >
@@ -71,11 +72,12 @@ function firstShareOf(settings: BudgetSettings | undefined): number | null | und
 }
 
 /** « Selon les revenus : Sam 65 %, Léa 35 % » : les parts que l'API rend pour la règle du plan ; sans elles, la règle seule. */
-function ShareSummary({ setup, savedBps }: { setup: Setup; savedBps: number | null | undefined }) {
+function ShareSummary({ setup, savedBps, proposed }: { setup: Setup; savedBps: number | null | undefined; proposed: boolean }) {
   const { data } = useQuery({ ...shareOptionsOf(setup.plan_version, savedBps ?? null), enabled: savedBps !== undefined })
   if (setup.share_rule === null) return null
   const option = data?.rules.find((candidate) => candidate.rule === setup.share_rule && candidate.available)
-  return <>{texts.share.summary(budgetSetup.share.rules[setup.share_rule], option ? percentsOf(option, setup) : null)}</>
+  const summary = texts.share.summary(budgetSetup.share.rules[setup.share_rule], option ? percentsOf(option, setup) : null)
+  return <>{proposed ? texts.proposed(summary) : summary}</>
 }
 
 /** La part de chacun dans la somme versée, la sienne d'abord, en pour cent entiers qui font 100 : la dernière prend le reste de l'arrondi. */

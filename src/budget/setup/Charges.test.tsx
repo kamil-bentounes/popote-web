@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Setup } from '../../api/ressources/budget-setup'
+import type { Charge, Setup } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
 import { catalog, charge, chargesDraft, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, tonesIn } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, SAM, type Sent } from '../../test/budget-setup'
@@ -391,6 +391,52 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       ['DELETE', `/budget/charges/${charge().id}`, null],
     ])
     await waitFor(() => expect(totals()).toBe('À deux, par mois 0 € À toi, par mois 60 €'))
+  })
+
+  describe('une pastille déjà dite par l’autre', () => {
+    const fuel = (overrides: Partial<Charge>) => charge({ label: 'Essence', code: 'fuel', theme: 3, nature: 'post', ...overrides })
+    const LEA_FUEL = fuel({ id: '00000000-0000-4000-8000-0000000000f1', scope: 'seat', owner_seat_id: LEA_SEAT, amount: euros(12_000) })
+
+    it('rouverte, la charge de Léa dit qu’« À moi » la lui reprend ; « En ajouter une autre » en pose une à soi, à côté de la sienne', async () => {
+      const { api, user } = await opens(chargesDraft({ theme: 3, charges: [LEA_FUEL] }))
+      await user.click(pill('Essence 120 €, à Léa, cochée'))
+      expect(within(line('Essence')).getByText(/la lui reprend/).textContent).toBe('C’est celle de Léa\u202f: «\u202fÀ moi\u202f» la lui reprend.')
+      await user.click(within(line('Essence')).getByRole('button', { name: 'En ajouter une autre' }))
+      // Léa a déjà la sienne : la ligne neuve ne la lui propose pas, l'API y reconnaîtrait la même.
+      expect(within(line('Essence')).getAllByRole('button', { name: /^À / }).map((button) => button.textContent)).toEqual(['À deux', 'À moi'])
+      expect(document.activeElement).toBe(amount('Essence'))
+      await user.type(amount('Essence'), '40')
+      await user.click(within(line('Essence')).getByRole('button', { name: 'À moi' }))
+      await within(card()).findByRole('button', { name: named('Essence 40 €, à toi, cochée') })
+      expect(pills().filter((name) => name.startsWith('Essence'))).toEqual(['Essence 120 €, à Léa, cochée', 'Essence 40 €, à toi, cochée'])
+      expect(charges(api).map(({ method, body }) => [method, body])).toEqual([
+        ['POST', expect.objectContaining({ code: 'fuel', theme: 3, scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(4_000) })],
+      ])
+    })
+
+    it('dite à deux, à soi et à Léa : plus rien à ajouter, et la sienne ne dit pas qu’elle se reprend', async () => {
+      const { user } = await opens(
+        chargesDraft({
+          theme: 3,
+          charges: [fuel({ amount: euros(9_000) }), fuel({ id: '00000000-0000-4000-8000-0000000000f2', scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(3_000) }), LEA_FUEL],
+        }),
+      )
+      await user.click(pill('Essence 30 €, à toi, cochée'))
+      expect(within(line('Essence')).queryByRole('button', { name: 'En ajouter une autre' })).toBeNull()
+      expect(within(line('Essence')).queryByText(/la lui reprend/)).toBeNull()
+    })
+  })
+
+  it('« Loyer ou crédit » ouvert : le focus va d’abord à « Loyer, ou crédit ? », puis à la première réponse qui manque', async () => {
+    const { user } = await opens()
+    await user.click(pill('Loyer ou crédit'))
+    const kind = within(line('Loyer ou crédit')).getByRole('group', { name: 'Loyer, ou crédit\u202f?' })
+    expect(document.activeElement).toBe(within(kind).getByRole('radio', { name: 'Loyer' }))
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    expect(document.activeElement).toBe(within(kind).getByRole('radio', { name: 'Loyer' }))
+    await user.click(within(kind).getByRole('radio', { name: 'Crédit' }))
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    expect(document.activeElement).toBe(amount('Loyer ou crédit'))
   })
 
   it('deux « Assurance auto » de montants différents restent deux charges, et chacune se corrige seule', async () => {
