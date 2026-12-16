@@ -35,7 +35,9 @@ type Attempt =
  * pas dire qu'elle a abouti), `conflict` (le serveur a refusé sur un état qu'il rend à jour).
  */
 export type EatenStep =
-  | { name: 'sending' | 'checking' | 'uncertain' | 'unverified' | 'refused' | 'noted' | 'cancelled' | 'not-cancelled' }
+  | { name: 'sending' | 'checking' | 'uncertain' | 'unverified' | 'refused' | 'noted' | 'not-cancelled' }
+  /** `lostMeals` : les repas où les parts rendues étaient prévues, pris entre-temps ; inconnus quand seule P1 relue a pu le dire. */
+  | { name: 'cancelled'; lostMeals: MealEntryCancelled['lost_meals'] }
   | { name: 'pending'; write: Attempt['write'] }
   | { name: 'conflict'; code: string; taker: string | null }
 
@@ -98,7 +100,7 @@ export function useEaten(state: Today | undefined) {
       (fresh) => {
         const shown = fresh.meal_row.last_entry?.id === attempt.entry.id
         if (note) settle(attempt, { name: shown ? 'noted' : 'uncertain' })
-        else settle(attempt, { name: shown ? 'not-cancelled' : 'cancelled' })
+        else settle(attempt, shown ? { name: 'not-cancelled' } : { name: 'cancelled', lostMeals: [] })
       },
       () => settle(attempt, { name: note ? 'unverified' : 'not-cancelled' }),
     )
@@ -108,7 +110,7 @@ export function useEaten(state: Today | undefined) {
     start(attempt, { name: 'sending' })
     const note = attempt.write === 'note'
     mutation.mutate(attempt, {
-      onSuccess: () => settle(attempt, { name: note ? 'noted' : 'cancelled' }),
+      onSuccess: (result) => settle(attempt, 'restored_planned' in result ? { name: 'cancelled', lostMeals: result.lost_meals } : { name: 'noted' }),
       onError: (error) => {
         if (error instanceof MealConflict) {
           // La dernière part prise par l'autre membre ne se dit qu'à qui voulait manger le plat prévu.

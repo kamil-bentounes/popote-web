@@ -19338,6 +19338,11 @@ export interface components {
              * @description Les oublis fréquents sans aucune charge déjà posée dans le foyer, les annuelles d'abord.
              */
             forgotten: components["schemas"]["Oubli"][];
+            /**
+             * Month
+             * @description Le mois courant du foyer, à Paris : la prochaine échéance d'une charge par trimestre ou par an se choisit parmi ce mois-ci et les suivants du cycle (3 ou 12 mois).
+             */
+            month: string;
             /** Places */
             places: components["schemas"]["Place"][];
             /**
@@ -20344,6 +20349,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Month
+             * @description Le mois courant du foyer, à Paris : la prochaine échéance d'une charge par trimestre ou par an se choisit parmi ce mois-ci et les suivants du cycle (3 ou 12 mois).
+             */
+            month: string;
             /**
              * Operation Id
              * Format: uuid

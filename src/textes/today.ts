@@ -8,6 +8,7 @@ const moment = { lunch: 'ce midi', dinner: 'ce soir' } as const satisfies Record
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 const plurals = new Intl.PluralRules('fr')
 const number = new Intl.NumberFormat('fr-FR')
+const list = new Intl.ListFormat('fr', { type: 'conjunction' })
 // Les valeurs nutritives, au dixième comme l'API les donne.
 const tenth = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 /** « 1 part », « 1 200 parts » */
@@ -95,6 +96,8 @@ export const today = {
     cancel: 'Annuler',
     cancelMeal: 'Annuler le repas',
     cancelDessert: 'Annuler le dessert',
+    /** Les parts du frigo mangées en plus (« + Manger autre chose en plus ») ne sont pas un dessert (proposé). */
+    cancelPortions: (count: number) => (single(count) ? 'Annuler la part en plus' : `Annuler les ${number.format(count)} parts en plus`),
     checking: 'Je vérifie…',
     unsure: 'Pas sûr que ce soit noté.',
     refused: 'Pas noté.',
@@ -112,7 +115,19 @@ export const today = {
     lastPortionTaken: (name: string): Phrase => ({ strong: `${name} vient de prendre la dernière part.` }),
     other: 'Autre chose\u202f?',
     close: 'Fermer',
-    cancelled: undone,
+    /**
+     * § 10 de la spec Semaine : chaque part annulée retrouve le repas où elle était prévue, sauf s'il a été pris entre-temps ; elle
+     * revient alors libre, et la bulle le dit (proposé). `moments` : ces repas, « demain soir », chacun une fois.
+     */
+    cancelled: (freed: number, moments: readonly string[]): Phrase =>
+      freed === 0
+        ? undone
+        : {
+            ...undone,
+            after: ` ${single(freed) ? 'Une part revient libre' : `${number.format(freed)} parts reviennent libres`}\u202f: ${
+              single(freed) ? 'le repas prévu' : 'les repas prévus'
+            } ${list.format(moments)} ${single(freed) ? 'a changé' : 'ont changé'} entre-temps.`,
+          },
     /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
     notCancelled: didNotWork,
     proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué\u202f!', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),

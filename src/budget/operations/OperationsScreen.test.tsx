@@ -929,6 +929,19 @@ describe('l’écran « À ranger »', () => {
       expect(within(row('CB BURGER EXPRESS 1121')).getByRole('button', { expanded: true })).toHaveFocus()
     })
 
+    it('arrivé d’un autre écran, l’opération déjà lue : le focus reste sur son étiquette, pas sur le contenu de la page', async () => {
+      const lunch = validated({ id: '00000000-0000-4000-8000-000000000b26', bank_label: 'CB BURGER EXPRESS 1121' })
+      fakeApi({ validated: [lunch] })
+      const { routeur } = mount()
+      await screen.findByText('CB BURGER EXPRESS 1121', {}, { timeout: 4000 })
+      // Une page sans lecture, le temps de quitter l'écran : les opérations lues restent dans le cache.
+      await routeur.navigate({ to: '/conditions' })
+      await waitFor(() => expect(screen.queryByText('CB BURGER EXPRESS 1121')).toBeNull())
+      await routeur.navigate({ to: '/budget/operations', search: { operation: lunch.id } })
+      await screen.findByText('CB BURGER EXPRESS 1121')
+      await waitFor(() => expect(within(row('CB BURGER EXPRESS 1121')).getByRole('button', { expanded: true })).toHaveFocus())
+    })
+
     it('le point du mois validé pendant que l’écran est ouvert : le refus de l’API (409) est dit, sans « Réessayer »', async () => {
       const late = validated({
         id: '00000000-0000-4000-8000-000000000b23',

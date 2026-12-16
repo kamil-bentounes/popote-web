@@ -11,7 +11,7 @@ export const legal = {
   contact: CONTACT,
   publisher: PUBLISHER,
   back: 'Retour à Popote',
-  updated: 'Mis à jour le 14 décembre 2026.',
+  updated: 'Mis à jour le 16 décembre 2026.',
 
   privacy: {
     title: 'Confidentialité',
@@ -143,7 +143,7 @@ export const legal = {
         'Popote lit 90 jours d’historique au branchement, puis les nouvelles opérations. Ce que la banque envoie brut est effacé le jour même.',
         'Popote ne garde jamais ton IBAN, le nom du titulaire, ni les comptes de ceux qui te paient ou que tu paies\u202f: seulement les 4 derniers chiffres du compte. Les secrets d’accès à la banque sont chiffrés.',
         'Les opérations sont gardées 12 mois, puis effacées. Restent les totaux du compte joint, par mois et par poste.',
-        'Débrancher, quand tu veux, dans Budget › Réglages. Le compte joint\u202f: la lecture s’arrête, ce qui n’est pas rangé est effacé, ce qui est rangé reste. Un compte perso\u202f: tout est effacé tout de suite.',
+        'Débrancher, quand tu veux, dans Budget › Réglages. Le compte joint\u202f: la lecture s’arrête, ce qui n’est pas validé est effacé, ce qui est validé reste. Changer de banque fait de même pour l’ancienne. Un compte perso\u202f: tout est effacé tout de suite.',
         'Si tu supprimes ton compte ou quittes le foyer\u202f: tes accords sont coupés, tes comptes perso effacés.',
       ],
     },

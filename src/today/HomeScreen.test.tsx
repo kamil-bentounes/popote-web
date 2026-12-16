@@ -10,7 +10,7 @@ import { todayState } from '../test/today'
 
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 const LASAGNES = { name: 'Lasagnes aux légumes', short_name: 'lasagnes', image_id: null, portion_id: '00000000-0000-4000-8000-0000000000d1' }
-const ENTRY = { id: '00000000-0000-4000-8000-0000000000e1', version: 1, kind: 'meal' as const, estimated: false }
+const ENTRY = { id: '00000000-0000-4000-8000-0000000000e1', version: 1, kind: 'meal' as const, estimated: false, portions: 0 }
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
