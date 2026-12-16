@@ -302,13 +302,20 @@ export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =
     }),
   )
 
-/** Un cuisinier revient (« Je suis là ! ») : le plan se refait avec lui ; une session en pause le reste, « Reprendre » la relance. */
-export const sendArrival = (id: string, cookId: string, key: CleIdempotence) =>
-  lit(
-    client.POST('/api/v1/cooking-sessions/{id}/cooks/{cook_id}/arrivals', {
-      params: { path: { id, cook_id: cookId }, header: { 'Idempotency-Key': key } },
-    }),
-  )
+/**
+ * « Je suis là ! » de qui tient le téléphone : son cuisinier revient, ou il entre dans l'équipage s'il n'y était pas (laissé éteint
+ * dans « Qui cuisine ? »). Le plan se refait avec lui ; une session en pause le reste, « Reprendre » la relance. Quatre cuisiniers
+ * déjà dans la session : `crew_full`.
+ */
+export async function sendArrival(id: string, key: CleIdempotence): Promise<'arrived' | 'crew_full'> {
+  try {
+    await lit(client.POST('/api/v1/cooking-sessions/{id}/arrivals', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+    return 'arrived'
+  } catch (error) {
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'equipage_complet') return 'crew_full'
+    throw error
+  }
+}
 
 /** L'écoute mains libres de la session : tenue par cet appareil, ou prise par un autre (`personId` : mon compte ailleurs, ou l'autre). */
 export type HandsFreeLease = { kind: 'held' } | { kind: 'taken'; personId: string }

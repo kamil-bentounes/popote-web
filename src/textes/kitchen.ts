@@ -249,6 +249,8 @@ export const kitchen = {
     /** Proposé : la spec ne dit ni le minuteur lancé, ni le refus de l'API (« arrêtes-en un » : à l'écran, on le sort). */
     timer: (duration: string): Phrase => ({ strong: `C’est parti pour ${duration}.` }),
     tooManyTimers: { strong: 'Dix minuteurs tournent déjà\u202f:', after: ' sors-en un d’abord.' } satisfies Phrase,
+    // Proposé : la spec ne dit pas « Je suis là ! » dans une cuisine qui a déjà ses quatre cuisiniers.
+    crewFull: { strong: 'La cuisine est complète\u202f:', after: ' quatre cuisiniers au plus.' } satisfies Phrase,
     // Proposé : la spec ne dit ni l'annulation faite, ni l'annulation refusée, ni l'envoi qui échoue.
     undone: { strong: `Ton ${quoted('Fait')} est annulé.` } satisfies Phrase,
     tooLate: { strong: 'Trop tard pour annuler\u202f:', after: ' la suite est déjà donnée.' } satisfies Phrase,
