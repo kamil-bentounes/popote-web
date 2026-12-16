@@ -77,7 +77,8 @@ const FICHE = {
  * L'écran de cuisine de Sam : une étape fusionnée, Léa au riz, un minuteur au four et un minuteur à la demande. Aucun ne sonne :
  * l'alarme couvrirait l'écran (`KitchenAlarms`).
  */
-const cuisine = ({ state = 'cooking', finishIn = 80 } = {}) => {
+type Ingredient = { food: { id: string; name: string } | null; quantity: number | null; unit: string | null; recipe_id: string; text: string }
+const cuisine = ({ state = 'cooking', finishIn = 80, ingredients = [] as Ingredient[] } = {}) => {
   const now = Date.now()
   return {
     session_state: state,
@@ -91,7 +92,7 @@ const cuisine = ({ state = 'cooking', finishIn = 80 } = {}) => {
       temperature: null,
       recipe_ids: [CURRY, LASAGNES],
       passable: true,
-      ingredients: [],
+      ingredients,
       given_at: new Date(now).toISOString(),
     },
     waiting_for: [],
@@ -107,6 +108,20 @@ const cuisine = ({ state = 'cooking', finishIn = 80 } = {}) => {
     undoable_dones: [],
     server_now: new Date(now).toISOString(),
   }
+}
+
+// « Il me manque un ingrédient » : un remplaçant, et les lasagnes à retirer sans lui (§ 9.4).
+const MANQUE = {
+  outcome: 'options',
+  food_id: 'a2',
+  step_id: `${CURRY}:2`,
+  recipe_ids: [LASAGNES],
+  replacement: { food_id: 'a9', name: 'Pois chiches secs', quantities: [{ amount: 160, unit: 'g' }] },
+  can_continue_without: false,
+  can_drop_recipe: true,
+  allergies_known: false,
+  state: 'cooking',
+  finished: null,
 }
 
 // Ce que « … » lit à son ouverture : les appareils qu'on peut dire pris.
@@ -131,6 +146,7 @@ async function simuleLApi(page: Page, ecran: () => ReturnType<typeof cuisine> = 
     if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) return route.fulfill({ json: ecran(), headers: { ETag: `"k${Date.now()}"` } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/gestures`) return route.fulfill({ json: { step_id: `${CURRY}:2`, done_at: new Date().toISOString() } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: EQUIPAGE })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/problems`) return route.fulfill({ json: MANQUE })
     if (pathname === `/api/v1/cooking-sessions/${ID}/stop-preview`)
       return route.fulfill({ json: { recipes: [{ recipe_id: CURRY, started: true }], pantry: { items: [], uncountable: [] } } })
     if (pathname === `/api/v1/recipes/${CURRY}`) return route.fulfill({ json: FICHE })
@@ -267,6 +283,26 @@ test('« Un souci » : « C’est raté », puis sa question, aérés sous le ti
   await feuilleAeree(feuille)
   await verifieLaPage(page)
   await capture(page, info, 'cuisine-souci.png')
+})
+
+test('« Un souci » : « Il me manque un ingrédient », lequel, puis ce qu’on peut faire, aérés sous le titre ; axe', async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'sur PC, l’écran est déjà partagé : cuisiner-pc.spec.ts')
+  const pois = { food: { id: 'a2', name: 'Pois chiches' }, quantity: 400, unit: 'g', recipe_id: CURRY, text: '400 g de pois chiches' }
+  await simuleLApi(page, () => cuisine({ ingredients: [pois] }))
+  await page.goto(`/cuisiner/session/${ID}/cuisine`)
+  await page.getByRole('button', { name: /^Un souci/ }).click()
+  const feuille = page.getByRole('dialog', { name: 'Un souci' })
+  await feuille.getByRole('button', { name: 'Il me manque un ingrédient' }).click()
+  await expect(feuille.getByRole('button', { name: 'Pois chiches' })).toBeFocused()
+  await feuilleAeree(feuille)
+  await verifieLaPage(page)
+
+  await feuille.getByRole('button', { name: 'Pois chiches' }).click()
+  await expect(feuille.getByRole('button', { name: 'D’accord' })).toBeFocused()
+  await expect(feuille.getByRole('button', { name: 'Enlever du menu' })).toBeVisible()
+  await feuilleAeree(feuille)
+  await verifieLaPage(page)
+  await capture(page, info, 'cuisine-manque.png')
 })
 
 test('« Arrêter la session » : sa question, focalisée, aérée sous le titre ; axe', async ({ page }, info) => {
