@@ -16,15 +16,21 @@ const STOCK: Partial<Record<DishPortion['state'], Pick<StockDishChoice, 'locatio
   taken_out: { location: 'frigo', state: 'decongelee' },
 }
 
+/** Les valeurs d'une part du stock ; `null` quand sa recette n'en avait pas au dressage : ses zéros ne disent rien. */
+export type StockValues = { kcal: number; protein: number; estimated: boolean } | null
+
 /**
  * Le plat du stock à noter, désigné par la part que la semaine proposait, et ses valeurs. Le serveur choisit la part qu'il prend parmi
  * celles du même plat, au même lieu et dans le même état. Rien si cette part n'est plus là ou ne se mange plus.
  */
-export function stockDishOf(detail: DishDetail, portionId: string): { dish: StockDishChoice; kcal: number; protein: number } | null {
+export function stockDishOf(detail: DishDetail, portionId: string): { dish: StockDishChoice; values: StockValues } | null {
   const portion = detail.portions.find((candidate) => candidate.portion_id === portionId)
   const where = portion?.allowed.eat ? STOCK[portion.state] : undefined
   if (portion === undefined || where === undefined) return null
-  return { dish: { recipe_id: detail.dish.recipe_id, label: detail.dish.label, ...where }, kcal: Math.round(portion.kcal), protein: Math.round(portion.protein_g) }
+  const values = portion.values_unknown
+    ? null
+    : { kcal: Math.round(portion.kcal), protein: Math.round(portion.protein_g), estimated: portion.values_estimated }
+  return { dish: { recipe_id: detail.dish.recipe_id, label: detail.dish.label, ...where }, values }
 }
 
 /** § 5.5 : la bulle d'un autre plat noté, avec l'énergie de trop, s'il y en a. */

@@ -7,7 +7,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { focusOnMount } from '../ui/focusOnMount'
-import { otherDishes, stockDishOf } from './other'
+import { otherDishes, stockDishOf, type StockValues } from './other'
 import { Bubble, Dots, PopoteSheet } from './PopoteSheet'
 
 const words = texts.other
@@ -101,7 +101,7 @@ export function OtherSheet({
             <Dots />
           ) : (
             <Bubble from="popote">
-              <StrongPhrase phrase={words.recap(chosen.dish.short_name, stock.kcal, stock.protein, state.meal)} />
+              <Recap dish={chosen.dish.short_name} values={stock.values} meal={state.meal} />
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {/* La feuille se ferme à la note : un second appui avant sa disparition ne note rien. */}
                 <Button ref={focusOnMount} size="petit" variant="jaune" pause={held} onClick={() => open && onNote(stock.dish)}>
@@ -116,5 +116,22 @@ export function OtherSheet({
         </>
       )}
     </PopoteSheet>
+  )
+}
+
+/** Le récapitulatif du plat choisi : la pastille « estimé » suit son nom quand ses valeurs sont estimées (§ 5.4). */
+function Recap({ dish, values, meal }: { dish: string; values: StockValues; meal: Today['meal'] }) {
+  const recap = words.recap(dish, values, meal)
+  return (
+    <>
+      <strong>{recap.strong}</strong>
+      {values?.estimated === true && (
+        <>
+          {' '}
+          <span className="pastille">{words.estimated}</span>
+        </>
+      )}
+      {recap.after}
+    </>
   )
 }

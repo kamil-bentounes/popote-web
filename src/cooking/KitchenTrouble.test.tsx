@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KITCHEN_POLL_MS, type OtherCook } from '../api/ressources/cooking-kitchen'
+import { KITCHEN_POLL_MS, type OtherCard, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
@@ -217,11 +217,58 @@ describe('le plan qui se refait sans un cuisinier (§ 11.4)', () => {
     await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 30.'))
   })
 
+  // L'autre le dit de son téléphone : celui-ci l'apprend à la relecture, et la bulle le dit comme s'il l'avait dit d'ici (§ 11.4).
+  it('Léa s’en va de son téléphone : le mien le dit à la relecture, avec la nouvelle fin', async () => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [lea] }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [], finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 30.'))
+    expect(api.departures).toEqual([])
+  })
+
+  it.each<[OtherCard, string]>([
+    [{ step_id: 'l1', label_code: null, text: 'Prépare la sauce.' }, 'Prépare la sauce.'],
+    [{ step_id: 'l1', label_code: 'preheat', text: null }, 'Préchauffer.'],
+  ])('Léa revient de son téléphone : le mien dit ce qu’il lui donne, avec la nouvelle fin', async (current, given) => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [someone] }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [someone, { ...lea, current }], finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe(`Léa est là ! Je lui donne : ${given} Fin vers 12 h 30.`))
+    expect(api.arrivals).toEqual([])
+  })
+
+  it('Léa revient sans carte prête pour elle : le mien dit le plan refait', async () => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [lea], finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe('Léa est là ! Je refais le plan. Fin vers 12 h 30.'))
+  })
+
+  it('Léa, la dernière en cuisine, s’en va de son téléphone : la pause le dit, la bulle ne promet aucun plan', async () => {
+    const { api } = open({ screens: { me: kitchen({ my_cook_id: null, my_absent_cook_id: MY_COOK, others: [lea] }) } })
+    expect(await screen.findByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
+
+    api.change('me', { others: [], session_state: 'paused' })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    expect(await screen.findByRole('region', { name: 'La pause' })).toBeInTheDocument()
+    expect(said()).toBe('')
+  })
+
   it('plus personne en cuisine : l’API met la session en pause, et la bulle le dit', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: null, others: [lea] }) },
       onDeparture: (cookId, change) => {
-        change('me', { others: [] })
+        change('me', { others: [], session_state: 'paused' })
         return HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'paused' })
       },
     })
@@ -301,6 +348,8 @@ describe('le plan qui se refait sans un cuisinier (§ 11.4)', () => {
 
     expect(await gesture('Émince 3 oignons.')).toBeInTheDocument()
     await waitFor(() => expect(said()).toBe('Te revoilà ! Je refais le plan avec toi. Fin vers 12 h 30.'))
+    // « Je suis là ! », qui avait le focus, a disparu : il va à la carte qui arrive, pas à `body`.
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
     expect(api.arrivals).toEqual([{ cookId: MY_COOK, idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
     await user.click(more())

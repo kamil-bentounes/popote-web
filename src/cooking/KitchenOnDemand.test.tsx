@@ -96,7 +96,17 @@ describe('un minuteur à la demande (§ 11.3)', () => {
     expect(second).toEqual(first)
   })
 
-  it.each(['0', '601', '2,5', 'huit', ''])('« %s » minutes ne part pas : le champ dit quoi faire', async (minutes) => {
+  it.each(['2,5', '2.5', '8,0'])('« %s » minutes ne part pas : le champ demande un nombre entier', async (minutes) => {
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+
+    const sheet = await startTimer(user, minutes)
+
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Un nombre entier de minutes, entre 1 et 600.')
+    expect(api.timersStarted).toEqual([])
+  })
+
+  it.each(['0', '601', 'huit', ''])('« %s » minutes ne part pas : le champ dit quoi faire', async (minutes) => {
     const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) } })
     await gesture('Émince 3 oignons.')
 
