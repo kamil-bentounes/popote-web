@@ -52,7 +52,9 @@ const DOUBLE_TAP_MS = 500
  * refait après un geste, ou le minuteur à la demande lancé, qui arrive dans « Pendant ce temps » sans s'annoncer.
  */
 export type KitchenNotice =
-  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' | 'away' | 'nobody_in' }
+  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' | 'nobody_in' }
+  /** Le geste d'un cuisinier noté parti : le sien (`mine`), ou celui d'un autre cuisinier de l'écran, qui ne se lit plus. */
+  | { kind: 'away'; mine: boolean }
   /** Un « Fait » ou un « Passer » posé sans réseau, que le plan refait entre-temps refuse au retour : la carte partie revient. */
   | { kind: 'lost'; gesture: StepGesture['kind'] }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
@@ -221,8 +223,9 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   const finishNow = () => reread()?.finish_at ?? null
 
   // Ce que dit la bulle d'un geste refusé ; prise, l'étape est chez qui l'écran relu la voit (`null` : chez personne).
-  const refusal = (answer: Exclude<GestureAnswer, 'written'>, stepId: string): KitchenNotice => {
+  const refusal = (answer: Exclude<GestureAnswer, 'written'>, stepId: string, cookId: string | null): KitchenNotice => {
     if (answer === 'taken') return { kind: 'taken', holder: reread()?.others.find((cook) => cook.current?.step_id === stepId) ?? null }
+    if (answer === 'away') return { kind: 'away', mine: cookId === null }
     return typeof answer === 'string' ? { kind: answer } : answer
   }
 
@@ -246,7 +249,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     switch (gesture.kind) {
       case 'claim': {
         const answer = await thenReread(claimStep(id, gesture.cookId, gesture.step, gesture.key))
-        return answer === 'written' ? null : refusal(answer, gesture.step.step_id)
+        return answer === 'written' ? null : refusal(answer, gesture.step.step_id, gesture.cookId)
       }
       case 'undo': {
         const answer = await thenReread(cancelDone(id, gesture.done.gestureKey, gesture.key))
@@ -254,7 +257,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       }
       case 'failed': {
         const answer = await thenReread(reportFailure(id, gesture.stepId, gesture.choice, gesture.gestureKey, gesture.key))
-        if (answer === 'stale' || answer === 'taken') return refusal(answer, gesture.stepId)
+        if (answer === 'stale' || answer === 'taken') return refusal(answer, gesture.stepId, gesture.cookId)
         return answer.choice === 'redo'
           ? { kind: 'redo', steps: answer.redo, finishAt: finishNow() }
           : { kind: 'dropped', recipeIds: answer.dropped_recipe_ids, finishAt: finishNow() }
@@ -313,7 +316,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       if (!isStepGesture(gesture)) return
       if (written) setUndoShown(true)
       if (answer === 'stale' && offline) say({ kind: 'lost', gesture: gesture.kind })
-      else if (answer !== 'written') say(refusal(answer, gesture.target_id))
+      else if (answer !== 'written') say(refusal(answer, gesture.target_id, gesture.cook_id ?? null))
       else if (gesture.kind === 'skip') say({ kind: 'skipped', finishAt: finishNow() })
       setFocus({ cookId: gesture.cook_id ?? null })
     },

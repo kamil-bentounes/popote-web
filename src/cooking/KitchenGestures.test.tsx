@@ -249,6 +249,23 @@ describe('« Fait » (§ 11.2)', () => {
     expect(api.gestures).toHaveLength(1)
   })
 
+  it('le « Fait » d’un autre cuisinier noté parti ne dit pas « Tu » : c’est lui qui n’est plus en cuisine', async () => {
+    const { user } = open({
+      screens: {
+        me: kitchen({ current: card('c1'), others: [tom()] }),
+        [TOM]: kitchen({ current: card('t1', { text: 'Lave la salade.' }) }),
+      },
+      onGesture: (_, change) => {
+        change('me', { others: [] })
+        return problem(409, 'cuisinier_absent')
+      },
+    })
+    await gesture('Lave la salade.')
+    await user.click(done('Fait, pour Tom'))
+
+    await waitFor(() => expect(said()).toBe('Ce cuisinier n’est plus en cuisine.'))
+  })
+
   it('« Fait » refusé par un plan refait qui déplace la fin de plus de 5 min : la bulle dit « Le plan a changé. », pas la fin', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: card('c1'), finish_at: '2026-11-14T11:20:00Z' }) },

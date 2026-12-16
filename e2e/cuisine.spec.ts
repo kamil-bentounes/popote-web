@@ -109,6 +109,13 @@ const cuisine = ({ state = 'cooking', finishIn = 80 } = {}) => {
   }
 }
 
+/** La cuisine de Léa (`cook_id` c2), que l'écran partagé lit pour sa carte : le riz. */
+const cuisineDeLea = (mienne: ReturnType<typeof cuisine>) => ({
+  ...mienne,
+  current: { ...mienne.current, step_id: `${CURRY}:3`, text: 'Rince le riz.', appliance: null, recipe_ids: [CURRY] },
+  others: [],
+})
+
 // Ce que « … » lit à son ouverture : les appareils qu'on peut dire pris.
 const EQUIPAGE = {
   version: 3,
@@ -123,12 +130,15 @@ const EQUIPAGE = {
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. `ecran` rend l'écran de cuisine à chaque lecture. */
 async function simuleLApi(page: Page, ecran: () => ReturnType<typeof cuisine> = cuisine) {
   await page.route('**/api/**', async (route) => {
-    const { pathname } = new URL(route.request().url())
+    const { pathname, searchParams } = new URL(route.request().url())
     if (pathname === '/api/v1/me') return route.fulfill({ json: SAM })
     if (pathname === '/api/v1/household') return route.fulfill({ json: FOYER })
     if (pathname === '/api/v1/cooking/state') return route.fulfill({ json: BULLE })
     if (pathname === `/api/v1/cooking-sessions/${ID}`) return route.fulfill({ json: SESSION })
-    if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) return route.fulfill({ json: ecran(), headers: { ETag: `"k${Date.now()}"` } })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) {
+      const json = searchParams.get('cook_id') === 'c2' ? cuisineDeLea(ecran()) : ecran()
+      return route.fulfill({ json, headers: { ETag: `"k${Date.now()}"` } })
+    }
     if (pathname === `/api/v1/cooking-sessions/${ID}/gestures`) return route.fulfill({ json: { step_id: `${CURRY}:2`, done_at: new Date().toISOString() } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: EQUIPAGE })
     if (pathname === `/api/v1/cooking-sessions/${ID}/stop-preview`)

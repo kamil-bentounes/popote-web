@@ -160,6 +160,8 @@ export const kitchen = {
     }),
     /** Proposé : le geste d'un cuisinier noté parti (un « Fait » d'un autre téléphone, ou en file depuis son départ). */
     away: { strong: 'Tu n’es pas en cuisine\u202f:', after: ` ${quoted(ARRIVE)} t’y remet.` } satisfies Phrase,
+    /** Proposé : le même geste sur la carte d'un autre cuisinier ; parti, il n'est plus dans l'écran relu, qui ne sait plus le nommer. */
+    otherAway: { strong: 'Ce cuisinier n’est plus en cuisine.' } satisfies Phrase,
     /** Proposé : « Reprendre » d'une personne hors de l'équipage, quand plus personne n'est en cuisine. */
     nobodyIn: {
       strong: 'Personne n’est en cuisine\u202f:',
