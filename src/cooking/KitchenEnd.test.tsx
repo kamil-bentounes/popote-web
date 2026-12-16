@@ -302,11 +302,18 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     expect(within(sheet).getByText('2 ingrédients que je ne sais pas compter')).toBeInTheDocument()
 
     await user.click(within(sheet).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
-    const field = within(sheet).getByRole('textbox', { name: 'Oignons\u202f: il en reste combien\u202f?' })
+    const field = within(sheet).getByRole('textbox', { name: 'Oignons\u202f: il en reste combien, en pièces\u202f?' })
     await user.clear(field)
     await user.type(field, '2,5')
     await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
-    expect(within(sheet).getByText('Un nombre entier, de 0 à 100 000.')).toBeInTheDocument()
+    expect(within(sheet).getByText('Un nombre entier, de 0 à 5.')).toBeInTheDocument()
+    expect(field).toHaveFocus()
+    await user.clear(field)
+    // Retirer du placard n'y ajoute rien : il ne peut pas rester plus d'oignons qu'il n'y en avait.
+    await user.type(field, '6')
+    await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
+    expect(within(sheet).getByText('Au plus 5, ce que le placard avait.')).toBeInTheDocument()
+    expect(field).toHaveFocus()
     await user.clear(field)
     await user.type(field, '3')
     await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
@@ -335,7 +342,7 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     ])
     await user.click(await within(sheet).findByRole('button', { name: 'Voir' }))
     await user.click(within(sheet).getByRole('button', { name: 'Farine\u202f: 500\u00a0g, il en reste 200\u00a0g' }))
-    const field = within(sheet).getByRole('textbox', { name: 'Farine\u202f: il en reste combien\u202f?' })
+    const field = within(sheet).getByRole('textbox', { name: 'Farine\u202f: il en reste combien, en grammes\u202f?' })
     await user.clear(field)
     await user.type(field, '350')
     await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
@@ -381,6 +388,63 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     await waitFor(() => expect(api.stops).toHaveLength(2))
     expect(api.stops.map(({ body }) => body.cooked)).toEqual([{ [CURRY]: true }, { [LASAGNES]: true, [CURRY]: true }])
     expect(api.stops[0]?.idempotencyKey).not.toBe(api.stops[1]?.idempotencyKey)
+  })
+
+  it('une farine qu’on ne peut pas garder dit sa borne en grammes', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      stopPreview: (notCooked) => ({ ...questions, pantry: notCooked.length === 0 ? NO_PANTRY : PANTRY }),
+    })
+    await gesture('Émince 3 oignons.')
+    await fromMore(user, 'Arrêter la session')
+    const sheet = await screen.findByRole('dialog', { name: 'Arrêter la session' })
+    await answer(user, sheet, [
+      ['« Lasagnes » : c’est cuit ?', 'Non'],
+      ['« Curry » : c’est cuit ?', 'Non'],
+    ])
+    await user.click(await within(sheet).findByRole('button', { name: 'Voir' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Farine\u202f: 500\u00a0g, il en reste 200\u00a0g' }))
+    const field = within(sheet).getByRole('textbox', { name: 'Farine\u202f: il en reste combien, en grammes\u202f?' })
+    await user.clear(field)
+    await user.type(field, '1200')
+    await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
+
+    expect(within(sheet).getByText('Au plus 500 g, ce que le placard avait.')).toBeInTheDocument()
+    expect(field).toHaveFocus()
+  })
+
+  it('le placard a baissé entre-temps (`correction_au_dela_du_placard`) : rien n’est arrêté, Popote le dit et redemande', async () => {
+    let stops = 0
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      stopPreview: (notCooked) => ({ ...questions, pantry: notCooked.length === 0 ? NO_PANTRY : PANTRY }),
+      onStop: () => {
+        stops += 1
+        if (stops === 1) return problem(422, 'correction_au_dela_du_placard')
+      },
+    })
+    await gesture('Émince 3 oignons.')
+    await fromMore(user, 'Arrêter la session')
+    const sheet = await screen.findByRole('dialog', { name: 'Arrêter la session' })
+    const both: [string, 'Oui' | 'Non'][] = [
+      ['« Lasagnes » : c’est cuit ?', 'Non'],
+      ['« Curry » : c’est cuit ?', 'Non'],
+    ]
+    await answer(user, sheet, both)
+    await user.click(await within(sheet).findByRole('button', { name: 'Voir' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
+    const field = within(sheet).getByRole('textbox', { name: 'Oignons\u202f: il en reste combien, en pièces\u202f?' })
+    await user.clear(field)
+    await user.type(field, '4')
+    await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Arrêter la session' }))
+
+    expect(await within(sheet).findByText(phrase('Ça a bougé en cuisine : je redemande.'))).toBeInTheDocument()
+    await answer(user, sheet, both)
+    await user.click(await within(sheet).findByRole('button', { name: 'Arrêter la session' }))
+
+    await waitFor(() => expect(api.stops).toHaveLength(2))
+    expect(api.stops.map(({ body }) => body.pantry_corrections)).toEqual([[{ food_id: ONIONS, remaining: 4 }], []])
   })
 
   it('un arrêt qui ne part pas le dit, et garde les réponses pour réessayer avec la même clé', async () => {

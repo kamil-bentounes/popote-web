@@ -80,27 +80,33 @@ export function PantryCard({ card, corrections, onCorrect, touch, onTouch }: Pan
   )
 }
 
-/** Ce qui reste, en grammes ou en pièces entières : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles. */
+/**
+ * Ce qui reste, en grammes ou en pièces entières : un nombre entier, au plus ce que le placard avait (retirer n'y ajoute rien) ; sinon,
+ * le champ dit la borne et reprend le focus.
+ */
 function RemainingForm({ item, remaining, onKeep }: { item: PantryItem; remaining: number; onKeep: (remaining: number) => void }) {
   const [typed, setTyped] = useState(String(remaining))
-  const [invalid, setInvalid] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
+  const most = Math.min(Math.floor(item.before), PANTRY_REMAINING_MAX)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const value = typed.trim()
-    if (!/^\d+$/.test(value) || Number(value) > PANTRY_REMAINING_MAX) return setInvalid(true)
-    onKeep(Number(value))
+    const whole = /^\d+$/.test(value)
+    if (whole && Number(value) <= most) return onKeep(Number(value))
+    setRefusal(whole ? texts.most(quantity(item, most)) : texts.bounds(quantity(item, most)))
+    field.current?.focus()
   }
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-2">
       <Field
         ref={field}
-        label={texts.remaining(item.label)}
+        label={texts.remaining(item.label, item.measure === 'mass' ? texts.inGrams : texts.inPieces)}
         autoComplete="off"
         inputMode="numeric"
         value={typed}
-        erreur={invalid ? texts.bounds(PANTRY_REMAINING_MAX.toLocaleString('fr-FR')) : undefined}
+        erreur={refusal ?? undefined}
         onChange={(event) => setTyped(event.target.value)}
       />
       <Button type="submit" variant="blanc" size="petit" className="self-start">

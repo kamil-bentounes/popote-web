@@ -237,9 +237,12 @@ export const kitchen = {
     see: 'Voir',
     line: (label: string, before: string, after: string) => `${label}\u202f: ${before}, il en reste ${after}`,
     /** Proposé : la spec dit « toucher une ligne corrige ce qui reste », sans dire comment. */
-    remaining: (label: string) => `${label}\u202f: il en reste combien\u202f?`,
+    remaining: (label: string, unit: string) => `${label}\u202f: il en reste combien, ${unit}\u202f?`,
+    inGrams: 'en grammes',
+    inPieces: 'en pièces',
     keep: 'Garder',
-    bounds: (max: string) => `Un nombre entier, de 0 à ${max}.`,
+    bounds: (most: string) => `Un nombre entier, de 0 à ${most}.`,
+    most: (most: string) => `Au plus ${most}, ce que le placard avait.`,
     uncountable: (count: number) =>
       count > 1 ? `${count} ingrédients que je ne sais pas compter` : 'Un ingrédient que je ne sais pas compter',
     untouched: 'Ne touche pas au placard',
@@ -337,6 +340,7 @@ export const kitchen = {
     cool: 'Laisse tiédir avant de fermer les barquettes.',
     store: 'Tout ranger',
     changed: { strong: 'Le dressage vient de changer.', after: ' Regarde, et range.' } satisfies Phrase,
+    pantryChanged: { strong: 'Le placard vient de changer.', after: ' Relis-le, et range.' } satisfies Phrase,
     tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
     stamp: 'Rangé',
     stored: (portions: number): Phrase => ({

@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { lit } from '../appel'
 import { client } from '../client'
-import { ErreurApi } from '../erreurs'
+import { estRefus } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
@@ -42,18 +42,22 @@ export const resumeSession = (id: string, key: CleIdempotence) =>
   lit(client.POST('/api/v1/cooking-sessions/{id}/resumptions', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
 
 /**
- * Les réponses ne sont plus celles que l'API attend : une recette a commencé depuis la lecture, ou (« Terminer quand même ») ce n'est
- * plus offert. Rien n'est écrit ; on relit, et on redemande.
+ * Les réponses ne sont plus celles que l'API attend : une recette a commencé depuis la lecture, (« Terminer quand même ») ce n'est
+ * plus offert, ou le placard a baissé sous une correction. Rien n'est écrit ; on relit, et on redemande.
  */
 type Outdated = 'outdated'
 
-const OUTDATED = new Set(['recettes_a_revoir', 'terminer_impossible'])
+const OUTDATED: readonly (readonly [number, string])[] = [
+  [409, 'recettes_a_revoir'],
+  [409, 'terminer_impossible'],
+  [422, 'correction_au_dela_du_placard'],
+]
 
 async function endedOr(write: Promise<SessionEnded>): Promise<SessionEnded | Outdated> {
   try {
     return await write
   } catch (error) {
-    if (error instanceof ErreurApi && error.status === 409 && OUTDATED.has(error.code ?? '')) return 'outdated'
+    if (OUTDATED.some(([status, code]) => estRefus(error, status, code))) return 'outdated'
     throw error
   }
 }

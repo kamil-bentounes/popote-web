@@ -190,7 +190,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   await expect(sheet.getByText('Je retire du placard ce que la session a pris.')).toBeVisible()
   await sheet.getByRole('button', { name: 'Voir' }).click()
   await sheet.getByRole('button', { name: 'Oignons : 5, il en reste 2' }).click()
-  await sheet.getByRole('textbox', { name: 'Oignons : il en reste combien ?' }).fill('3')
+  await sheet.getByRole('textbox', { name: 'Oignons : il en reste combien, en pièces ?' }).fill('3')
   await sheet.getByRole('button', { name: 'Garder' }).click()
   await sheet.getByRole('button', { name: 'Arrêter la session' }).click()
 
