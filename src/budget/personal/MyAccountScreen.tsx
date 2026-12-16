@@ -18,7 +18,7 @@ import { formatAmount } from '../amount'
 import { BudgetColumn } from '../BudgetColumn'
 import { formatOperationDay } from '../calendar'
 import { SignedAmount } from '../operations/OperationRow'
-import { HolderAvatar, OperationLabel, OperationsTable } from '../operations/OperationsTable'
+import { CorrectHint, HolderAvatar, OperationLabel, OperationsTable } from '../operations/OperationsTable'
 import { PostRow } from '../Posts'
 import { StrongPhrase } from '../StrongPhrase'
 
@@ -140,10 +140,13 @@ function OwnerTabs({ owners, selected, partner, onSelect, children }: OwnerTabsP
  */
 function Month({ seatId, wide }: { seatId: string; wide: boolean }) {
   const { data: overview } = usePersonalOverview(seatId)
+  const hintId = useId()
   const { data: catalog } = useCatalog()
   if (overview === undefined || catalog === undefined) return <div aria-hidden="true" className="squelette h-48" />
   // L'avatar du titulaire ne se pose que chez l'autre : sur mon propre compte, il ne dirait rien.
   const holder = overview.owner.is_me ? null : (overview.owner.first_name ?? budget.partnerWithoutName)
+  // Mes opérations se rangent dans « À ranger » : chaque étiquette y mène ; celles de l'autre se lisent seulement.
+  const hint = overview.owner.is_me ? hintId : undefined
   return (
     <>
       {overview.themes.length > 0 && <Themes themes={overview.themes} catalog={catalog} />}
@@ -174,13 +177,16 @@ function Month({ seatId, wide }: { seatId: string; wide: boolean }) {
         {overview.latest_operations.length === 0 ? (
           <p className="text-note texte-doux">{operations.noOperation}</p>
         ) : wide ? (
-          <OperationsTable operations={overview.latest_operations} holder={holder} />
+          <OperationsTable operations={overview.latest_operations} holder={holder} correctable={overview.owner.is_me} />
         ) : (
-          <ul>
-            {overview.latest_operations.map((operation) => (
-              <OperationLine key={operation.id} operation={operation} holder={holder} />
-            ))}
-          </ul>
+          <>
+            <ul>
+              {overview.latest_operations.map((operation) => (
+                <OperationLine key={operation.id} operation={operation} holder={holder} hint={hint} />
+              ))}
+            </ul>
+            {hint !== undefined && <CorrectHint id={hint} />}
+          </>
         )}
       </Section>
     </>
@@ -212,9 +218,9 @@ function Themes({ themes, catalog }: { themes: PersonalOverview['themes']; catal
 
 /**
  * Une opération, en lecture : le libellé de la banque tel quel (du texte, jamais du HTML), le montant signé, le jour, « estimé »,
- * l'étiquette et sa coche. Rien ne s'y touche ici : le rangement se fait dans « À ranger » (§ 8.1).
+ * l'étiquette et sa coche. Le rangement se fait dans « À ranger » (§ 8.1) : avec `hint`, l'étiquette y mène.
  */
-function OperationLine({ operation, holder }: { operation: PersonalOperation; holder: string | null }) {
+function OperationLine({ operation, holder, hint }: { operation: PersonalOperation; holder: string | null; hint: string | undefined }) {
   return (
     <li className="flex gap-2 border-t-[2.5px] border-filet py-2.25 first:border-t-0">
       {holder !== null && <HolderAvatar holder={holder} />}
@@ -226,7 +232,7 @@ function OperationLine({ operation, holder }: { operation: PersonalOperation; ho
         </div>{' '}
         <div className="mt-1.25 flex items-center gap-1.5">
           <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
-          <OperationLabel operation={operation} />
+          <OperationLabel operation={operation} hint={hint} />
         </div>
       </div>
     </li>

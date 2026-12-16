@@ -4,9 +4,13 @@ import { render, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
+import type { EditableFood } from '../api/ressources/foods'
+import type { Habit } from '../api/ressources/habits'
+import type { NewMealEntry } from '../api/ressources/today'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
-import { SAM } from './week'
+import { dish, dishDetail, dishPortion, fridgeView } from './fridge'
+import { day, SAM } from './week'
 
 // L'écran Semaine (ou l'une de ses routes, `at`) sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par le serveur de chaque fichier de tests.
 // `router` dit où l'on est, et l'historique (revenir en arrière).
@@ -32,8 +36,13 @@ export function mountWeek({ reducedMotion, at = '/semaine', staleTime = 0 }: { r
 
 export const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 
-// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
-export const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)?.textContent ?? null)
+// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`. Tant que la route n'est pas
+// montée, il n'y a pas de bulle : la lecture échoue, et un `waitFor` qui l'attend réessaie au lieu de passer sur un texte vide.
+export const bubbleText = () => {
+  const bubble = screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)
+  if (bubble === undefined) throw new Error('Aucune bulle à l’écran.')
+  return plain(bubble.textContent)
+}
 
 type SentTurn = { text: string; target: unknown }
 
@@ -55,4 +64,51 @@ export function popoteApi(server: SetupServer) {
     }),
   )
   return { turns }
+}
+
+export const CHILI = '00000000-0000-4000-8000-0000000000d7'
+export const CHILI_RECIPE = '00000000-0000-4000-8000-0000000000c7'
+export const DESSERT_HABIT = '00000000-0000-4000-8000-0000000000b7'
+export const FROMAGE_BLANC = '00000000-0000-4000-8000-0000000000f7'
+const FOODS: EditableFood[] = [
+  { id: FROMAGE_BLANC, name: 'Fromage blanc', per_100g: { kcal: 80, protein_g: 8 }, unit: 'pot', unit_g: 100, source: 'manual', version: 1, eligible_as_supplement: true },
+]
+const HABIT: Habit = {
+  id: DESSERT_HABIT,
+  name: 'Mon dessert habituel',
+  items: [{ food_id: FROMAGE_BLANC, name: 'Fromage blanc', unit: 'pot', step: 1, usual_quantity: 2, available: true }],
+  last_used_at: null,
+  version: 1,
+}
+
+type SaidEntry = { url: string; key: string | null; body: NewMealEntry }
+
+/**
+ * Popote au repos, et ce que la saisie d'un repas offre sans elle : un chili au frigo, cuit avant-hier (540 kcal, 31 g de
+ * protéines la part), et « Mon dessert habituel » (2 pots de fromage blanc). `entry` répond à chaque saisie (par défaut : notée) ;
+ * les saisies reçues, pour moi ou pour un membre, dans l'ordre.
+ */
+export function sayApi(server: SetupServer, { entry }: { entry?: () => Response } = {}) {
+  const entries: SaidEntry[] = []
+  popoteApi(server)
+  const record = async ({ request }: { request: Request }) => {
+    entries.push({ url: new URL(request.url).pathname, key: request.headers.get('Idempotency-Key'), body: (await request.json()) as NewMealEntry })
+    return entry?.() ?? HttpResponse.json({ entry: null, lines: [], lost_meals: [], patch: {}, release_offer: null, replacement_offers: [] }, { status: 201 })
+  }
+  server.use(
+    http.get(`${API}/assistant/limite`, () =>
+      HttpResponse.json({ available: false, mode: 'rest', cause: 'day', back_at: '2026-11-16T05:30:00Z', remaining_day_pct: 0, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 }),
+    ),
+    http.get(`${API}/me/fridge`, () => HttpResponse.json(fridgeView({ fridge: { dishes: [dish('chili', { dish_id: CHILI, portions: 1, cooked_on: day(-2) })] } }))),
+    http.get(`${API}/dishes/:id`, () =>
+      HttpResponse.json(
+        dishDetail('chili', { dish: { dish_id: CHILI, label: 'Chili con carne', recipe_id: CHILI_RECIPE }, portions: [dishPortion({ cooked_on: day(-2), kcal: 540, protein_g: 31 })] }),
+      ),
+    ),
+    http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [HABIT], next_cursor: null })),
+    http.get(`${API}/foods`, () => HttpResponse.json({ items: FOODS, next_cursor: null })),
+    http.post(`${API}/me/meal-entries`, record),
+    http.post(`${API}/members/:personId/meal-entries`, record),
+  )
+  return entries
 }

@@ -76,6 +76,16 @@ describe('/foyer : les deux places', () => {
     expect(screen.queryByText('Alex')).toBeNull()
   })
 
+  it('une invitation échue : la place et le sous-titre disent que le lien a expiré, sans « En attente » ni la promesse de l’arrivée', async () => {
+    apiDuFoyer({ invitations: [invitation({ status: 'expired' })] })
+    monte()
+    await titre()
+    expect(screen.getByText(textes.lienExpire('Léa'))).toBeInTheDocument()
+    expect(screen.queryByText(textes.estInvitee('Léa'))).toBeNull()
+    expect(within(places()[1]!).getByText(textes.expiree)).toBeInTheDocument()
+    expect(screen.queryByText(textes.invitee)).toBeNull()
+  })
+
   it('une invitation sans prénom (filtré par l’API) : l’adresse nomme l’invitée', async () => {
     apiDuFoyer({ invitations: [invitation({ first_name: null })] })
     monte()
@@ -192,6 +202,16 @@ describe('/foyer : la feuille d’invitation', () => {
     await remplis(user, 'L3a', 'lea@exemple.fr')
     await waitFor(() => expect(champ()).toHaveAccessibleDescription(phrase))
     expect(champ()).toHaveFocus()
+  })
+
+  it('sa propre adresse (`422 invitation_a_soi_meme`) : le champ de l’adresse le dit et prend le focus', async () => {
+    apiDuFoyer()
+    serveur.use(http.post(`${API}/me/invitations`, () => refuse(422, { code: 'invitation_a_soi_meme' })))
+    const { user } = monte()
+    await ouvreLaFeuille(user)
+    await remplis(user, 'Léa', 'sam@exemple.fr')
+    await waitFor(() => expect(champEmail()).toHaveAccessibleDescription(textes.tonAdresse))
+    expect(champEmail()).toHaveFocus()
   })
 
   it.each([

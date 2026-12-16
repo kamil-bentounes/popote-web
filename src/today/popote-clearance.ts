@@ -16,5 +16,13 @@ export const ABOVE_TALK_BAR = 'bottom-[calc(--spacing(23)+env(safe-area-inset-bo
  */
 export const ABOVE_POPOTE = 'bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] min-[900px]:bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))]'
 
+/**
+ * Le fond, sous une barre collante posée à `ABOVE_POPOTE`, jusqu'au bas de l'écran : ce qui défile derrière ne se voit ni dans l'écart
+ * entre elle et la barre de Popote, ni sous cette barre, ni sur PC entre elle et le bas de l'écran. Derrière la barre (`-z-10` dans son
+ * contexte d'empilement, `z-20`), il laisse voir son ombre.
+ */
+export const BELOW_A_BAR_ABOVE_POPOTE =
+  "after:absolute after:inset-x-0 after:top-full after:-z-10 after:h-[calc(--spacing(23)+env(safe-area-inset-bottom))] after:bg-creme after:content-[''] min-[900px]:after:h-[calc(--spacing(3.5)+env(safe-area-inset-bottom))]"
+
 /** Le bord droit d'une barre fixe d'un écran, posée à 3,5 du bord : sur PC, à 3,5 de la colonne de Popote. */
 export const LEFT_OF_POPOTE = 'min-[900px]:right-93.5'

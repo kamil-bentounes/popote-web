@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { draftOptions, type Draft, type ReadyDraft } from '../api/ressources/recipe-drafts'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { addRecipe, fix, invention, recipeDraft as texts, type Said } from '../textes/recipe-drafts'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Bubble } from '../ui/Bubble'
 import { classes } from '../ui/classes'
 import type { EtatMarmite } from '../ui/etatsMarmite'
@@ -127,6 +128,7 @@ export function RecipeDraftScreen() {
   const [movedOn, setMovedOn] = useState(0)
   const [phrase, setPhrase] = useState('')
   const dishPhoto = useDishPhoto(id)
+  const resting = usePopoteResting(true)
   const writes = useDraftWrites(id, {
     onMovedOn: () => setMovedOn((count) => count + 1),
     onAdjusted: (result) => {
@@ -240,6 +242,7 @@ export function RecipeDraftScreen() {
           <DraftAdjust
             words={invented ? invention.adjusting : fix.adjusting}
             busy={writes.busy}
+            resting={resting}
             phrase={phrase}
             onPhrase={setPhrase}
             onAdjust={(cleaned) => writes.adjust(ready.version, cleaned)}

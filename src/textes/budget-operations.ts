@@ -22,8 +22,11 @@ export const operations = {
 
   bubble: {
     look: { before: 'Regarde si j’ai bon. Touche une étiquette pour la corriger.', strong: '' } satisfies Phrase,
-    /** La règle se nomme par le libellé qu'elle reconnaît, comme dans les réglages (« « burger express », c'est fast-food »). */
-    understood: (pattern: string, label: string): Phrase => ({ strong: 'Compris.', after: ` «\u202f${pattern}\u202f», c’est ${label}\u202f: je m’en souviens.` }),
+    /**
+     * La règle se nomme par le libellé qu'elle reconnaît, comme dans les réglages (« « burger express », c'est fast-food ») ; ce qu'elle
+     * range se dit par `rule`.
+     */
+    understood: (pattern: string, what: string): Phrase => ({ strong: 'Compris.', after: ` «\u202f${pattern}\u202f», ${what}\u202f: je m’en souviens.` }),
     /** Le libellé de la banque, tel quel : l'API ne nomme pas le tiers. */
     question: (bankLabel: string): Phrase => ({ before: `«\u202f${bankLabel}\u202f»\u202f: je ne devine pas. `, strong: 'C’était pour quoi\u202f?' }),
     ready: { strong: 'Tout a son étiquette.', after: ' Tu valides\u202f?' } satisfies Phrase,
@@ -33,6 +36,20 @@ export const operations = {
     jointNotConnected: { strong: 'Rien à ranger\u202f:', after: ' le compte joint n’est pas branché.' } satisfies Phrase,
   },
   connectJoint: 'Brancher le compte joint',
+
+  /** Ce qu'une règle retenue range, dans la phrase de la bulle : chaque sorte d'étiquette a sa tournure. */
+  rule: {
+    charge: (name: string) => `c’est ${name}`,
+    transferOf: (name: string) => `c’est le virement ${of(name)}`,
+    transfer: 'c’est un virement reçu',
+    advanceRefund: 'c’est un remboursement d’avance',
+    leftoverTake: 'c’est une reprise du reste',
+    notShared: 'ce n’est pas une dépense à deux',
+    transferToJoint: 'c’est un virement vers le compte joint',
+    unplanned: 'ce n’est pas prévu',
+    forHousehold: 'c’est pour le foyer',
+    other: 'c’est à ranger dans «\u202fAutre\u202f»',
+  },
 
   label: {
     estimated: 'estimé',
@@ -77,7 +94,14 @@ export const operations = {
     verify: 'Vérifier',
     refused: 'Pas noté.',
     retry: 'Réessayer',
+    /** L'opération rangée autrement entre la lecture et l'écriture (`412`) : le choix déjà noté reste, rien ne l'écrase. */
+    takenBy: (name: string, label: string) => `${name} vient de la ranger en ${label}.`,
+    takenByMe: (label: string) => `Tu l’as déjà rangée en ${label}.`,
   },
+  /** Une étiquette dans « ranger en … » : un poste par son nom, les autres entre guillemets. */
+  labelAfterIn: (label: string) => `«\u202f${label}\u202f»`,
+  /** Sur l'écran Budget et dans « Mon compte », une étiquette mène à son opération dans « À ranger ». */
+  correctHint: 'Touche une étiquette pour la corriger.',
 
   /**
    * « Je l'ajoute à tes charges ? » (§ 8.1) : le nom vient du catalogue, jamais du libellé de la banque ; une enseigne inconnue se
@@ -109,6 +133,8 @@ export const operations = {
 
   /** « C'était pour le foyer ? » (§ 8.1), posée au seul titulaire d'un débit de son compte perso qui ressemble à une dépense du foyer. */
   forHousehold: {
+    /** Le choix de l'étiquette qui ouvre le même bloc d'avance, que Popote ait posé la question ou non (§ 8.1). */
+    choice: 'C’était pour le foyer',
     ask: (amount: string): Phrase => ({ strong: `${amount}.`, after: ' C’était pour le foyer\u202f?' }),
     yes: 'Oui, pour le foyer',
     no: 'Non, c’est perso',

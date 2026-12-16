@@ -168,20 +168,22 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     expect(spoken(dayRegion('Demain'))).toEqual(everyone)
   })
 
-  it('nomme chaque pastille et ses points ; « pas là » et « Resto » sont prévus, une note est notée', async () => {
+  it('nomme chaque pastille et ses points ; « Resto » est prévu, « pas là » seul ne l’est pas, une note est notée', async () => {
     await shows(
       week({
         meals: {
           0: { lunch: [{ people: both, state: 'nothing_eaten' }], dinner: [{ people: [SAM], state: 'planned', plan: other('Resto') }, { people: [LEA], state: 'away' }] },
           [-1]: { lunch: [{ people: [SAM], state: 'eaten', plan: portion('chili') }] },
+          3: { dinner: [{ people: [LEA], state: 'away' }] },
         },
       }),
     )
     const today = within(strip()).getByRole('button', { name: 'dimanche 15, midi\u202f: noté, soir\u202f: prévu' })
     expect(today.getAttribute('aria-current')).toBe('date')
     expect(within(strip()).getAllByRole('button')).toHaveLength(14)
-    // Un repas noté par l'un, sans rien de prévu pour l'autre, est noté.
-    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: noté, soir\u202f: rien de prévu' })).toBeTruthy()
+    // Un repas noté par l'un, sans rien de prévu pour l'autre, est noté ; un repas passé sans note le dit, comme la liste.
+    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: noté, soir\u202f: pas noté' })).toBeTruthy()
+    expect(within(strip()).getByRole('button', { name: 'mercredi 18, midi\u202f: rien de prévu, soir\u202f: rien de prévu' })).toBeTruthy()
     expect(within(strip()).getByRole('button', { name: 'samedi 21, midi\u202f: rien de prévu, soir\u202f: rien de prévu' }).getAttribute('aria-current')).toBeNull()
   })
 

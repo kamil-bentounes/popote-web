@@ -9,6 +9,7 @@ import { fakeDressing, recipe } from '../test/dressing'
 import { foyerDe, LEA, LEA_ID, SAM, SAM_ID } from '../test/foyer'
 import { bubbleText as said, plain } from '../test/home'
 import { CURRY, LASAGNES } from '../test/kitchen'
+import { proposal } from '../test/placement'
 import { fakeStoring, TODAY } from '../test/storing'
 import { week } from '../test/week'
 import { shiftDay } from '../week/days'
@@ -69,21 +70,32 @@ describe('Où je les range ? (§ 12.2)', () => {
       'Curry pour Sam : mettre au congélateur',
       'Curry pour Léa : mettre au congélateur',
     ])
-    expect(tokens('Congélateur (3 mois)')).toHaveLength(6)
+    expect(tokens('Congélateur (3 mois)')).toEqual([
+      'Lasagnes pour Sam : mettre au frigo',
+      'Lasagnes pour Léa : mettre au frigo',
+      'Curry pour Sam, 1 sur 2 : mettre au frigo',
+      'Curry pour Sam, 2 sur 2 : mettre au frigo',
+      'Curry pour Léa, 1 sur 2 : mettre au frigo',
+      'Curry pour Léa, 2 sur 2 : mettre au frigo',
+    ])
     expect(within(column('Frigo (4 jours)')).getAllByRole('button')[1]).toHaveTextContent('L')
     expect(card.textContent).not.toMatch(/%|kcal|objectif/)
   })
 
-  it('toucher un jeton le change de colonne, et le focus le suit', async () => {
+  it('toucher un jeton le change de colonne, et le focus le suit : chaque jeton garde un nom à lui', async () => {
     const { storing, user } = open()
     const card = await places()
     await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
 
-    await user.click(within(column('Congélateur (3 mois)')).getAllByRole('button', { name: 'Curry pour Léa\u202f: mettre au frigo' })[0]!)
+    await user.click(within(column('Congélateur (3 mois)')).getByRole('button', { name: 'Curry pour Léa, 1 sur 2\u202f: mettre au frigo' }))
 
     expect(within(card).getByText(phrase('5 au frigo, 5 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
-    expect(within(column('Frigo (4 jours)')).getAllByRole('button', { name: 'Curry pour Léa\u202f: mettre au congélateur' })).toHaveLength(2)
-    expect(document.activeElement).toHaveAccessibleName('Curry pour Léa\u202f: mettre au congélateur')
+    expect(tokens('Frigo (4 jours)').slice(-2)).toEqual([
+      'Curry pour Léa, 1 sur 2 : mettre au congélateur',
+      'Curry pour Léa, 2 sur 2 : mettre au congélateur',
+    ])
+    expect(tokens('Congélateur (3 mois)')).toContain('Curry pour Léa : mettre au frigo')
+    expect(document.activeElement).toHaveAccessibleName('Curry pour Léa, 2 sur 2\u202f: mettre au congélateur')
     await settled()
     await user.click(storeButton())
     await waitFor(() => expect(storages(storing)).toHaveLength(1))
@@ -118,7 +130,7 @@ describe('Où je les range ? (§ 12.2)', () => {
     drag(column('Congélateur (3 mois)'))
     fireEvent.click(column('Congélateur (3 mois)'))
     expect(within(card).getByText(phrase('3 au frigo, 7 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
-    expect(tokens('Congélateur (3 mois)')).toContain('Lasagnes pour Sam : mettre au frigo')
+    expect(tokens('Congélateur (3 mois)')).toContain('Lasagnes pour Sam, 2 sur 2 : mettre au frigo')
     await settled()
   })
 
@@ -185,7 +197,7 @@ describe('Où ranger est un état du dressage (§ 12.3, critère 38)', () => {
     const card = await places()
     await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
 
-    await user.click(within(column('Congélateur (3 mois)')).getAllByRole('button', { name: 'Curry pour Léa\u202f: mettre au frigo' })[0]!)
+    await user.click(within(column('Congélateur (3 mois)')).getByRole('button', { name: 'Curry pour Léa, 1 sur 2\u202f: mettre au frigo' }))
 
     const moved = [
       { recipe_id: LASAGNES, person_id: SAM_ID, fridge: 1, freezer: 1 },
@@ -247,7 +259,7 @@ describe('Où ranger est un état du dressage (§ 12.3, critère 38)', () => {
     const card = await places()
     await within(card).findByText(phrase('« Lasagnes » ne se congèle pas : 4 à manger d’ici mercredi.'))
 
-    await user.click(within(column('Frigo (4 jours)')).getAllByRole('button', { name: 'Lasagnes pour Sam\u202f: mettre au congélateur' })[0]!)
+    await user.click(within(column('Frigo (4 jours)')).getByRole('button', { name: 'Lasagnes pour Sam, 1 sur 2\u202f: mettre au congélateur' }))
 
     await within(card).findByText(phrase('« Lasagnes » ne se congèle pas : 3 à manger d’ici mercredi.'))
     expect(within(card).getByText(phrase('5 au frigo, 5 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
@@ -383,7 +395,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('« Ne touche pas au placard » : rien n’est retiré, aucune correction ne part', async () => {
-    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2 }], uncountable: 0 }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const pantry = { items: [onions], uncountable: 0 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
     const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
@@ -400,7 +413,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('une ligne du placard corrigée part avec les barquettes', async () => {
-    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2 }], uncountable: 1 }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const pantry = { items: [onions], uncountable: 1 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
     const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
@@ -438,13 +452,32 @@ describe('La fin (§ 12.3, § 12.5)', () => {
     return opened
   }
 
-  it('« Oui, place-les » mène à la semaine', async () => {
+  it('« Oui, place-les » mène à la semaine, qui place les parts sans reposer la question', async () => {
     const { routeur, user } = await stored()
-    server.use(http.get(`${API}/me/week`, () => HttpResponse.json(week())))
+    let proposals = 0
+    server.use(
+      http.get(`${API}/me/week`, () => HttpResponse.json(week({ bubble: { kind: 'fresh_portions', count: 10 }, fresh: { count: 10, cursor: 'c' } }))),
+      http.get(`${API}/me/placement-proposal`, () => {
+        proposals += 1
+        return HttpResponse.json(proposal())
+      }),
+    )
 
     await user.click(screen.getByRole('button', { name: 'Oui, place-les' }))
 
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/semaine'))
+    await waitFor(() => expect(proposals).toBe(1))
+  })
+
+  it('les parts rangées changent la semaine : celle qu’on avait lue avant se relit', async () => {
+    const { queryClient, user } = open()
+    queryClient.setQueryData(['week'], week())
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    await user.click(storeButton())
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(queryClient.getQueryState(['week'])?.isInvalidated).toBe(true)
   })
 
   it('« Plus tard » ramène au monde Cuisiner', async () => {

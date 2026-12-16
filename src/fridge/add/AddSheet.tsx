@@ -118,7 +118,7 @@ function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
         <textarea ref={field} id={fieldId} value={text} maxLength={500} aria-describedby={`${fieldId}-aide`} onChange={(event) => setText(event.target.value)} />
         <small id={`${fieldId}-aide`}>{texts.say.hint}</small>
       </div>
-      <p className="text-note">{today.soon.listening}</p>
+      <p className="text-note">{texts.say.voiceLater}</p>
       <Button ref={send} type="submit" busy={add.reading} disabled={text.trim() === ''}>
         {texts.say.send}
       </Button>

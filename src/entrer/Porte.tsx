@@ -2,9 +2,11 @@ import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
 import { useDemandeDeCode } from '../api/ressources/connexion'
-import { dureeLisible } from '../etats/duree-lisible'
+import { useCompteARebours } from '../etats/compte-a-rebours'
+import { readableMinutes } from '../etats/duree-lisible'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { SessionExpiree } from '../etats/SessionExpiree'
+import { useAnnonce } from '../etats/useAnnonce'
 import type { RaisonDuRetour } from '../etats/raison-du-retour'
 import { LegalLinks } from '../legal/LegalLinks'
 import { entrer as textes } from '../textes/entrer'
@@ -32,7 +34,8 @@ interface Props {
 /**
  * La porte (spec « Entrer », § 4.1). Deux versions : l'adresse seule, ou « Content de te revoir » quand une clé a été créée ou a servi ici
  * (`empreinteProposee`), avec le code en second. L'adresse propose aussi l'empreinte, sans rien affirmer de la personne (hypothèse du plan) :
- * dans le champ quand le navigateur sait la proposer au remplissage, sinon par un lien.
+ * dans le champ quand le navigateur sait la proposer au remplissage, sinon par un lien. « Trop de demandes » (`429`) ne juge pas l'adresse :
+ * une note décompte la pause et « Continuer » attend, tant que l'adresse ne change pas (la limite de l'API est celle de chaque adresse).
  */
 export function Porte({ retour, raison, capacite }: Props) {
   // Lue au montage : la clé retenue par une entrée réussie ne doit pas changer la porte pendant qu'on la quitte.
@@ -94,6 +97,7 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
   const demande = useDemandeDeCode()
   const [email, setEmail] = useState('')
   const [erreurDeChamp, setErreurDeChamp] = useState<string>()
+  const [pause, setPause] = useState<TropDeDemandes>()
   const champ = useRef<HTMLInputElement>(null)
   useSaisieEnCours(email !== '')
 
@@ -104,7 +108,7 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
 
   async function envoie(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
-    if (enCours.current) return
+    if (enCours.current || pause) return
     const adresse = email.trim()
     if (!estUneAdresse(adresse)) {
       setErreurDeChamp(textes.emailMalForme)
@@ -118,6 +122,10 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
       retiensLaDemande({ email: adresse, codeRequestId: reponse.code_request_id, renvoiApresS: reponse.resend_after_s })
       await naviguer({ to: '/entrer/code', search: { retour } })
     } catch (erreur) {
+      if (erreur instanceof TropDeDemandes) {
+        setPause(erreur)
+        return
+      }
       setErreurDeChamp(phraseDeLaPorte(erreur))
       champ.current?.focus()
     } finally {
@@ -162,17 +170,22 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
             onChange={(evenement) => {
               setEmail(evenement.target.value)
               setErreurDeChamp(undefined)
+              setPause(undefined)
             }}
             erreur={erreurDeChamp}
           />
         </Enter>
         <Enter rang={4}>
-          <Button type="submit" busy={demande.isPending} className="w-full">
+          <Button type="submit" busy={demande.isPending} pause={pause !== undefined} className="w-full">
             {textes.continuer}
           </Button>
         </Enter>
         <Enter rang={5}>
-          <p className="text-center text-note text-gris">{textes.sansMotDePasse}</p>
+          {pause ? (
+            <PauseDeLaPorte erreur={pause} surFin={() => setPause(undefined)} />
+          ) : (
+            <p className="text-center text-note text-gris">{textes.sansMotDePasse}</p>
+          )}
         </Enter>
         {capacite === 'bouton' && (
           <Enter rang={6} className="flex justify-center">
@@ -190,9 +203,21 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
   )
 }
 
-/** Ce que la porte dit sous le champ : la forme refusée, la pause (le temps vient de l'API), sinon la phrase commune de l'erreur. */
+/**
+ * La note de la pause, à la place de « Sans mot de passe » : « Réessaie dans N minutes », N décompté à la minute entamée depuis le temps
+ * de l'API ; à zéro, la pause rend la main. Sa région n'existe que pendant la pause : sans elle, celle de la session expirée reste la seule.
+ */
+function PauseDeLaPorte({ erreur, surFin }: { erreur: TropDeDemandes; surFin: () => void }) {
+  const restant = useCompteARebours(erreur.retryApresS, erreur)
+  const dite = useAnnonce(textes.tropDeDemandes(readableMinutes(restant)))
+  useEffect(() => {
+    if (restant === 0) surFin()
+  }, [restant, surFin])
+  return <output className="block text-center text-note text-gris">{dite}</output>
+}
+
+/** Ce que la porte dit sous le champ : la forme refusée, sinon la phrase commune de l'erreur. */
 function phraseDeLaPorte(erreur: unknown): string {
-  if (erreur instanceof TropDeDemandes) return textes.tropDeDemandes(dureeLisible(erreur.retryApresS))
   if (erreur instanceof ErreurApi && erreur.status === 422) return textes.emailMalForme
   return phraseDErreur(erreur).phrase
 }

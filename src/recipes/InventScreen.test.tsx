@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { assistantLimitOptions } from '../api/ressources/assistant'
 import type { FoodToBuy, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
@@ -19,11 +20,18 @@ const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household:
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const WISH = 'Un truc réconfortant avec mes épinards et le jambon'
 
+// Popote répond ; `resting()` la met au repos (P9).
+const AVAILABLE = { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }
+const resting = () => serveur.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...AVAILABLE, available: false, mode: 'rest' })))
+
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   onlineManager.setOnline(true)
-  serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
+  serveur.use(
+    http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    http.get(`${API}/assistant/limite`, () => HttpResponse.json(AVAILABLE)),
+  )
 })
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
@@ -184,7 +192,7 @@ function mount(address = '/recettes/inventer') {
       </QueryClientProvider>
     </StrictMode>,
   )
-  return { routeur, user: userEvent.setup(), ...rendu }
+  return { routeur, queryClient, user: userEvent.setup(), ...rendu }
 }
 
 async function opens() {
@@ -647,6 +655,33 @@ describe('La recette inventée', () => {
 
     await screen.findByRole('article', { name: 'Le récapitulatif' })
     expect(read(bubble())).toBe('Gratin d’hier. Dis-moi ce que tu changes, ou garde-la.')
+  })
+
+  it('Popote au repos le dit, et « Inventer » ne part pas', async () => {
+    resting()
+    const api = fakeApi()
+    const { user } = await opens()
+
+    await waitFor(() => expect(read(bubble())).toBe('Je me repose. Je n’invente plus pour l’instant : tout le reste de l’appli marche.'))
+    expect(wishField()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Inventer' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Inventer' }))
+    expect(api.inventions).toEqual([])
+  })
+
+  it('Popote qui se met au repos éteint « Ajuster » et « Autre idée » de la recette inventée, et l’écran dit pourquoi', async () => {
+    const { api, user, queryClient } = await inventsAGratin()
+    resting()
+    await queryClient.invalidateQueries({ queryKey: assistantLimitOptions.queryKey })
+
+    const field = screen.getByRole('textbox', { name: 'Ce que tu changes' })
+    await waitFor(() => expect(field).toBeDisabled())
+    expect(field).toHaveAccessibleDescription('Je me repose\u202f: je n’ajuste plus la recette pour l’instant. Tu peux déjà la garder.')
+    expect(screen.getByRole('button', { name: 'Ajuster' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Autre idée' }))
+    expect(screen.getByRole('button', { name: 'Autre idée' })).toBeDisabled()
+    expect(api.adjusted).toEqual([])
+    expect(api.inventions).toHaveLength(1)
   })
 
   it('une recette lue, et non inventée, ne s’ajuste pas en parlant', async () => {
