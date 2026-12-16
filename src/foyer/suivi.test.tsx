@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { etatsVisuels } from '../textes/etats-visuels'
@@ -44,7 +44,8 @@ function ecouteLaBulle() {
 
 function montre(etat: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: etat })
-  document.dispatchEvent(new Event('visibilitychange'))
+  // Comme au navigateur, l'évènement remonte jusqu'à `window`, où le client de requêtes l'écoute pour relire au retour.
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
 }
 
 /**
@@ -243,6 +244,35 @@ describe('/foyer : le suivi relu', () => {
     expect(places()[1]).toHaveTextContent('Léa')
     expect(screen.queryByRole('button', { name: textes.inviter })).toBeNull()
     expect(screen.getByText(textes.auComplet)).toBeInTheDocument()
+  })
+
+  it('l’arrivée apprise au retour sur l’écran, le foyer relu avant la liste : la marmite la dit, les confettis partent, le focus va à son prénom', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })
+    monte()
+    await titre()
+    act(() => copier().focus())
+    const confettis = guette('[data-confettis="en-vol"]')
+    act(() => montre('hidden'))
+    releve.invitations = [invitation({ status: 'accepted', email: null })]
+    releve.foyer = foyerDe(SAM, LEA)
+    // Caché plus de 30 s, le foyer et la liste ont vieilli : au retour, ils sont relus ensemble ; la liste ne répond qu'une fois le foyer à l'écran.
+    await avance(31_000)
+    let rendsLaListe = () => {}
+    const listeRetenue = new Promise<void>((rends) => (rendsLaListe = rends))
+    serveur.use(
+      http.get(`${API}/me/invitations`, async () => {
+        await listeRetenue
+        return HttpResponse.json({ items: releve.invitations, next_cursor: null })
+      }),
+    )
+    act(() => montre('visible'))
+    await waitFor(() => expect(screen.getByText(textes.auComplet)).toBeInTheDocument())
+    expect(bulle()).toHaveTextContent(plain(textes.bulleOuverte('Léa')))
+    rendsLaListe()
+    await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleArrivee('Léa'))))
+    expect(confettis()).toBe(true)
+    expect(within(places()[1]!).getByText('Léa')).toHaveFocus()
   })
 })
 

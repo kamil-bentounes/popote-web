@@ -57,15 +57,19 @@ export function PageFoyer() {
   const [retrait] = useState(() => router.state.location.state.removedMember)
   const bulleAuRepos = retrait ? textes.nEstPlusDansLeFoyer(retrait.firstName) : textes.bulleADeux
   const [arrivee, setArrivee] = useState<Invitation>()
+  // L'arrivée à fêter : le foyer relu peut la compter déjà parmi les membres, sans que `arrivee` ait jamais tenu sa place à l'écran.
+  const [arriveeAFeter, setArriveeAFeter] = useState<Invitation>()
   const [bulle, setBulle] = useState<string>(bulleAuRepos)
-  // La liste du rendu d'avant : ce qui a changé depuis, c'est ce que le relevé a appris.
-  const [vues, setVues] = useState(invitations)
-  if (vues !== invitations) {
-    setVues(invitations)
-    const avant = invitationSuivie(placesDuFoyer(foyer, vues))
+  // La liste du rendu d'avant, avec le foyer d'alors : ce qui a changé depuis, c'est ce que le relevé a appris. Au retour sur l'écran, le
+  // foyer et la liste sont relus ensemble ; le foyer qui répond le premier compte déjà l'invitée, et l'invitation suivie ne s'y lit plus.
+  const [vus, setVus] = useState({ foyer, invitations })
+  if (vus.invitations !== invitations) {
+    setVus({ foyer, invitations })
+    const avant = invitationSuivie(placesDuFoyer(vus.foyer, vus.invitations))
     const apres = avant && invitations.find((invitation) => invitation.id === avant.id)
     if (apres?.status === 'accepted') {
       setArrivee(apres)
+      setArriveeAFeter(apres)
     } else if (apres?.status === 'opened' && avant?.status !== 'opened') {
       setBulle(textes.bulleOuverte(nomDeLInvitee(apres)))
     }
@@ -91,9 +95,10 @@ export function PageFoyer() {
   const boutonInviter = useRef<HTMLButtonElement>(null)
   // L'invitation retirée : le focus ira à « Inviter » dès que la place libre sera rendue.
   const focusAInviter = useRef(false)
-  const arriveeFetee = useRef<string>(undefined)
   const laBulle = useRef<HTMLParagraphElement>(null)
-  const rangAPrendre = places.findIndex((place) => place.type !== 'membre')
+  const rangLibre = places.findIndex((place) => place.type !== 'membre')
+  // Au complet, la place de l'autre : l'arrivée que le foyer relu compte déjà s'y fête (les confettis en partent, le focus y va).
+  const rangAPrendre = rangLibre === -1 ? places.length - 1 : rangLibre
 
   const sousTitre = suivie
     ? (suivie.status === 'expired' ? textes.lienExpire : textes.estInvitee)(nomDeLInvitee(suivie))
@@ -108,9 +113,7 @@ export function PageFoyer() {
     setFetes((avant) => avant + 1)
   }
 
-  const feteLArrivee = useEffectEvent((invitation: Invitation) => {
-    if (arriveeFetee.current === invitation.id) return
-    arriveeFetee.current = invitation.id
+  const feteLArrivee = useEffectEvent(() => {
     // Le suivi est parti avec le geste qui avait le focus (« Copier le lien »…), que le navigateur a laissé tomber sur `body`.
     if (document.activeElement === document.body) nomDeLaPlace.current?.focus()
     fete()
@@ -118,8 +121,8 @@ export function PageFoyer() {
   })
 
   useEffect(() => {
-    if (arrivee !== undefined) feteLArrivee(arrivee)
-  }, [arrivee])
+    if (arriveeAFeter !== undefined) feteLArrivee()
+  }, [arriveeAFeter])
 
   useEffect(() => {
     if (router.state.location.state.removedMember === undefined) return
