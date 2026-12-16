@@ -58,14 +58,18 @@ const MORE =
  * ouverte ; et lance un minuteur à la demande (§ 11.3). Parti, « Je suis là ! », sous l'avancement, remet qui tient le téléphone en
  * cuisine, sans reprendre une pause. « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la
  * session » et « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que
- * l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du
- * réseau. Ce que l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro, ou
- * mains libres (allumé dans « … », un seul appareil de la session à la fois), pour dire un geste ou poser une question (§ 11.5). Sur PC
- * (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les minuteurs à droite.
+ * l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19), avec les noms de la session et de ses recettes : sans les
+ * prénoms du foyer, qui se liront au retour du réseau, ni « Aider », qui demande le réseau. Ce que l'appareil ne permet pas se dit en
+ * bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro, ou mains libres (allumé dans « … », un seul appareil
+ * de la session à la fois), pour dire un geste ou poser une question (§ 11.5). Sur PC (§ 15), l'écran posé dans la cuisine est partagé
+ * d'office : une colonne par cuisinier, les minuteurs à droite.
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
   const owner = route.useRouteContext({ select: (context) => context.owner })
+  const reopened = route.useRouteContext({
+    select: ({ reopenedKitchen }) => (reopenedKitchen?.session === id ? (reopenedKitchen.labels ?? null) : null),
+  })
   const session = useQuery(sessionOptions(id)).data
   const foyer = useQuery(foyerOptions).data
   const read = useSuspenseQuery(kitchenOptions(id, null)).data
@@ -88,7 +92,7 @@ export function KitchenScreen() {
   const screenOn = useWakeLock()
   const wide = useWideScreen()
   const shared = sharing || wide
-  const recipes = session?.recipes ?? []
+  const recipes = session?.recipes ?? reopened?.recipes ?? []
   const titleOf = titleIn(recipes)
   const nameOf = (cook: OtherCook) => cookName(cook, foyer)
   const nothing = waitingPhrase(kitchen, titleOf, nameOf)

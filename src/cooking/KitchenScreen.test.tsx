@@ -135,7 +135,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(announced()).toEqual(['À toi : Râpe le fromage.'])
   })
 
-  it('touchée, la carte se retourne : le texte de l’étape et les ingrédients de ses recettes, aux parts de la session', async () => {
+  it('touchée, la carte se retourne : le texte de l’étape et les ingrédients qu’elle nomme, aux parts de la session ; une recette dont elle ne nomme rien montre sa fiche', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ current: card('c1', { text: 'Émince 3 oignons.', recipe_ids: [CURRY, LASAGNES] }) }) },
       sheets: [
@@ -153,8 +153,9 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await user.click(flip)
     expect(flip).toHaveAttribute('aria-expanded', 'true')
     const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
-    // L'aliment reconnu, la ligne telle que la recette l'écrit (un aliment mal reconnu se voit), la quantité aux parts.
-    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru3 oignons3', 'sel'])
+    // L'aliment reconnu, la ligne telle que la recette l'écrit (un aliment mal reconnu se voit), la quantité aux parts ; le sel, que
+    // l'étape ne nomme pas, n'y est pas.
+    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru3 oignons3'])
     const lasagnes = await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })
     expect(lasagnes).toHaveTextContent('Bœuf haché600 g de bœuf haché900 g')
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()

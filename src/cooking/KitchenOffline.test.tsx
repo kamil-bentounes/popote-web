@@ -7,12 +7,13 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creeEmetteur } from '../api/evenements'
 import { nouvelleCle } from '../api/idempotence'
-import { KITCHEN_POLL_MS, sendGesture, type Kitchen, type OtherCook } from '../api/ressources/cooking-kitchen'
+import { KITCHEN_POLL_MS, sendGesture, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
-import { card, CURRY, fakeKitchen, kitchen, LEA_COOK, SYNC_TOKEN, TOM } from '../test/kitchen'
+import { card, CURRY, fakeKitchen, kitchen, LEA_COOK, SYNC_TOKEN, timer, TOM } from '../test/kitchen'
 import { keptKitchenOf, keepKitchen, type KeptKitchen } from './kitchen-store'
 import { watchKeptKitchens } from './kept-kitchen'
+import { DESKTOP, setViewport } from '../test/viewport'
 
 // La cuisine sans réseau (§ 19 ; K-C14) sur le VRAI arbre de routes : seule l'API est simulée, IndexedDB l'est en mémoire.
 const server = setupServer()
@@ -52,7 +53,7 @@ const lea = (text: string): OtherCook => ({
 const tom: OtherCook = { cook_id: TOM, person_id: null, display_name: 'Tom', current: null }
 
 /** L'API fait avancer mes cartes à chaque « Fait » reçu, comme elle le ferait. */
-function open(screen: Partial<Kitchen> = {}) {
+function open(screen: Parameters<typeof kitchen>[0] = {}) {
   fakeCooking(server, [cooking()])
   const cards = [c1, ...ahead]
   const api = fakeKitchen(server, {
@@ -228,6 +229,24 @@ describe('la cuisine gardée sur l’appareil (§ 19 ; K-C14)', () => {
     await waitFor(() => expect(api.gestures).toHaveLength(1))
     expect(api.gestures[0]).toMatchObject({ kind: 'done', target_id: 'c1', sync_token: SYNC_TOKEN })
     expect(api.gestures[0]?.key).toBe(kept.pending[0]?.gesture.key)
+  })
+
+  it('rechargée sans réseau sur le PC, l’écran garde le nom de la session et les titres des recettes ; l’autre cuisinier se dit sans majuscule au milieu d’une phrase', async () => {
+    setViewport(DESKTOP)
+    const timersIn = [timer('t1', 10 * 60_000, { recipe_ids: [CURRY] })]
+    const first = open({ others: [lea('Rince la salade.')], timersIn })
+    await heading('Émince 3 oignons.')
+    expect(screen.getByRole('heading', { level: 1, name: /^Session du 13/ })).toBeInTheDocument()
+    await waitFor(async () => expect((await keptKitchenOf(ID))?.labels?.recipes.map(({ title }) => title)).toEqual(['Curry']))
+    offline()
+    first.unmount()
+
+    open({ others: [lea('Rince la salade.')], timersIn })
+    expect(await heading('Émince 3 oignons.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: /^Session du 13/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Sans titre/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Four · Curry/)).toBeInTheDocument()
+    expect(screen.getByText('À l’autre cuisinier')).toBeInTheDocument()
   })
 
   it('rechargée après un « Fait », « … » propose encore de l’annuler, sous la clé de ce « Fait » ; annulé, il ne revient plus', async () => {

@@ -21,12 +21,32 @@ export function formatDuration(minutes: number): string {
 /** « 480 kcal », « 1 480 kcal » : l'énergie d'une part, à la calorie près. */
 export const formatKcal = (value: number): string => `${whole.format(value)}${NBSP}kcal`
 
+// Ce qui se pèse ou se verse au verre doseur garde ses décimales ; une cuillère, une pincée ou une pièce se compte en fractions.
+const MEASURED = new Set(['mg', 'g', 'kg', 'ml', 'cl', 'dl', 'l'])
+const FRACTIONS: readonly (readonly [number, string])[] = [
+  [1 / 4, '¼'],
+  [1 / 3, '⅓'],
+  [1 / 2, '½'],
+  [2 / 3, '⅔'],
+  [3 / 4, '¾'],
+]
+
+/** « ¾ », « 2 ⅓ » : une quantité de cuisine au centième près d'une fraction ; `null` sinon. */
+function asFraction(quantity: number): string | null {
+  const units = Math.floor(quantity)
+  const fraction = FRACTIONS.find(([value]) => Math.abs(quantity - units - value) < 0.005)?.[1]
+  if (fraction === undefined) return null
+  return units === 0 ? fraction : `${units}${NBSP}${fraction}`
+}
+
 /**
- * « 800 g », « 12,5 cl », « 0,25 pincée », « 3 » (des pièces : l'API ne donne pas d'unité). L'API rend la quantité à l'échelle au
- * centième ; l'écran garde ce qui se mesure en cuisine : le gramme près au-delà de 100, le dixième au-delà de 10.
+ * « 800 g », « 12,5 cl », « ¾ c. à soupe », « 3 » (des pièces : l'API ne donne pas d'unité). L'API rend la quantité à l'échelle au
+ * centième ; l'écran garde ce qui se mesure en cuisine : le gramme près au-delà de 100, le dixième au-delà de 10, et sous 10 une
+ * fraction de cuillère ou de pièce plutôt que « 0,75 ».
  */
 export function formatQuantity(quantity: number, unit: string | null): string {
-  const written = (quantity >= 100 ? whole : quantity >= 10 ? tenths : hundredths).format(quantity)
+  const fraction = quantity < 10 && (unit === null || !MEASURED.has(unit)) ? asFraction(quantity) : null
+  const written = fraction ?? (quantity >= 100 ? whole : quantity >= 10 ? tenths : hundredths).format(quantity)
   return unit === null ? written : `${written}${NBSP}${unit}`
 }
 
