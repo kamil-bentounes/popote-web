@@ -15,6 +15,7 @@ export type Kitchen = Schemas['CookingKitchen']
 export type CurrentCard = Schemas['CurrentCard']
 export type CardAhead = Schemas['CardAhead']
 export type CardIngredient = Schemas['CardIngredient']
+export type IngredientFood = Schemas['IngredientFood']
 export type OtherCook = Schemas['OtherCook']
 export type OtherCard = Schemas['OtherCookCard']
 export type KitchenTimer = Schemas['KitchenTimer']
@@ -26,6 +27,10 @@ export type StepLeft = Schemas['StepLeft']
 /** « Terminer quand même » : les étapes qui restent, et les recettes à demander. */
 export type ForcedFinishOffer = Schemas['ForcedFinishOffer']
 export type StepFailed = Schemas['StepFailed']
+/** « Il me manque un ingrédient » : ce qu'on peut faire, ou ce qui est fait. */
+export type IngredientMissing = Schemas['IngredientMissing']
+export type IngredientReplacement = Schemas['IngredientReplacement']
+export type MissingChoice = NonNullable<Schemas['MissingIngredient']['choice']>
 export type CookPresence = Schemas['CookPresence']
 /** « Fait » ou « Passer » : un geste sur une étape d'un cuisinier. */
 export type StepGesture = Schemas['StepGesture']
@@ -233,8 +238,59 @@ export const reportFailure = (id: string, stepId: string, choice: StepFailed['ch
   )
 
 // La route répond aussi à « Il me manque un ingrédient » (`IngredientMissing`) : à « C'est raté », toute autre forme est inattendue.
-function stepFailedOf(answer: StepFailed | Schemas['IngredientMissing']): StepFailed {
+function stepFailedOf(answer: StepFailed | IngredientMissing): StepFailed {
   if ('choice' in answer) return answer
+  throw new ErreurApi({ status: 200, title: textes.inattendu })
+}
+
+/** Un choix que la question proposait et qui ne tient plus : le remplaçant, l'ingrédient mineur ou la recette pas commencée. */
+export type MissingRefused = 'refused'
+
+const REFUSED_CHOICES: ReadonlySet<string> = new Set(['remplacant_refuse', 'ingredient_majeur', 'recette_commencee'])
+
+/** L'aliment qui manque à une étape, et le choix fait ; sans choix, la question : ce qu'on peut faire. */
+export interface MissingIngredient {
+  stepId: string
+  foodId: string
+  choice?: MissingChoice
+  /** Pour `replace` : le remplaçant que la question a proposé. */
+  replacementFoodId?: string
+}
+
+/**
+ * « Il me manque un ingrédient » : sans choix, ce qu'on peut faire (`options`), ou le manque noté quand rien n'est possible (`noted`).
+ * La question et le choix sont deux gestes : rejouée, la clé de la question rendrait sa réponse au lieu de faire le choix.
+ */
+export async function reportMissing(
+  id: string,
+  { stepId, foodId, choice, replacementFoodId }: MissingIngredient,
+  gestureKey: string,
+  key: CleIdempotence,
+): Promise<IngredientMissing | Outdated | MissingRefused> {
+  try {
+    const answer = await lit(
+      client.POST('/api/v1/cooking-sessions/{id}/problems', {
+        params: { path: { id }, header: { 'Idempotency-Key': key } },
+        body: { key: gestureKey, kind: 'missing_ingredient', step_id: stepId, food_id: foodId, choice, replacement_food_id: replacementFoodId },
+      }),
+    )
+    return ingredientMissingOf(answer, choice)
+  } catch (error) {
+    if (error instanceof ErreurApi && error.status === 409 && REFUSED_CHOICES.has(error.code ?? '')) return 'refused'
+    return outdatedOf(error)
+  }
+}
+
+const OUTCOMES: Record<MissingChoice | 'question', readonly IngredientMissing['outcome'][]> = {
+  question: ['options', 'noted'],
+  replace: ['replaced'],
+  without: ['without'],
+  drop_recipe: ['recipe_dropped'],
+}
+
+// La question rend `options` ou `noted`, un choix ce qu'il a fait ; toute autre réponse, celle de « C'est raté » comprise, est inattendue.
+function ingredientMissingOf(answer: StepFailed | IngredientMissing, choice: MissingChoice | undefined): IngredientMissing {
+  if ('outcome' in answer && OUTCOMES[choice ?? 'question'].includes(answer.outcome)) return answer
   throw new ErreurApi({ status: 200, title: textes.inattendu })
 }
 
