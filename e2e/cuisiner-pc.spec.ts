@@ -154,6 +154,7 @@ const cuisine = () => {
       { id: 't2', step_id: null, label_code: null, appliance: null, recipe_ids: [], state: 'running', ends_at: new Date(now + 6 * 60_000).toISOString() },
     ],
     undoable_dones: [],
+    appliances_out: [],
     server_now: new Date(now).toISOString(),
   }
 }
@@ -182,6 +183,7 @@ const DRESSAGE = {
     diagnosis: null,
     complement: null,
   })),
+  stored: null,
 }
 
 /** Ce que « Tout ranger » ferait : une barquette de chacun au frigo, le reste au congélateur. */
