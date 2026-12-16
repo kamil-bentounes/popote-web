@@ -895,8 +895,8 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
 
     await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
 
-    await waitFor(() => expect(read(bubble())).toBe('Tu l’as déjà corrigée : corrige plutôt ta version.'))
-    expect(screen.getByRole('link', { name: 'Voir ta version' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
+    await waitFor(() => expect(read(bubble())).toBe('Elle a déjà été corrigée : corrige plutôt votre version.'))
+    expect(screen.getByRole('link', { name: 'Voir votre version' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
   })
 
   it('une correction ouverte sans page d’avant : Popote invite à corriger, et « Retour » mène aux recettes', async () => {

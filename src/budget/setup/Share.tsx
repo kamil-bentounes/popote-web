@@ -30,10 +30,12 @@ export function Share({ setup, writes, choice, focus, onPosed }: { setup: Setup;
   const posed = setup.state === 'posed'
   const connections = useQuery({ ...bankConnectionsOptions, enabled: posed })
   const bankStep = connections.data?.items.every((connection) => connection.account_use !== 'joint' || !isInPlace(connection)) ?? false
-  // « C'est bon » part avec la pose : le focus passe à ce qui le remplace, et le suit quand l'étape Banque remplace « Voir le budget ».
-  const next = useRef<HTMLAnchorElement>(null)
+  // « C'est bon » part avec la pose : le focus passe au titre de l'étape Banque (§ 18), ou à « Voir le budget » sans elle ; il suit
+  // quand l'étape Banque remplace « Voir le budget ».
+  const bankHeading = useRef<HTMLHeadingElement>(null)
+  const seeBudget = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
-    if (posed && document.activeElement === document.body) next.current?.focus()
+    if (posed && document.activeElement === document.body) (bankHeading.current ?? seeBudget.current)?.focus()
   }, [posed, bankStep])
   const failure = writes.failureOf(SHARE)
   const sharedCount = setup.charges.filter((charge) => charge.scope === 'shared').length
@@ -55,7 +57,10 @@ export function Share({ setup, writes, choice, focus, onPosed }: { setup: Setup;
       <Parts places={setup.places} choice={choice} toConfirm={posed} sharedCount={sharedCount} />
       {posed && bankStep ? (
         <>
-          <Link ref={next} to="/budget/banque" className="bouton self-stretch">
+          <h2 ref={bankHeading} tabIndex={-1} className="sr-seul">
+            {texts.share.bankHeading}
+          </h2>
+          <Link to="/budget/banque" className="bouton self-stretch">
             {texts.share.connectBank}
           </Link>
           <Link to="/budget" className="lien self-center py-2 text-bouton">
@@ -63,7 +68,7 @@ export function Share({ setup, writes, choice, focus, onPosed }: { setup: Setup;
           </Link>
         </>
       ) : posed ? (
-        <Link ref={next} to="/budget" className="bouton self-stretch">
+        <Link ref={seeBudget} to="/budget" className="bouton self-stretch">
           {texts.share.seeBudget}
         </Link>
       ) : (
