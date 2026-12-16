@@ -1,13 +1,22 @@
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { isTooMany, SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceKind, type RecipeSheet } from '../api/ressources/recipes'
+import {
+  isRecipeGone,
+  isTooMany,
+  SERVINGS_MAX,
+  SERVINGS_MIN,
+  useRecipeSheet,
+  type PreferenceKind,
+  type RecipeSheet,
+} from '../api/ressources/recipes'
 import { parisToday } from '../budget/calendar'
 import { MenuOutcomePhrase } from '../cooking/MenuOutcomePhrase'
 import { sessionName, sessionNames } from '../cooking/phrases'
+import { CadreEtat } from '../etats/CadreEtat'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { cooking } from '../textes/cooking'
 import { recipes, recipeSheet as texts } from '../textes/recipes'
-import { ABOVE_POPOTE } from '../today/popote-clearance'
+import { ABOVE_POPOTE, BELOW_A_BAR_ABOVE_POPOTE } from '../today/popote-clearance'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
@@ -62,6 +71,7 @@ export function RecipeSheetScreen() {
   const { servings } = route.useSearch()
   const sheet = useRecipeSheet(id, servings)
 
+  if (isRecipeGone(sheet.error)) return <RecipeGone />
   return (
     <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="ciel" />
@@ -77,6 +87,23 @@ export function RecipeSheetScreen() {
           <Loaded key={sheet.data.id} sheet={sheet.data} busy={sheet.isPlaceholderData} />
         )}
       </div>
+    </Screen>
+  )
+}
+
+/** Une page, non une erreur : ni référence ni « Signaler » pour une recette supprimée par l'autre membre du foyer. */
+function RecipeGone() {
+  return (
+    <Screen className="min-h-dvh">
+      <CadreEtat marmite="inquiet">
+        <h1 className="titre text-titre-s">{texts.gone.title}</h1>
+        <p className="mt-2">{texts.gone.help}</p>
+        <div className="mt-5 flex justify-center">
+          <Link to="/recettes" className="lien">
+            {texts.gone.back}
+          </Link>
+        </div>
+      </CadreEtat>
     </Screen>
   )
 }
@@ -241,17 +268,20 @@ function AdditionPhrase({ outcome }: { outcome: MenuAdditionOutcome }) {
 
 /**
  * Les parts, en bas de l'écran au-dessus de « Parle-moi » : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent
- * pas dans l'adresse. « Ajouter » retient la recette aux parts montrées : il attend que la fiche relue les montre (`busy`).
+ * pas dans l'adresse. « Ajouter » retient la recette aux parts montrées : il attend que la fiche relue les montre (`busy`). Une recette
+ * écrite pour plus de parts qu'un menu n'en prend se montre telle qu'écrite, mais s'ajoute, et se change, depuis le plus qu'il prend.
  */
 function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: string; servings: number; recipeServings: number; busy: boolean }) {
   const navigate = route.useNavigate()
   const addition = useMenuAddition(recipeId)
   const menus = addition.choice?.menus ?? []
   const nameOf = sessionNames(menus, parisToday())
+  const menuServings = Math.min(SERVINGS_MAX, servings)
   const change = (step: number) =>
     navigate({
       search: (previous) => {
-        const next = Math.min(SERVINGS_MAX, Math.max(SERVINGS_MIN, (previous.servings ?? recipeServings) + step))
+        const from = Math.min(SERVINGS_MAX, previous.servings ?? recipeServings)
+        const next = Math.min(SERVINGS_MAX, Math.max(SERVINGS_MIN, from + step))
         return { servings: next === recipeServings ? undefined : next }
       },
       replace: true,
@@ -259,7 +289,7 @@ function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: s
 
   // Collante plutôt que fixe : plus haute d'un avertissement ou d'une phrase de Popote, elle ne couvre jamais le bas de la fiche.
   return (
-    <div className={`sticky z-20 ${ABOVE_POPOTE}`}>
+    <div className={`sticky z-20 ${ABOVE_POPOTE} ${BELOW_A_BAR_ABOVE_POPOTE}`}>
       <div className="bloc flex flex-col gap-1 p-3">
         <div className="flex items-center gap-3">
           <fieldset className="flex shrink-0 items-center gap-2">
@@ -279,17 +309,19 @@ function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: s
               variant="blanc"
               className="w-11.5 px-0"
               aria-label={texts.more}
-              disabled={servings >= SERVINGS_MAX}
+              disabled={menuServings >= SERVINGS_MAX}
               onClick={() => change(1)}
             >
               <Plus className="size-5" />
             </Button>
           </fieldset>
-          <Button className="min-w-0 flex-auto" busy={addition.busy} pause={busy} onClick={() => addition.add(servings)}>
-            {texts.add(servings)}
+          <Button className="min-w-0 flex-auto" busy={addition.busy} pause={busy} onClick={() => addition.add(menuServings)}>
+            {texts.add(menuServings)}
           </Button>
         </div>
-        <output className="block text-note font-extrabold">{isTooMany(servings, recipeServings) ? texts.tooMany : ''}</output>
+        <output className="block text-note font-extrabold">
+          {servings > SERVINGS_MAX ? texts.menuMax(SERVINGS_MAX) : isTooMany(servings, recipeServings) ? texts.tooMany : ''}
+        </output>
         {/* Toujours montée, vide tant que rien n'est dit : une région annoncée doit exister avant son texte. */}
         <output className="block text-note">{addition.outcome !== null && <AdditionPhrase outcome={addition.outcome} />}</output>
       </div>
