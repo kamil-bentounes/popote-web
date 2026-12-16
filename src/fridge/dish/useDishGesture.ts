@@ -40,7 +40,7 @@ export type Landing = { on: 'token'; portionId: string } | { on: 'phrase' | 'hea
  */
 type Sent =
   | { kind: 'gesture'; write: GestureWrite; key: CleIdempotence }
-  | { kind: 'cancel'; gestureId: string; releasedMeals: number; key: CleIdempotence }
+  | { kind: 'cancel'; gestureId: string; key: CleIdempotence }
   | { kind: 'place'; change: MealChange; said: Phrase; rest: readonly MealOffer[]; key: CleIdempotence }
 
 type Outcome = { kind: 'done'; done: GestureDone } | { kind: 'undone'; cancelled: GestureCancelled } | { kind: 'placed' }
@@ -101,13 +101,13 @@ export function useDishGesture(
   const [said, setSaid] = useState<Phrase | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [offers, setOffers] = useState<readonly MealOffer[]>([])
-  const [undoable, setUndoable] = useState<{ gestureId: string; releasedMeals: number } | null>(null)
+  const [undoableGestureId, setUndoableGestureId] = useState<string | null>(null)
 
   useEffect(() => {
-    if (undoable === null) return
-    const timer = setTimeout(() => setUndoable(null), UNDO_DELAY_MS)
+    if (undoableGestureId === null) return
+    const timer = setTimeout(() => setUndoableGestureId(null), UNDO_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [undoable])
+  }, [undoableGestureId])
 
   const show = async (dish: DishDetail | null) => {
     // Une lecture partie avant l'écriture ne doit pas remettre l'ancienne fiche par-dessus celle que le serveur vient de rendre.
@@ -147,16 +147,16 @@ export function useDishGesture(
       if (outcome.kind === 'done' && sent.kind === 'gesture') {
         await show(outcome.done.dish)
         setSaid(donePhrase(sent.write, outcome.done, today, members))
-        const { gestureId, releasedMeals, offers } = outcome.done
-        setUndoable(gestureId === null ? null : { gestureId, releasedMeals: releasedMeals.length })
+        const { gestureId, offers } = outcome.done
+        setUndoableGestureId(gestureId)
         setOffers(offers)
         closeChoice()
         land(offers.length > 0 ? { on: 'question' } : firstToken(outcome.done.dish))
       } else if (outcome.kind === 'undone' && sent.kind === 'cancel') {
-        const { dish, restored, not_restored } = outcome.cancelled
+        const { dish, restored, not_restored, lost_meals } = outcome.cancelled
         await show(dish)
-        setSaid(texts.undone(restored.length, sent.releasedMeals > 0, not_restored.length))
-        setUndoable(null)
+        setSaid(texts.undone(lost_meals.length, mealsLeft(lost_meals, today, members), not_restored.length))
+        setUndoableGestureId(null)
         // Rendues au congélateur, les parts n'ont plus rien à poser.
         setOffers([])
         land(firstToken(dish, restored))
@@ -164,7 +164,7 @@ export function useDishGesture(
         reread()
         setSaid(sent.said)
         // Posée sur un repas, la part ne se rend plus au congélateur d'ici.
-        setUndoable(null)
+        setUndoableGestureId(null)
         settleOffers(sent.rest)
       }
     },
@@ -183,7 +183,7 @@ export function useDishGesture(
         await show(error.dish)
         if (error.refusal === 'annulation_trop_tard') {
           setSaid(texts.tooLate)
-          setUndoable(null)
+          setUndoableGestureId(null)
         } else {
           setSaid(error.refusal === 'repas_change' ? texts.mealChanged : error.refusal === 'repas_deja_note' ? texts.mealNoted : texts.changed)
           closeChoice()
@@ -215,19 +215,19 @@ export function useDishGesture(
     pending: mutation.isPaused && !online,
     busy: mutation.isPending,
     /** « Annuler » s'offre tant que le délai court et qu'aucun envoi n'est en route. */
-    undoable: undoable !== null && !mutation.isPending,
+    undoable: undoableGestureId !== null && !mutation.isPending,
     /** « Je te la mets demain midi ? » : le repas vide proposé à la première part sortie sans repas ; caché tant qu'un « Oui » est incertain. */
     offer: failure?.status === 'uncertain' ? null : (offers[0] ?? null),
     /** Un nouveau « Combien ? » : la phrase, « Annuler » et les offres du geste d'avant s'effacent. */
     forget: () => {
       setSaid(null)
       setFailure(null)
-      setUndoable(null)
+      setUndoableGestureId(null)
       setOffers([])
     },
     send: (request: GestureRequest) => start({ kind: 'gesture', write: { ...request, id: crypto.randomUUID(), dishId }, key: nouvelleCle() }),
     cancel: () => {
-      if (undoable !== null) start({ kind: 'cancel', ...undoable, key: nouvelleCle() })
+      if (undoableGestureId !== null) start({ kind: 'cancel', gestureId: undoableGestureId, key: nouvelleCle() })
     },
     /** « Oui » : la part se pose sur le repas proposé, à la version lue ; `said` est ce que Popote en dira. */
     place: (said: Phrase) => {
