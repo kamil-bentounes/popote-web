@@ -99,6 +99,11 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     my_cook_id: kitchen.my_cook_id,
     my_absent_cook_id: kitchen.my_absent_cook_id,
     hands_free: null,
+    appliances_out: kitchen.appliances_out.map(({ appliance, out_since, waiting_recipes }) => ({
+      appliance,
+      out_since,
+      waiting_recipes: waiting_recipes.map(({ recipe_id, removable }) => ({ recipe_id, removable })),
+    })),
     current: kitchen.current === null ? null : currentCard(kitchen.current),
     waiting_for: kitchen.waiting_for.map(({ step_id, ready_in_min }) => ({ step_id, ready_in_min })),
     ahead: kitchen.ahead.map(cardAhead),

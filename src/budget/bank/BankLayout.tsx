@@ -14,7 +14,7 @@ import { StrongPhrase } from '../StrongPhrase'
 
 export type Purpose = AuthorizationPurpose['purpose']
 
-/** Le titre du parcours : brancher le joint ou un compte perso, renouveler un accès, reprendre le joint de l'autre membre. */
+/** Le titre du parcours : brancher le joint ou un compte perso, renouveler un accès, reprendre le joint de l'autre membre, changer de banque. */
 export const headingOf = (use: AccountUse, purpose: Purpose) =>
   purpose === 'new' ? (use === 'joint' ? texts.heading : texts.personal.heading) : texts.renewal[purpose].heading
 

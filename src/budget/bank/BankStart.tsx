@@ -9,7 +9,7 @@ import { Block } from '../../ui/Block'
 import { Button } from '../../ui/Button'
 import { Coche } from '../../ui/icones'
 import { StrongPhrase } from '../StrongPhrase'
-import { BankLayout, StepTitle } from './BankLayout'
+import { BankLayout, StepTitle, type Purpose } from './BankLayout'
 import { BankList } from './BankList'
 import { goToBank } from './leave'
 
@@ -19,20 +19,25 @@ type Aspsp = BankChosen
 type Choosing = { kind: 'bank'; picked?: string } | { kind: 'branch'; bank: BankProposal; picked?: string }
 type Step = Choosing | { kind: 'promises'; aspsp: Aspsp; from: Choosing }
 
-// Le compte joint se branche depuis le budget ; un compte perso, depuis les réglages (§ 11.6) : « Plus tard » y ramène.
 const FLOWS = {
-  joint: { heading: texts.heading, bubble: texts.bank.bubble, later: '/budget' },
-  personal: { heading: texts.personal.heading, bubble: texts.personal.bubble, later: '/budget/reglages' },
+  joint: { heading: texts.heading, bubble: texts.bank.bubble },
+  personal: { heading: texts.personal.heading, bubble: texts.personal.bubble },
+  change_bank: { heading: texts.renewal.change_bank.heading, bubble: texts.renewal.change_bank.bubble },
 } as const
 
 /**
- * Les trois premières étapes de « Brancher le compte joint » (spec du monde Budget, § 11.1), ou d'un compte perso (§ 11.6) : la
- * banque, sa caisse s'il y en a, les quatre promesses, puis le départ chez la banque. Rien n'est gardé dans l'appareil : la demande
- * d'accord est chez l'API.
+ * Les trois premières étapes de « Brancher le compte joint » (spec du monde Budget, § 11.1), d'un compte perso (§ 11.6), ou de
+ * « Changer de banque » (`replacing` : l'accès au compte joint que la nouvelle banque remplace, § 11.2) : la banque, sa caisse s'il
+ * y en a, les quatre promesses, puis le départ chez la banque. `bank` : la banque ou la caisse déjà choisie, que « Réessayer » redonne
+ * après un retour sans accord ; le parcours s'ouvre alors sur ses promesses. Rien n'est gardé dans l'appareil : la demande d'accord
+ * est chez l'API.
  */
-export function BankStart({ use }: { use: AccountUse }) {
-  const flow = FLOWS[use]
-  const [step, setStep] = useState<Step>({ kind: 'bank' })
+export function BankStart({ use, bank, replacing }: { use: AccountUse; bank?: string; replacing?: string }) {
+  const flow = replacing === undefined ? FLOWS[use] : FLOWS.change_bank
+  const gesture: Purpose = replacing === undefined ? 'new' : 'change_bank'
+  const purposeOf = (aspsp: Aspsp): AuthorizationPurpose =>
+    replacing === undefined ? { purpose: 'new', aspsp } : { purpose: 'change_bank', aspsp, supersedes: replacing }
+  const [step, setStep] = useState<Step>(() => (bank === undefined ? { kind: 'bank' } : { kind: 'promises', aspsp: { name: bank, country: 'FR' }, from: { kind: 'bank' } }))
   // L'étape qui paraît après un choix reçoit le focus ; pas la première, que la page ouvre.
   const [moved, setMoved] = useState(false)
   const go = (next: Step) => {
@@ -49,7 +54,7 @@ export function BankStart({ use }: { use: AccountUse }) {
             {texts.bank.stepTitle}
           </StepTitle>
           <BankList key="bank" group={null} labels={texts.bank} returnTo={step.picked} onPick={pick(step)} />
-          <Later use={use} />
+          <Later use={use} purpose={gesture} />
         </BankLayout>
       )
     case 'branch':
@@ -60,21 +65,23 @@ export function BankStart({ use }: { use: AccountUse }) {
           </StepTitle>
           <p className="px-1 text-note">{texts.branch.note(step.bank.name, step.bank.entities_count)}</p>
           <BankList key={step.bank.name} group={step.bank.group?.name ?? step.bank.name} labels={texts.branch} returnTo={step.picked} onPick={pick(step)} />
-          <Later use={use} />
+          <Later use={use} purpose={gesture} />
         </BankLayout>
       )
     case 'promises':
       return (
         <BankLayout bubble={texts.promises.bubble} heading={flow.heading} onBack={() => go(step.from)}>
-          <Promises key={step.aspsp.name} use={use} purpose={{ purpose: 'new', aspsp: step.aspsp }} focus={moved} />
+          <Promises key={step.aspsp.name} use={use} purpose={purposeOf(step.aspsp)} focus={moved} />
         </BankLayout>
       )
   }
 }
 
-function Later({ use }: { use: AccountUse }) {
+// Le compte joint se branche depuis le budget ; un compte perso et un changement de banque, depuis les réglages (§ 11.6, § 12) :
+// « Plus tard » y ramène.
+function Later({ use, purpose }: { use: AccountUse; purpose: Purpose }) {
   return (
-    <Link to={FLOWS[use].later} className="lien self-center py-2 text-bouton">
+    <Link to={use === 'joint' && purpose !== 'change_bank' ? '/budget' : '/budget/reglages'} className="lien self-center py-2 text-bouton">
       {texts.later}
     </Link>
   )
@@ -112,7 +119,7 @@ export function Promises({ use, purpose, focus }: { use: AccountUse; purpose: Au
       <Button busy={start.isPending || (start.isSuccess && !unsafe)} pause={unsafe} onClick={() => start.mutate()}>
         {texts.promises.go}
       </Button>
-      <Later use={use} />
+      <Later use={use} purpose={purpose.purpose} />
     </>
   )
 }

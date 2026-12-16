@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../../test/axe'
 import { erreurs } from '../../textes/erreurs'
-import { CONNECTION } from '../../test/budget-bank'
+import { COMMON_BANKS, CONNECTION } from '../../test/budget-bank'
 import { API, bubbleText, mount, SAM } from '../../test/budget-setup'
 import { BANK_URL, fakeBank, jointConnection, PERSONAL_CONNECTION, personalConnection } from '../../test/budget-settings'
 import { browser } from './leave'
@@ -134,5 +134,47 @@ describe('Reprendre le compte joint', () => {
     const [first, second] = api.sent
     expect(second?.body).toEqual(first?.body)
     expect(second?.key).toBe(first?.key)
+  })
+})
+
+// Changer de banque (§ 11.2 et § 12) : celui qui a donné l'accès choisit la nouvelle banque du compte joint, dont l'accord remplace le sien.
+describe('Changer de banque', () => {
+  const lists = () => serveur.use(http.get(`${API}/budget/banks`, () => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null })))
+
+  it('celui qui a branché choisit la nouvelle banque, puis part chez elle pour remplacer son accès', async () => {
+    const user = userEvent.setup()
+    const assign = vi.spyOn(browser, 'assign').mockImplementation(() => undefined)
+    const api = fakeBank(serveur)
+    lists()
+    const { container } = mount({ at: '/budget/banque/changer' })
+    await user.click(await screen.findByRole('button', { name: 'La Banque Postale' }, { timeout: 4000 }))
+    expect(document.title).toBe('Changer de banque · Popote')
+    expect(screen.getByRole('heading', { level: 1, name: 'Changer de banque' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toHaveAttribute('href', '/budget/reglages')
+    await user.click(await screen.findByRole('button', { name: 'Aller chez ma banque' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(BANK_URL))
+    expect(api.sent.map((sent) => sent.body)).toEqual([
+      { id: ID, purpose: 'change_bank', account_use: 'joint', aspsp: { name: 'La Banque Postale', country: 'FR' }, supersedes: CONNECTION },
+    ])
+    await verifieAxe(container)
+  })
+
+  it('demande la nouvelle banque du compte joint, et « Plus tard » ramène aux réglages', async () => {
+    fakeBank(serveur)
+    lists()
+    mount({ at: '/budget/banque/changer' })
+    await screen.findByRole('button', { name: 'La Banque Postale' }, { timeout: 4000 })
+    expect(bubbleText()).toBe('La nouvelle banque. Le compte joint est dans laquelle ?')
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toHaveAttribute('href', '/budget/reglages')
+  })
+
+  it('l’autre membre n’a pas de banque à changer : rien ne part, la page ramène aux réglages', async () => {
+    const api = fakeBank(serveur, { connections: [LEA_S_VIEW] })
+    lists()
+    mount({ at: '/budget/banque/changer' })
+    expect(await screen.findByRole('link', { name: 'Retour aux réglages' }, { timeout: 4000 })).toHaveAttribute('href', '/budget/reglages')
+    expect(bubbleText()).toBe('Il n’y a plus d’accès à remplacer. Il a changé entre-temps.')
+    expect(screen.queryByRole('button', { name: 'La Banque Postale' })).not.toBeInTheDocument()
+    expect(api.sent).toEqual([])
   })
 })

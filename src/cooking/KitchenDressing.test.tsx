@@ -112,7 +112,7 @@ describe('Dresser (§ 12.1)', () => {
         { person_id: LEA_ID, grams: [35] },
       ],
     })
-    server.use(http.get(`${API}/cooking-sessions/${ID}/dressing`, () => HttpResponse.json({ recipes: [unequal], version: 7 })))
+    server.use(http.get(`${API}/cooking-sessions/${ID}/dressing`, () => HttpResponse.json({ recipes: [unequal], stored: null, version: 7 })))
 
     const lasagnes = await card('Lasagnes · 40 barquettes')
     expect(within(lasagnes).getByText(phrase('Sam : 10 × 36 g + 29 × 35 g · Léa : 35 g · estimé'))).toBeInTheDocument()
