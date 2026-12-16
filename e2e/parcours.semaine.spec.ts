@@ -179,7 +179,7 @@ test.describe('dimanche 15, 17 h 30', () => {
     referenceWeek(world)
     world.fresh = 6
     await page.goto('/semaine')
-    await expect(bubble(page)).toContainText('6 parts toutes fraîches ! Je les place dans votre semaine ?')
+    await expect(bubble(page)).toContainText('6 parts toutes prêtes ! Je les place dans votre semaine ?')
     await accessible(page)
     await capture(page, '01-placer-vide')
 

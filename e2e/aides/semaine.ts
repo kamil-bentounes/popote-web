@@ -118,7 +118,7 @@ export const AUJOURDHUI = {
   server_now: `${TODAY}T19:00:00Z`,
 }
 
-/** La même semaine, dîners à venir encore vides, et dix parts toutes fraîches que Popote propose de placer (§ 5.1). */
+/** La même semaine, dîners à venir encore vides, et dix parts toutes prêtes que Popote propose de placer (§ 5.1). */
 const VIDE = {
   ...SEMAINE,
   days: SEMAINE.days.map((weekDay, index) => ({ ...weekDay, meals: [weekDay.meals[0], meal('dinner', index - 7 < 0)] })),
