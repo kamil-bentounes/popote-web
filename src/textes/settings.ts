@@ -172,7 +172,8 @@ export const settings = {
       title: (name: string) => `Ce que mange ${name}`,
       vegetarian: 'Végétarien',
       moreProtein: 'Plus protéiné',
-      allergies: (names: string) => `Allergies\u202f: ${names}.`,
+      // Au milieu de la phrase, les noms des allergènes perdent leur majuscule : « Allergies : arachides, lait. »
+      allergies: (names: readonly string[]) => `Allergies\u202f: ${names.map((name) => name.toLocaleLowerCase('fr-FR')).join(', ')}.`,
       noAllergy: 'Aucune allergie.',
       unknownAllergies: 'Allergies pas encore dites.',
     },
