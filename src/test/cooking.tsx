@@ -40,11 +40,12 @@ const isOpen = (candidate: CookingSession) => !['stored', 'stopped', 'cancelled'
 const openOf = (full: CookingSession): OpenSession => ({
   id: full.id,
   state: full.state as OpenSession['state'],
-  recipes: full.recipes.map(({ recipe_id, image_id }) => ({ recipe_id, image_id })),
+  recipes: full.recipes.map(({ recipe_id, image_id, title }) => ({ recipe_id, image_id, title })),
   target_servings: full.target_servings,
   retained_servings: full.retained_servings,
   day: full.day,
   created_on: full.created_on,
+  created_at: `${full.created_on}T08:00:00Z`,
   current_step: null,
   ask_still_current: false,
 })

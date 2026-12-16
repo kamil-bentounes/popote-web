@@ -62,12 +62,13 @@ export function fakeDressing(
     return { ...from, shares }
   }
 
-  let dressing: Dressing = { recipes: start.map(dressed), version: 7 }
+  let dressing: Dressing = { recipes: start.map(dressed), stored: null, version: 7 }
   const writes: Write[] = []
   let reads = 0
   const etag = () => `"v${dressing.version}"`
   const replace = (recipeId: string, change: (found: DressedRecipe) => DressedRecipe) => {
     dressing = {
+      ...dressing,
       recipes: dressing.recipes.map((each) => (each.recipe_id === recipeId ? dressed(change(each)) : each)),
       version: dressing.version + 1,
     }
@@ -108,6 +109,10 @@ export function fakeDressing(
     /** Une écriture qui change le dressage sans toucher aux recettes : où ranger (`fakeStoring`). */
     advance: () => {
       dressing = { ...dressing, version: dressing.version + 1 }
+    },
+    /** « Tout ranger » est passé (`fakeStoring`) : le dressage le dit, et sa version avance. */
+    store: (stored: NonNullable<Dressing['stored']>) => {
+      dressing = { ...dressing, stored, version: dressing.version + 1 }
     },
   }
 }

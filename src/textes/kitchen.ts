@@ -343,6 +343,16 @@ export const kitchen = {
       strong: portions > 1 ? `${portions} parts rangées\u202f!` : 'Une part rangée\u202f!',
       after: ' Je les place dans votre semaine\u202f?',
     }),
+    /**
+     * Rangé par un autre « Tout ranger » (l'autre téléphone, ou soi d'un autre appareil quand `by` est nul) : ce qu'il a rangé, et le
+     * jour de cuisson qu'il a dit, « hier ».
+     */
+    storedElsewhere: (by: string | null, portions: number, cookedDay: string): Phrase => ({
+      strong: by === null ? 'Déjà tout rangé\u202f:' : `${by} a déjà tout rangé\u202f:`,
+      after: ` ${portions > 1 ? `${portions} parts, cuites` : 'une part, cuite'} ${cookedDay}. Je les place dans votre semaine\u202f?`,
+    }),
+    /** « Cuit le » ou le placard choisis sur cet écran, que l'autre « Tout ranger » n'a pas emportés. */
+    lost: 'Ce que tu avais choisi ici («\u202fCuit le\u202f», placard) n’a pas été pris.',
     place: 'Oui, place-les',
     later: 'Plus tard',
   },
