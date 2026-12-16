@@ -46,7 +46,7 @@ export async function resumeSession(id: string, key: CleIdempotence): Promise<'r
     await lit(client.POST('/api/v1/cooking-sessions/{id}/resumptions', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
     return 'resumed'
   } catch (error) {
-    if (error instanceof ErreurApi && error.status === 409 && error.code === 'personne_en_cuisine') return 'nobody_in'
+    if (estRefus(error, 409, 'personne_en_cuisine')) return 'nobody_in'
     throw error
   }
 }
