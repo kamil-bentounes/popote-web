@@ -4,6 +4,7 @@ import { budget } from '../../textes/budget'
 import { budgetSetup } from '../../textes/budget-setup'
 import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
+import { toneAmong, type MemberTone } from '../../ui/memberTone'
 import { formatAmount } from '../amount'
 import { Choices } from './Choices'
 import { partOf, type ShareChoice } from './useShareChoice'
@@ -11,7 +12,8 @@ import { partOf, type ShareChoice } from './useShareChoice'
 // Ce que la carte du partage (§ 5.4) montre, à la pose du budget comme dans ses réglages (§ 12).
 const texts = budgetSetup.share
 const RULES: ShareRule[] = ['income', 'half', 'custom']
-const COLORS = ['bg-menthe', 'bg-rose'] as const
+// Les classes écrites en entier : Tailwind ne génère que celles qu'il lit dans le code.
+const BACKGROUNDS: Record<MemberTone, string> = { jaune: 'bg-jaune', menthe: 'bg-menthe', ciel: 'bg-ciel', rose: 'bg-rose', orange: 'bg-orange', lilas: 'bg-lilas' }
 
 const bySlot = (places: Seat[]) => places.toSorted((first, second) => first.slot - second.slot)
 
@@ -49,11 +51,15 @@ export function Parts({ places, choice, toConfirm, sharedCount }: { places: Seat
   return choice.shown ? <Bar places={bySlot(places)} option={choice.shown} toConfirm={toConfirm} sharedCount={sharedCount} /> : null
 }
 
-/** La barre partagée en deux couleurs (le texte dit les montants : elle ne fait que les montrer), puis une ligne par place, et la somme. */
+/**
+ * La barre partagée aux couleurs de chacun au foyer (le texte dit les montants : elle ne fait que les montrer), puis une ligne par
+ * place, et la somme.
+ */
 function Bar({ places, option, toConfirm, sharedCount }: { places: Seat[]; option: ShareOption; toConfirm: boolean; sharedCount: number }) {
-  const lines = places.flatMap((place, index) => {
+  const taken = places.map((place) => place.color_slot)
+  const lines = places.flatMap((place) => {
     const part = partOf(option, place)
-    return part ? [{ place, part, color: COLORS[index] ?? COLORS[0] }] : []
+    return part ? [{ place, part, color: BACKGROUNDS[toneAmong(place.color_slot, taken)] }] : []
   })
   return (
     <>

@@ -166,6 +166,11 @@ export function HouseholdScreen() {
       <p id={noteId} className="-mt-1 text-center text-note">
         {complete ? textes.full : textes.alone}
       </p>
+      {complete && (
+        <Link to="/foyer" className="lien self-center">
+          {textes.members}
+        </Link>
+      )}
       <Link to="/compte/partir" className="lien self-center">
         {complete ? textes.leave : textes.deleteAccount}
       </Link>

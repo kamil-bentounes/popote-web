@@ -13,7 +13,7 @@ import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { dish, dishDetail, dishPortion, fridgeView } from '../../test/fridge'
 import { refusal, weekPatchOf } from '../../test/meals'
-import { API, bubbleText, ME, mountWeek, plain } from '../../test/week-screen'
+import { API, bubbleText, DESSERT_HABIT, FROMAGE_BLANC, ME, mountWeek, plain, sayApi } from '../../test/week-screen'
 import { day, LEA, SAM, week } from '../../test/week'
 
 const serveur = setupServer()
@@ -172,7 +172,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(within(tomorrow).queryByRole('button', { name: texts.eatMore.open })).toBeNull()
   })
 
-  it('montre le frigo avec ses mots d’urgence, le congélateur « à décongeler », et « Autre chose », bientôt', async () => {
+  it('montre le frigo avec ses mots d’urgence, le congélateur « à décongeler », et « Autre chose »', async () => {
     eatMoreApi()
     const { sheet } = await eatsMore()
 
@@ -180,10 +180,34 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(dishes(texts.eatMore.fridge)).toEqual(['gratin à manger aujourd’hui, 3 parts − 0 +', 'chili encore 4 jours, 1 part − 0 +'])
     expect(dishes(texts.eatMore.freezer)).toEqual(['curry à décongeler, 1 part − 0 +', 'chili à décongeler, 1 part − 0 +'])
     expect(within(sheet).getByRole('heading', { level: 4, name: texts.eatMore.otherThing })).toBeVisible()
-    expect(within(sheet).getByText(plain(todayTexts.soon.listening))).toBeVisible()
+    expect(within(sheet).getByRole('button', { name: texts.eatMore.sayIt })).toBeVisible()
     expect(title(sheet)).toHaveFocus()
     expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).toBeDisabled()
     expect(await verifieAxe(sheet)).toEqual([])
+  })
+
+  it('« Autre chose » ouvre la saisie d’« Aujourd’hui » visée sur ce repas : sans Popote, mes habitudes (les plats sont sur les étagères), puis c’est noté', async () => {
+    sayApi(serveur)
+    const api = eatMoreApi()
+    const { user, sheet } = await eatsMore()
+
+    await tap(user, sheet, texts.eatMore.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    const habit = await within(saying).findByRole('button', { name: 'Mon dessert habituel' })
+    expect(within(saying).queryByRole('button', { name: 'Chili' })).toBeNull()
+    expect(within(saying).queryByRole('button', { name: 'Gratin' })).toBeNull()
+    await user.click(habit)
+    await waitFor(() => expect(saying).toHaveTextContent('Mon dessert habituel : 160 kcal et 16 g de protéines. Je le note pour ce soir ?'))
+    await user.click(within(saying).getByRole('button', { name: texts.say.note }))
+
+    await closed()
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
+    expect(api.entries).toEqual([
+      {
+        key: expect.any(String),
+        body: { id: expect.any(String), day: day(0), meal: 'dinner', habit_id: DESSERT_HABIT, items: [{ type: 'food', food_id: FROMAGE_BLANC, quantity: { amount: 2, unit: 'pot' } }] },
+      },
+    ])
   })
 
   it('le frigo et le congélateur vides le disent', async () => {

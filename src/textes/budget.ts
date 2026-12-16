@@ -86,10 +86,25 @@ export const budget = {
       strong: `${amount} bien reçus.`,
       after: ` ${partner} n’a pas encore versé.`,
     }),
+    /** L'autre a dit « C'est fait » (ou son compte perso l'a montré), sans que son virement soit encore lu sur le compte joint. */
+    transferReceivedOtherAnnounced: (amount: string, partner: string): Phrase => ({
+      strong: `${amount} bien reçus.`,
+      after: ` ${partner} a annoncé le sien\u202f: je regarde ce soir s’il est arrivé.`,
+    }),
     toSort: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération' : 'opérations'}`, after: ' à ranger ce soir.' }),
-    bankUnreachable: {
+    /**
+     * `since` : de quand datent les chiffres (« d’hier soir », « du 1er nov. »), nul quand la banque n'a jamais été lue. Le point
+     * d'une abréviation finit aussi la phrase.
+     */
+    bankUnreachable: (since: string | null): Phrase => ({
       strong: 'Ta banque ne répond pas.',
-      after: ' Tes chiffres datent d’hier soir. Je réessaie cette nuit.',
+      after: `${since === null ? '' : ` Tes chiffres datent ${since}${since.endsWith('.') ? '' : '.'}`} Je réessaie cette nuit.`,
+    }),
+    figuresFrom: {
+      yesterdayEvening: 'd’hier soir',
+      yesterday: (time: string) => `d’hier, ${time}`,
+      today: (time: string) => `de ${time}`,
+      on: (day: string) => `du ${day}`,
     },
     allSorted: { strong: 'Tout est rangé.' },
     /** Au retour de « Tout valider » (§ 8) : le gras de « Tout est rangé. » devient une fête. */
@@ -113,6 +128,8 @@ export const budget = {
     onAccount: 'Sur le compte joint',
     wholeMonth: (month: string) => `Pour tout ${month}`,
     awaitingBothTransfers: (month: string) => `Il attend vos deux virements ${of(month)}.`,
+    /** À partir du 6, dernière phrase de « Pour finir » : le compte joint n'est plus le sujet. */
+    missingBothTransfers: (month: string) => `Il manque vos deux virements ${of(month)}.`,
     missingOtherTransfer: (partner: string) => `Il manque le virement ${of(partner)}.`,
     otherPaidMissingMine: (partner: string) => `${partner} a versé sa part. Il manque la tienne.`,
     /** La spec dit « Vos 8 charges » : B1 ne rend pas ce nombre, la phrase s'en passe. */

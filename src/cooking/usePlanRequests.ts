@@ -86,7 +86,8 @@ export function usePlanRequests(id: string, onPosed: () => void) {
       await queryClient.invalidateQueries({ queryKey: foyerOptions.queryKey })
       return reread({ kind: 'cook_left' })
     }
-    setOutcome(error.code === 'equipage_invalide' ? { kind: 'invalid' } : { kind: 'failed', error })
+    // `prenom_deja_la` : un invité au prénom d'un cuisinier que l'écran ne savait pas là (un prénom changé ailleurs entre-temps).
+    setOutcome(['equipage_invalide', 'prenom_deja_la'].includes(error.code ?? '') ? { kind: 'invalid' } : { kind: 'failed', error })
   }
 
   const preparation = useMutation<Prepared, Error, Preparation>({

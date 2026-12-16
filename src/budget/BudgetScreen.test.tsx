@@ -223,6 +223,24 @@ describe('l’écran Budget', () => {
     expect(screen.queryByRole('region', { name: 'Les virements' })).toBeNull()
   })
 
+  it('avant le début, le jour de préparation : les premiers virements et le rattrapage qu’ils comprennent', async () => {
+    const base = budgetState()
+    const copropriete = { charge_id: '00000000-0000-4000-8000-0000000000f4', label: 'Copropriété', amount: euros(16_000) }
+    await shows(
+      budgetState({
+        today: '2026-11-29',
+        to_finish: { ...base.to_finish!, mode: 'not_started', state: 'ok', starts_on: '2026-12-01', amount: null, per_day: null, balance: null },
+        tile: { state: 'not_started', starts_on: '2026-12-01' },
+        transfers: [],
+        next_transfers: base.next_transfers.map((next) => ({ ...next, forecast: false, calendar: 'prepared', shortfalls: [copropriete] })),
+        transfers_focus: 'next',
+      }),
+    )
+    const transfers = section('Les virements')
+    expect(within(transfers).getAllByRole('listitem')).toHaveLength(2)
+    expect(plain(transfers.textContent)).toContain('Copropriété : il manque 160 € pour décembre, ajoutés à vos virements.')
+  })
+
   it('le premier mois, sur le compte joint : le montant et ce qui manque, à « prévu »', async () => {
     const base = budgetState()
     await shows(
@@ -430,12 +448,15 @@ describe('l’écran Budget', () => {
       expect(screen.queryByRole('button', { name: 'Non' })).toBeNull()
     })
 
-    it('trop tard (le virement concerné est annoncé) : « Pas noté. »', async () => {
+    it('trop tard (retirée, ou le virement concerné est annoncé) : la réponse est close, sans « Réessayer »', async () => {
       await shows(proposed())
       answersWith(409)
       const user = userEvent.setup()
       await user.click(screen.getByRole('button', { name: 'Non' }))
-      await waitFor(() => expect(plain(document.querySelector('[data-write-line]')!.textContent)).toContain('Pas noté.'))
+      await waitFor(() => expect(plain(document.querySelector('[data-write-line]')!.textContent)).toBe('Cette proposition n’attend plus de réponse.'))
+      expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir décembre.')
+      expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(bubbleRegion()))
       expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'refuse' } }])
     })
   })

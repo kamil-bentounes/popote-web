@@ -20,9 +20,9 @@ type Phase = { kind: 'reading' } | { kind: 'read'; count: number } | { kind: 'co
  * L'étape 6 : la première lecture du compte choisi (90 jours), avec son avancement, puis le nombre d'opérations lues. La lecture est
  * demandée une fois, avec un identifiant tiré ici ; si elle tourne encore, l'écran la relit. Déjà en cours (lancée par l'API ou avant
  * un rechargement : `409 lecture_en_cours`), l'écran suit la connexion jusqu'à ce qu'elle soit branchée. Après un renouvellement
- * (`renewedUntil`, la fin du nouvel accès), la lecture finie dit « C'est reparti ! » (§ 11.4).
+ * (`renewedUntil`, la fin du nouvel accès), les opérations sont déjà là : la lecture finie ne dit que « C'est reparti ! » (§ 11.4).
  */
-export function FirstReading({ target, purpose, focus, renewedUntil }: { target: ReadingTarget; purpose: Purpose; focus: boolean; renewedUntil: string | null }) {
+export function FirstReading({ target, purpose, renewedUntil }: { target: ReadingTarget; purpose: Purpose; renewedUntil: string | null }) {
   const queryClient = useQueryClient()
   const [attempt] = useState(() => ({ id: crypto.randomUUID() }))
   const start = useMutation({
@@ -52,6 +52,7 @@ export function FirstReading({ target, purpose, focus, renewedUntil }: { target:
 
   const phase = phaseOf(polled.data ?? start.data, start.isError && !elsewhere, elsewhere ? connections.data?.items.find((item) => item.id === target.connectionId)?.state : undefined)
   const finished = phase.kind !== 'reading'
+  const renewed = renewedUntil !== null
   useEffect(() => {
     // L'écran Budget relira son état : la banque y est maintenant branchée.
     if (finished) void queryClient.invalidateQueries({ queryKey: ['budget'], exact: true })
@@ -59,25 +60,27 @@ export function FirstReading({ target, purpose, focus, renewedUntil }: { target:
 
   return (
     <BankLayout bubble={bubbleOf(phase, renewedUntil)} heading={headingOf(target.use, purpose)} worried={phase.kind === 'failed'}>
-      <StepTitle focus={focus}>{texts.reading.stepTitle}</StepTitle>
-      <Block className="flex flex-col gap-2 px-3.5 py-3">
-        {phase.kind === 'reading' ? (
-          <>
-            <p className="titre text-libelle">{texts.reading.progress(target.use)}</p>
-            {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- `<progress>` ne prend pas l'allure de `.jauge` ; sans `aria-valuenow`, la barre dit une durée inconnue */}
-            <div role="progressbar" aria-label={texts.reading.progress(target.use)} className="jauge h-3.25">
-              <span className="squelette block h-full w-full rounded-none" />
-            </div>
-          </>
-        ) : phase.kind === 'read' ? (
-          <>
-            <p className="titre text-libelle">{texts.reading.read(phase.count)}</p>
-            <Gauge name={texts.reading.read(phase.count)} value={100} tone="ciel" className="h-3.25" />
-          </>
-        ) : (
-          <p className="titre text-libelle">{texts.reading.connectedLine(target.use)}</p>
-        )}
-      </Block>
+      <StepTitle focus>{renewed ? texts.reading.renewedStepTitle : texts.reading.stepTitle}</StepTitle>
+      {(!renewed || phase.kind === 'reading' || phase.kind === 'failed') && (
+        <Block className="flex flex-col gap-2 px-3.5 py-3">
+          {phase.kind === 'reading' ? (
+            <>
+              <p className="titre text-libelle">{texts.reading.progress(target.use)}</p>
+              {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- `<progress>` ne prend pas l'allure de `.jauge` ; sans `aria-valuenow`, la barre dit une durée inconnue */}
+              <div role="progressbar" aria-label={texts.reading.progress(target.use)} className="jauge h-3.25">
+                <span className="squelette block h-full w-full rounded-none" />
+              </div>
+            </>
+          ) : phase.kind === 'read' ? (
+            <>
+              <p className="titre text-libelle">{texts.reading.read(phase.count)}</p>
+              <Gauge name={texts.reading.read(phase.count)} value={100} tone="ciel" className="h-3.25" />
+            </>
+          ) : (
+            <p className="titre text-libelle">{texts.reading.connectedLine(target.use)}</p>
+          )}
+        </Block>
+      )}
       {finished && (
         <Link to="/budget" className="bouton">
           {texts.reading.seeBudget}
