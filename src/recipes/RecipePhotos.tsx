@@ -7,8 +7,6 @@ import { PhotoTooHeavy, PhotoUnreadable, shrinkPhoto } from '../ui/photo'
 
 const texts = addRecipe.photo
 
-type Refusal = 'tooMany' | 'unreadable' | 'tooHeavy' | 'tooHeavyTogether'
-
 interface RecipePhotosProps {
   /** Les pages déjà réduites, dans l'ordre : elles survivent à la feuille, pour être redonnées après un échec. */
   photos: readonly Blob[]
@@ -26,7 +24,7 @@ const weight = (photos: readonly Blob[]) => photos.reduce((total, photo) => tota
  */
 export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
   const [preparing, setPreparing] = useState(false)
-  const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   // La feuille fermée démonte ce contenu : une photo qui finit de se préparer après ne remplace pas la liste d'une feuille rouverte.
   const shown = useRef(true)
@@ -42,19 +40,19 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
 
   const pick = () => {
     if (preparing) return
-    if (full) setRefusal('tooMany')
+    if (full) setRefusal(texts.tooMany)
     else picker.current?.click()
   }
 
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(event.target.files ?? [])]
+    const picked = [...(event.target.files ?? [])]
     // Rechoisir la même photo, après l'avoir retirée, doit encore prévenir.
     event.target.value = ''
-    if (files.length === 0) return
-    if (photos.length + files.length > PHOTOS_MAX) {
-      setRefusal('tooMany')
-      return
-    }
+    if (picked.length === 0) return
+    const room = PHOTOS_MAX - photos.length
+    if (room <= 0) return setRefusal(texts.tooMany)
+    // Trop de photos choisies d'un geste : les premières, dans l'ordre du choix, prennent les places qui restent.
+    const files = picked.slice(0, room)
     setRefusal(null)
     setPreparing(true)
     try {
@@ -62,11 +60,14 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
       // Une à une : trois photos de 12 Mpx décodées ensemble pèseraient 150 Mo, de quoi faire fermer l'onglet d'un petit téléphone.
       for (const file of files) chosen.push(await shrinkPhoto(file))
       if (!shown.current) return
-      if (weight(chosen) > PHOTOS_MAX_BYTES) setRefusal('tooHeavyTogether')
-      else change(chosen)
+      if (weight(chosen) > PHOTOS_MAX_BYTES) setRefusal(texts.tooHeavyTogether)
+      else {
+        change(chosen)
+        if (files.length < picked.length) setRefusal(texts.kept(files.length))
+      }
     } catch (error) {
-      if (error instanceof PhotoTooHeavy) setRefusal('tooHeavy')
-      else if (error instanceof PhotoUnreadable) setRefusal('unreadable')
+      if (error instanceof PhotoTooHeavy) setRefusal(texts.tooHeavy)
+      else if (error instanceof PhotoUnreadable) setRefusal(texts.unreadable)
       else throw error
     } finally {
       setPreparing(false)
@@ -108,7 +109,7 @@ export function RecipePhotos({ photos, change, read }: RecipePhotosProps) {
       <output className="text-note">{preparing ? texts.preparing : null}</output>
       {refusal !== null && (
         <p role="alert" className="text-note text-erreur">
-          {texts[refusal]}
+          {refusal}
         </p>
       )}
       <Button

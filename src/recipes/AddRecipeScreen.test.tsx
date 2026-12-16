@@ -272,6 +272,24 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     await waitFor(() => expect(read(bubble())).toBe('Je ne peux pas lire cette adresse. Colle plutôt le texte.'))
   })
 
+  it('après un échec, ouvrir une autre façon de donner sa recette rend la bulle d’accueil ; rouvrir la même garde l’échec', async () => {
+    fakeApi([() => problem(422, 'lien_refuse')])
+    const { user } = await opens()
+    const refused = 'Je ne peux pas lire cette adresse. Colle plutôt le texte.'
+    await link(user, 'https://intranet.exemple.fr/recette')
+    await waitFor(() => expect(read(bubble())).toBe(refused))
+
+    await user.click(button('Un lien'))
+    const again = await screen.findByRole('dialog', { name: 'Un lien' })
+    act(() => void again.dispatchEvent(new Event('cancel', { cancelable: true })))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(read(bubble())).toBe(refused)
+
+    await user.click(button('Prendre en photo'))
+    await screen.findByRole('dialog', { name: 'Prendre en photo' })
+    expect(read(bubble())).toBe('Ta recette, comme tu veux. Je m’occupe du reste.')
+  })
+
   it('redonner le même texte après un échec rejoue le même identifiant ; un autre texte en prend un neuf', async () => {
     const api = fakeApi([() => problem(503, 'assistant_indisponible'), () => problem(503, 'assistant_indisponible')])
     const { user, routeur } = await opens()
@@ -618,15 +636,30 @@ describe('Prendre en photo', () => {
     expect(await screen.findByRole('checkbox', { name: 'Garder cette photo pour le plat' })).not.toBeChecked()
   })
 
-  it('une quatrième photo est refusée, choisie avec les autres ou après elles ; retirer une page en laisse ajouter une', async () => {
+  it('trop de photos choisies d’un coup : les premières sont gardées, et Popote le dit', async () => {
+    const api = fakeApi()
+    const { user } = await opens()
+    const sheet = await photograph(user)
+
+    await user.upload(picker(sheet), taken('page-1.jpg', 'page-2.jpg', 'page-3.jpg', 'page-4.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2', 'Page 3']))
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Trois photos au plus : j’ai gardé les 3 premières.')
+
+    await user.click(within(sheet).getByRole('button', { name: 'Retirer la page 3' }))
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+    await user.upload(picker(sheet), taken('page-5.jpg', 'page-6.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2', 'Page 3']))
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Trois photos au plus : j’ai gardé la première.')
+    await user.click(within(sheet).getByRole('button', { name: 'Lire' }))
+    await waitFor(() => expect(api.forms).toHaveLength(1))
+    expect(await sent(api.forms[0]!)).toEqual(['réduite:page-1.jpg', 'réduite:page-2.jpg', 'réduite:page-5.jpg'])
+  })
+
+  it('une quatrième photo est refusée après les trois autres ; retirer une page en laisse ajouter une', async () => {
     fakeApi()
     const { user } = await opens()
     const sheet = await photograph(user)
     const choose = vi.spyOn(picker(sheet), 'click')
-
-    await user.upload(picker(sheet), taken('page-1.jpg', 'page-2.jpg', 'page-3.jpg', 'page-4.jpg'))
-    expect(await within(sheet).findByRole('alert')).toHaveTextContent('Trois photos au plus : retires-en une pour en ajouter une autre.')
-    expect(pages(sheet)).toEqual([])
 
     await user.upload(picker(sheet), taken('page-1.jpg', 'page-2.jpg', 'page-3.jpg'))
     await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2', 'Page 3']))

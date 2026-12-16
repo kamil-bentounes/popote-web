@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HouseholdAdvance } from '../../api/ressources/budget-personal'
-import { operationList } from '../../test/budget-operations'
+import type { Label } from '../../api/ressources/budget-operations'
+import { operationList, post, supermarket, transferOf } from '../../test/budget-operations'
 import { bubblePhrase, labelText } from './labels'
 
 describe('labelText', () => {
@@ -14,6 +15,36 @@ describe('labelText', () => {
 })
 
 describe('bubblePhrase', () => {
+  it('dit la règle retenue d’une phrase juste pour chaque sorte d’étiquette, sans « c’est autre » ni négation sans « ne »', () => {
+    const bare = (kind: Label['kind']): Label => ({ kind, charge_id: null, charge_label: null, seat_id: null, seat_name: null })
+    const list = operationList({ household: [supermarket], personal: [] })
+    const sentence = (label: Label) => {
+      const phrase = bubblePhrase(list, { kind: 'understood', pattern: 'carte x', label }, true)
+      return `${phrase.before ?? ''}${phrase.strong}${phrase.after ?? ''}`.replace(/[\u00a0\u202f]/g, ' ')
+    }
+    expect([
+      post('c1', 'Fast-food à emporter'),
+      transferOf('s2', 'Léa'),
+      bare('advance_refund'),
+      bare('leftover_take'),
+      bare('not_shared'),
+      bare('transfer_to_joint'),
+      bare('unplanned'),
+      bare('for_household'),
+      bare('other'),
+    ].map(sentence)).toEqual([
+      'Compris. « carte x », c’est fast-food à emporter : je m’en souviens.',
+      'Compris. « carte x », c’est le virement de Léa : je m’en souviens.',
+      'Compris. « carte x », c’est un remboursement d’avance : je m’en souviens.',
+      'Compris. « carte x », c’est une reprise du reste : je m’en souviens.',
+      'Compris. « carte x », ce n’est pas une dépense à deux : je m’en souviens.',
+      'Compris. « carte x », c’est un virement vers le compte joint : je m’en souviens.',
+      'Compris. « carte x », ce n’est pas prévu : je m’en souviens.',
+      'Compris. « carte x », c’est pour le foyer : je m’en souviens.',
+      'Compris. « carte x », c’est à ranger dans « Autre » : je m’en souviens.',
+    ])
+  })
+
   const advance = (deduct_month: string | null): HouseholdAdvance['advance'] => ({
     id: '00000000-0000-4000-8000-000000000a51',
     version: 1,

@@ -20,10 +20,16 @@ function amountOf(typed: string): number | null | undefined {
   return Number.isFinite(amount) && amount > 0 ? amount : undefined
 }
 
-/** Ce qui ne va pas dans la quantité lue : l'API arrondirait des pièces à virgule sans le dire. */
+/** Ce que l'API prend au plus d'un article (`TAKEN_LIMITS`) : au-delà, elle le refuse. */
+const AMOUNT_MAX = { g: 100_000, cl: 10_000, piece: 1_000 } satisfies Record<Quantity['unit'], number>
+
+const grouped = new Intl.NumberFormat('fr-FR')
+
+/** Ce qui ne va pas dans la quantité lue : l'API arrondirait des pièces à virgule sans le dire, et refuserait plus que son plafond. */
 function amountError(amount: number | null | undefined, unit: Quantity['unit']) {
   if (amount === undefined) return texts.add.badQuantity
   if (amount !== null && unit === 'piece' && !Number.isInteger(amount)) return texts.add.wholePieces
+  if (amount !== null && amount > AMOUNT_MAX[unit]) return texts.add.tooMuch(`${grouped.format(AMOUNT_MAX[unit])} ${texts.add.units[unit]}`)
   return undefined
 }
 

@@ -16,14 +16,14 @@ import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
 import { CatchUpSheet } from './catch-up/CatchUpSheet'
 import { dayHeadingId, offsetFrom } from './days'
-import { entryId } from './entries'
+import { entryId, mealEntries } from './entries'
 import { DayList } from './DayList'
 import { DayStrip } from './DayStrip'
 import { CarriedCard } from './meal/CarriedCard'
 import { MealSheet } from './meal/MealSheet'
 import { MoveBar } from './meal/MoveBar'
 import { useCardDrag } from './meal/useCardDrag'
-import { useMealChange } from './meal/useMealChange'
+import { useMealChange, type MealLanding } from './meal/useMealChange'
 import { WriteLine } from './meal/WriteLine'
 import { WeekMenu } from './WeekMenu'
 import { bubblePhrase } from './phrases'
@@ -48,7 +48,8 @@ export function WeekScreen() {
   const placement = usePlacement()
   const { step, landing, landed } = placement
   const bubbleRef = useRef<HTMLParagraphElement>(null)
-  const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus() })
+  // `landOnMeal` se pose plus bas : il ne sert qu'après une réponse, quand la semaine relue est rendue.
+  const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus(), landOnMeal: (landing) => landOnMeal(landing) })
   // `pick` se pose plus bas : la bulle n'y amène qu'après une réponse, quand l'écran est rendu.
   const partTaken = usePartTaken({ say: mealChange.say, lookAt: (day) => pick(day) })
   const [onlyMe, setOnlyMe] = useState(false)
@@ -89,6 +90,18 @@ export function WeekScreen() {
     document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(moving.day, moving.meal.meal, moving.entry.key))}"]`)?.focus()
   }, [moving, stopMove])
   const { grab, carrying, over, carriedCardRef } = useCardDrag({ moving: moving !== null, pickUp: mealChange.pickUp, putBack: cancelMove })
+
+  // Le repas changé : le focus va à la ligne de ceux que le changement touche ; sans elle (« Moi seulement » la cache, le repas est
+  // passé depuis), à la bulle qui dit ce qu'il en est.
+  const landOnMeal = ({ day, meal, personIds }: MealLanding) => {
+    const changed = week?.days.find((candidate) => candidate.day === day)?.meals.find((candidate) => candidate.meal === meal)
+    const entry =
+      week !== undefined && changed !== undefined
+        ? mealEntries(changed, { today: week.today, day, people: week.people, shown }).find((candidate) => candidate.personIds.some((id) => personIds.includes(id)))
+        : undefined
+    const line = entry && document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(day, meal, entry.key))}"]`)
+    ;(line ?? bubbleRef.current)?.focus()
+  }
 
   const pick = (day: string) => {
     // Un jour d'avant doit être dans la liste avant qu'on l'y amène.

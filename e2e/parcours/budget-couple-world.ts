@@ -347,8 +347,8 @@ export class CoupleWorld {
       announced_source: null,
       received: euros(held.receivedOn === null ? 0 : cents),
       received_on: held.receivedOn,
-      shortfalls: [],
       reminded_today: false,
+      shortfalls: [],
     }
   }
 
@@ -370,8 +370,8 @@ export class CoupleWorld {
       announced_source: null,
       received: euros(0),
       received_on: null,
-      shortfalls: [],
       reminded_today: false,
+      shortfalls: [],
     }))
   }
 

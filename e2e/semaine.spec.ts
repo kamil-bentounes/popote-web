@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
-import { simuleLApi } from './aides/semaine.ts'
+import { rapport } from './aides/contraste.ts'
+import { SEMAINE, simuleLApi } from './aides/semaine.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -49,7 +50,8 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 
   const bandeau = page.getByRole('navigation', { name: 'Les jours' })
-  const aujourdhui = bandeau.getByRole('button', { name: 'dimanche 15, midi : rien de prévu, soir : prévu' })
+  // Le midi est passé sans note : la pastille le dit comme la liste.
+  const aujourdhui = bandeau.getByRole('button', { name: 'dimanche 15, midi : pas noté, soir : prévu' })
   await expect(aujourdhui).toHaveAttribute('aria-current', 'date')
   // Les sept jours d'avant sont à gauche, hors de la vue : aujourd'hui est la première pastille visible.
   await expect(aujourdhui).toBeInViewport()
@@ -111,6 +113,26 @@ for (const largeur of [320, 390, 1440]) {
     expect(await motsCoupes(page)).toEqual([])
   })
 }
+
+test('les initiales de ceux qui mangent se lisent sur leur pastille, même sur la carte en tirets d’un repas « rien de prévu »', async ({ page }) => {
+  // Demain midi, Sam mange des lasagnes et Léa n'a rien de prévu : sa carte en tirets, au texte gris, porte son initiale.
+  const semaine = structuredClone(SEMAINE)
+  const [midi, soir] = semaine.days[8]!.meals
+  midi!.slots[0] = soir!.slots[0]!
+  midi!.cards = [{ ...soir!.cards[0]!, person_ids: [soir!.slots[0]!.person_id] }]
+  await page.route('**/api/v1/me/week', (route) => route.fulfill({ json: semaine }))
+  await page.goto('/semaine')
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+  // Les cartes sont cachées aux lecteurs d'écran (leur lien les dit) : la pastille se cherche par son attribut, qui n'attend rien.
+  const pastilles = page.getByRole('region', { name: 'Les repas' }).locator('[role="img"]')
+  await expect(pastilles.and(page.locator('[aria-label="Léa"]')).first()).toBeAttached()
+
+  const initiales = await pastilles
+    .evaluateAll((pastilles) => pastilles.map((pastille) => ({ nom: pastille.getAttribute('aria-label'), ...((style) => ({ couleur: style.color, fond: style.backgroundColor }))(getComputedStyle(pastille)) })))
+  expect(initiales.map(({ nom }) => nom)).toContain('Léa')
+  for (const { nom, couleur, fond } of initiales) expect(rapport(couleur, fond), `l’initiale de ${nom} : ${couleur} sur ${fond}`).toBeGreaterThanOrEqual(4.5)
+})
 
 test('à 320 px, l’en-tête tient en entier : rien n’est rogné au bord, « Le bilan » sur une seule ligne', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 })
