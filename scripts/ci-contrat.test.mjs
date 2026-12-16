@@ -120,6 +120,32 @@ describe('le script du job « resultat », joué tel qu’il est écrit', () => 
   )
 })
 
+describe('le script du job « banc », joué tel qu’il est écrit', () => {
+  const script = scriptDeLEtape(job('banc'), 'Chaque part du banc a réussi')
+  const joue = (selection, banc, parts) => spawnSync('bash', ['-e', '-c', script ?? 'exit 99'], {
+    env: { PATH: process.env.PATH, SELECTION: selection, JOUE: banc, PARTS: parts },
+    encoding: 'utf8',
+  })
+
+  it('réussit quand chaque part a réussi', () => {
+    expect(joue('success', 'true', 'success').status).toBe(0)
+  })
+
+  it('réussit quand la sélection a sauté le banc d’une demande qui ne change que la documentation', () => {
+    expect(joue('success', 'false', 'skipped').status).toBe(0)
+  })
+
+  it.each([
+    ['success', 'true', 'skipped'],
+    ['failure', '', 'skipped'],
+    ['cancelled', '', 'skipped'],
+    ['success', 'true', 'failure'],
+    ['success', 'false', 'failure'],
+  ])('échoue quand la sélection vaut « %s » (banc=%s) et les parts « %s »', (selection, banc, parts) => {
+    expect(joue(selection, banc, parts).status).toBe(1)
+  })
+})
+
 /** Le script `run: |` de l'étape `nom` du texte d'un job, sans son retrait. */
 function scriptDeLEtape(texte, nom) {
   const nomEchappe = nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
