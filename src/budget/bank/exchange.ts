@@ -25,7 +25,13 @@ export async function exchange(params: URLSearchParams): Promise<ReturnSearch> {
   const error = params.get('error')
   try {
     const returned = await returnFromBank({ state, ...(code !== null && { code }), ...(error !== null && { error }) })
-    return { issue: returned.outcome, usage: returned.account_use, geste: returned.purpose, ...(returned.supersedes !== null && { remplace: returned.supersedes }) }
+    // « Changer de banque » ne part pas de ce front : un tel retour se lit sans le geste, comme une adresse qui n'en dit pas.
+    return {
+      issue: returned.outcome,
+      usage: returned.account_use,
+      ...(returned.purpose !== 'change_bank' && { geste: returned.purpose }),
+      ...(returned.supersedes !== null && { remplace: returned.supersedes }),
+    }
   } catch (erreur) {
     if (erreur instanceof ErreurApi && (erreur.status === 404 || erreur.status === 410)) return { issue: 'lost' }
     // Réseau, 5xx, 429 : la frontière de la route propose « Réessayer », qui rejoue l'échange (le jeton n'a pas servi).

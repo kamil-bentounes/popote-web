@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { rereadCooking, removeWaitingRecipes } from '../api/ressources/cooking'
 import { resumeSession } from '../api/ressources/cooking-end'
 import {
   cancelDone,
@@ -10,6 +11,7 @@ import {
   reportFailure,
   reportOutage,
   rereadKitchen,
+  returnAppliance,
   sendArrival,
   sendDeparture,
   sendGesture,
@@ -57,6 +59,8 @@ export type KitchenNotice =
   | { kind: 'away'; mine: boolean }
   /** Un « Fait » ou un « Passer » posé sans réseau, que le plan refait entre-temps refuse au retour : la carte partie revient. */
   | { kind: 'lost'; gesture: StepGesture['kind'] }
+  /** « Je l'enlève » : une recette a commencé entre-temps, elle reste au menu. */
+  | { kind: 'still_started' }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
   | { kind: 'back_in_pause' }
   | { kind: 'timer'; minutes: number }
@@ -79,6 +83,10 @@ export type Recalculated = { finishAt: string | null } & (
   /** « Je suis là ! », dit de ce téléphone. */
   | { kind: 'back' }
   | { kind: 'outage'; appliance: string }
+  /** « Le four est libre » ou « Je rallume le four ». */
+  | { kind: 'returned'; appliance: string }
+  /** « Je l'enlève » : les titres lus à l'appui, que la session relue ne donne plus. */
+  | { kind: 'removed'; titles: readonly string[] }
 )
 
 /**
@@ -110,6 +118,8 @@ type Gesture =
   /** « Je suis là ! » : qui tient le téléphone revient en cuisine. */
   | { kind: 'arrive'; cookId: string; key: CleIdempotence }
   | { kind: 'outage'; appliance: string; key: CleIdempotence }
+  | { kind: 'return'; appliance: string; key: CleIdempotence }
+  | { kind: 'remove'; recipeIds: readonly string[]; titles: readonly string[] }
   | { kind: 'timer'; timerId: string; minutes: number; key: CleIdempotence }
   | { kind: 'resume'; key: CleIdempotence }
 
@@ -125,6 +135,8 @@ function focusedBy(gesture: Gesture): string | null | undefined {
       return null
     case 'leave':
     case 'outage':
+    case 'return':
+    case 'remove':
     case 'timer':
     case 'resume':
       return undefined
@@ -279,6 +291,16 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         queryClient.removeQueries({ queryKey: crewOptions(id).queryKey })
         return { kind: 'outage', appliance: gesture.appliance, finishAt: finishNow() }
       }
+      case 'return': {
+        await thenReread(returnAppliance(id, gesture.appliance, gesture.key))
+        queryClient.removeQueries({ queryKey: crewOptions(id).queryKey })
+        return { kind: 'returned', appliance: gesture.appliance, finishAt: finishNow() }
+      }
+      case 'remove': {
+        const answer = await thenReread(removeWaitingRecipes(queryClient, id, gesture.recipeIds))
+        void rereadCooking(queryClient, id)
+        return answer === 'started' ? { kind: 'still_started' } : { kind: 'removed', titles: gesture.titles, finishAt: finishNow() }
+      }
       case 'timer': {
         const answer = await thenReread(startTimer(id, gesture.timerId, gesture.minutes, gesture.key))
         return answer === 'started' ? { kind: 'timer', minutes: gesture.minutes } : { kind: 'too_many_timers' }
@@ -426,6 +448,9 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     /** « Je suis là ! » : `myAbsentCookId`, le cuisinier parti de ce téléphone que l'écran lu nomme. */
     arriveMyself: (myAbsentCookId: string) => start({ kind: 'arrive', cookId: myAbsentCookId, key: nouvelleCle() }),
     outage: (appliance: string) => start({ kind: 'outage', appliance, key: nouvelleCle() }),
+    returnAppliance: (appliance: string) => start({ kind: 'return', appliance, key: nouvelleCle() }),
+    /** « Je l'enlève » : `titles`, ceux de l'écran, que la bulle redira une fois les recettes parties. */
+    remove: (recipeIds: readonly string[], titles: readonly string[]) => start({ kind: 'remove', recipeIds, titles }),
     /** Un minuteur à la demande : il ne part qu'en ligne (rien ne le garde en file). */
     startTimer: (minutes: number) => start({ kind: 'timer', timerId: crypto.randomUUID(), minutes, key: nouvelleCle() }),
     undo: () => {

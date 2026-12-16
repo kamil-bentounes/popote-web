@@ -283,11 +283,13 @@ export function kitchen(
       my_cook_id: present.has(me) ? me : null,
       my_absent_cook_id: queues.has(me) && !present.has(me) ? me : null,
       hands_free: null,
+      appliances_out: [],
       current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
       waiting_for: [],
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
       progress: { done: done.size, total: steps.size },
       finish_at: new Date(START + Math.max(...[...present].map(minutesOf)) * 60_000).toISOString(),
+      replanning: false,
       others: others.map((cook) => {
         const theirs = currentOf(cook)
         return {

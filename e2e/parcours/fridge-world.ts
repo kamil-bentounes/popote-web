@@ -261,7 +261,7 @@ export class FridgeWorld {
   private dishPortion(portion: Portion): Schemas['DishPortion'] {
     const { portion_id, version, for_person_id, place, due_on, planned_on } = portion
     const { cooked_on } = this.dish(portion.dish_id)
-    return { portion_id, version, for_person_id, cooked_on, grams: 320, kcal: 480, protein_g: 28, values_unknown: false, place, state: this.state(portion), due_on, urgency: this.urgency(portion), planned_on, allowed: this.allowed(portion) }
+    return { portion_id, version, for_person_id, cooked_on, grams: 320, kcal: 480, protein_g: 28, values_unknown: false, values_estimated: false, place, state: this.state(portion), due_on, urgency: this.urgency(portion), planned_on, allowed: this.allowed(portion) }
   }
 
   /** Les parts vivantes du plat, les plus pressées d'abord. */
