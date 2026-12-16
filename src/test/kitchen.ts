@@ -37,6 +37,7 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   ahead: [],
   progress: { done: 7, total: 31 },
   finish_at: '2026-11-14T11:20:00Z',
+  replanning: false,
   others: [],
   others_todo: [],
   timers: [],

@@ -61,6 +61,7 @@ const portion = (overrides: Partial<DishPortion> = {}): DishPortion => ({
   kcal: 540.4,
   protein_g: 31.2,
   values_unknown: false,
+  values_estimated: false,
   grams: 400,
   allowed: { eat: true, discard: true, take_out: false, freeze: 'yes', correct: true, remove: true, ate_expired: false },
   ...overrides,

@@ -96,6 +96,7 @@ export function fakeStoring(
           .map((recipe_id) => ({
             kind: 'not_freezable' as const,
             recipe_id,
+            known: true,
             count: placements.filter((each) => each.recipe_id === recipe_id).reduce((sum, each) => sum + each.fridge, 0),
             until,
           }))
