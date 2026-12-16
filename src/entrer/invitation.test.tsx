@@ -423,6 +423,8 @@ describe('les liens qui ne mènent plus au foyer', () => {
     const { history, container } = monte()
     expect(await screen.findByRole('heading', { name: textes.lienMortTitre, level: 1 })).toBeInTheDocument()
     expect(screen.getByText(textes.lienMortTexte)).toBeInTheDocument()
+    // Un lien remplacé par « Copier le lien » vient du mail : y renvoyer tournerait en rond.
+    expect(screen.queryByText(/depuis ton mail/)).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.dejaUnCompte }))

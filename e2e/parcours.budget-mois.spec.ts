@@ -21,6 +21,8 @@ const exactly = (text: string) => new RegExp(`^${spaced(text).source}$`)
 const transferRow = (page: Page, name: string) => page.getByRole('region', { name: 'Les virements' }).getByRole('listitem').filter({ hasText: name })
 const post = (page: Page, name: string) => page.getByRole('region', { name: 'Les postes' }).getByRole('listitem').filter({ hasText: name })
 const operation = (page: Page, bankLabel: string) => page.getByRole('listitem').filter({ hasText: bankLabel })
+/** Une opération encore à ranger, du compte joint ou de « Mon compte » : validée, elle passe aux dernières opérations. */
+const toSort = (page: Page, bankLabel: string) => page.getByRole('list', { name: /opérations à ranger$/ }).getByRole('listitem').filter({ hasText: bankLabel })
 /** Un thème de « Mon compte » : ce que le perso y a prévu, dépensé et ce qui reste. */
 const theme = (page: Page, name: string) => page.getByRole('region', { name: 'Par thème' }).getByRole('listitem').filter({ hasText: name })
 /** Une des dernières opérations de « Mon compte » : une ligne de liste sur téléphone, de tableau sur PC. */
@@ -602,13 +604,14 @@ test.describe('un débit du perso qui a le montant du virement', () => {
     await expect(mine).toHaveText(exactly('STon virement de décembre691 €À verser'))
 
     await page.goto('/budget/operations')
-    const debit = operation(page, 'VIR SEPA SAM MARTIN')
+    const debit = toSort(page, 'VIR SEPA SAM MARTIN')
     const question = debit.getByRole('group', { name: spaced('Un débit de 691 € est parti de ton compte perso. C’est ton virement vers le compte joint ?') })
     await expect(question).toBeVisible()
     expect(world.writesTo('/budget/')).toEqual([])
 
     await question.getByRole('button', { name: 'Oui, c’est lui' }).click()
     await expect(debit).toHaveCount(0)
+    await expect(latest(page, 'VIR SEPA SAM MARTIN')).toBeVisible()
     expect(world.writesTo('/budget/')).toEqual([{ method: 'POST', path: expect.stringMatching(/transfer-link-answers$/), body: { answer: 'yes' } }])
 
     await page.goto('/budget')
@@ -639,7 +642,7 @@ test.describe('une dépense du foyer payée du compte perso', () => {
     await expect(post(page, 'Courses')).toContainText(spaced('325 / 500 €'))
 
     await page.goto('/budget/operations')
-    const carrefour = operation(page, 'CB CARREFOUR CITY')
+    const carrefour = toSort(page, 'CB CARREFOUR CITY')
     await expect(carrefour.getByRole('group', { name: spaced('45 €. C’était pour le foyer ?') })).toBeVisible()
     await carrefour.getByRole('button', { name: 'Oui, pour le foyer' }).click()
     await expect(carrefour.getByText(spaced('Courses, 45 €. Payé par toi, de ton compte perso. Le compte joint te doit 45 €.'))).toBeVisible()
@@ -653,8 +656,9 @@ test.describe('une dépense du foyer payée du compte perso', () => {
       ['household-advances', { charge_id: expect.any(String), kind: 'post', amount: { amount_cents: 4_500, currency: 'EUR' }, incurred_on: '2026-11-12' }],
     ])
     await expect(carrefour).toHaveCount(0)
+    await expect(latest(page, 'CB CARREFOUR CITY')).toBeVisible()
 
-    const decathlon = operation(page, 'CB DECATHLON')
+    const decathlon = toSort(page, 'CB DECATHLON')
     await decathlon.getByRole('button', { name: 'Non, c’est perso' }).click()
     await expect(decathlon.getByRole('button', { name: 'Pas prévu', exact: true })).toBeVisible()
     await expect(decathlon.getByText('C’était pour le foyer ?')).toHaveCount(0)
@@ -689,9 +693,9 @@ test.describe('une dépense « Pas prévu » du compte perso', () => {
     await expect(theme(page, 'Santé et loisirs')).toContainText(spaced('20 / 60 €'))
 
     await page.goto('/budget/operations')
-    const mutual = operation(page, 'PRLV HARMONIE MUTUELLE').getByRole('group', { name: spaced('Mutuelle, 30 €. Je l’ajoute à tes charges ?') })
+    const mutual = toSort(page, 'PRLV HARMONIE MUTUELLE').getByRole('group', { name: spaced('Mutuelle, 30 €. Je l’ajoute à tes charges ?') })
     await expect(mutual).toContainText(spaced('Nom Mutuelle Montant 30 € Tous les combien Par mois Thème Santé et loisirs À qui À moi'))
-    const mollat = operation(page, 'CB LIBRAIRIE MOLLAT')
+    const mollat = toSort(page, 'CB LIBRAIRIE MOLLAT')
     await mollat.getByRole('button', { name: 'Non, juste cette fois' }).click()
     await expect(mollat.getByRole('group')).toHaveCount(0)
     await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeFocused()
@@ -703,7 +707,8 @@ test.describe('une dépense « Pas prévu » du compte perso', () => {
       ['dismissals', {}],
       ['validations', { name: 'Mutuelle', amount: { amount_cents: 3_000, currency: 'EUR' }, period: 'month', theme: 6 }],
     ])
-    await expect(operation(page, 'PRLV HARMONIE MUTUELLE')).toHaveCount(0)
+    await expect(toSort(page, 'PRLV HARMONIE MUTUELLE')).toHaveCount(0)
+    await expect(latest(page, 'PRLV HARMONIE MUTUELLE')).toBeVisible()
     await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeVisible()
 
     await page.goto('/budget/perso')

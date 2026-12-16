@@ -32,6 +32,7 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: today })
     if (chemin === '/api/v1/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
+    if (chemin === '/api/v1/recipes/recent') return route.fulfill({ json: { items: [] } })
     if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     if (chemin === '/api/v1/meal-choices') return route.fulfill({ json: { choices: [CHILI] } })
     const ecriture = chemin.startsWith('/api/v1/me/meal-entries') || chemin.startsWith('/api/v1/me/chore-resolutions')

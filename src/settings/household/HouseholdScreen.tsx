@@ -14,7 +14,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
 import { ColorPalette } from './ColorPalette'
-import { currentName, householdTitle } from './name'
+import { currentName } from './name'
 import { NameEditor } from './NameEditor'
 import { useMemberColor } from './useMemberColor'
 import { useRename } from './useRename'
@@ -95,7 +95,7 @@ export function HouseholdScreen() {
       ) : (
         <div className="flex items-center gap-2">
           <p data-testid="nom-du-foyer" className="titre min-w-0 text-titre-m break-words">
-            {householdTitle(household, myName)}
+            {currentName(household, myName)}
           </p>
           <button
             ref={(button) => {
@@ -166,6 +166,11 @@ export function HouseholdScreen() {
       <p id={noteId} className="-mt-1 text-center text-note">
         {complete ? textes.full : textes.alone}
       </p>
+      {complete && (
+        <Link to="/foyer" className="lien self-center">
+          {textes.members}
+        </Link>
+      )}
       <Link to="/compte/partir" className="lien self-center">
         {complete ? textes.leave : textes.deleteAccount}
       </Link>

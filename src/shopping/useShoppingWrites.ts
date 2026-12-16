@@ -76,6 +76,9 @@ export interface Replacement {
   allergiesKnown: boolean
 }
 
+/** « Remplacer » n'a pas pu chercher : la question se repose, rien n'a été écrit. */
+export const SEARCH_FAILED = 'search_failed'
+
 /** Une ligne qui retient sa session après « J'ai fini » : la question de « Pas trouvé », pour les recettes de cette session. */
 export interface BlockingLine {
   line: ShoppingLine
@@ -332,9 +335,7 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     mutationFn: proposeReplacement,
     onError: (error, line) => {
       if (error instanceof LineChanged) return changed(error, line.line_key)
-      if (cannotSearch(error)) return
-      if (estRefus(error, 429, 'limite_assistant')) return setOutcome({ kind: 'day_limit' })
-      setOutcome({ kind: isUncertain(error) ? 'unsure' : 'refused' })
+      if (estRefus(error, 429, 'limite_assistant')) setOutcome({ kind: 'day_limit' })
     },
   })
 
@@ -390,14 +391,18 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     add: (name: string, quantity: Quantity | null) => start({ kind: 'add', item: { id: crypto.randomUUID(), name, quantity }, key: nouvelleCle() }),
     /** « Je repasserai » ou « On fait sans » à « Pas d'épinards ? ». */
     notFound: (line: ShoppingLine, choice: 'later' | 'without') => start({ kind: 'not_found', line, choice, key: nouvelleCle() }),
-    /** « Remplacer » : la réponse, ou rien si la question a échoué (la bulle dit pourquoi). */
-    findReplacement: async (line: ShoppingLine): Promise<Replacement | null> => {
+    /**
+     * « Remplacer » : la réponse ; rien quand la ligne a changé ou que Popote a atteint sa limite (la bulle le dit) ; `SEARCH_FAILED` pour
+     * toute autre erreur, qui n'a rien pu écrire.
+     */
+    findReplacement: async (line: ShoppingLine): Promise<Replacement | typeof SEARCH_FAILED | null> => {
       setOutcome(null)
       try {
         const answer = await replacement.mutateAsync(line)
         return { proposal: answer.proposal, allergiesKnown: answer.allergies_known }
       } catch (error) {
-        return error instanceof Error && cannotSearch(error) ? { proposal: null, allergiesKnown: true } : null
+        if (error instanceof LineChanged || estRefus(error, 429, 'limite_assistant')) return null
+        return error instanceof Error && cannotSearch(error) ? { proposal: null, allergiesKnown: true } : SEARCH_FAILED
       }
     },
     /** « D'accord » au remplaçant proposé. */

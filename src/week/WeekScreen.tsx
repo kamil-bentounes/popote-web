@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useWeek } from '../api/ressources/week'
@@ -16,14 +16,14 @@ import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
 import { CatchUpSheet } from './catch-up/CatchUpSheet'
 import { dayHeadingId, offsetFrom } from './days'
-import { entryId } from './entries'
+import { entryId, mealEntries } from './entries'
 import { DayList } from './DayList'
 import { DayStrip } from './DayStrip'
 import { CarriedCard } from './meal/CarriedCard'
 import { MealSheet } from './meal/MealSheet'
 import { MoveBar } from './meal/MoveBar'
 import { useCardDrag } from './meal/useCardDrag'
-import { useMealChange } from './meal/useMealChange'
+import { useMealChange, type MealLanding } from './meal/useMealChange'
 import { WriteLine } from './meal/WriteLine'
 import { WeekMenu } from './WeekMenu'
 import { bubblePhrase } from './phrases'
@@ -42,13 +42,14 @@ import { usePartTaken } from './taken/usePartTaken'
  * (§ 5.2, `useMealChange`), d'où l'on peut aussi déplacer sa carte ; elle se glisse aussi au pointeur (`useCardDrag`).
  */
 export function WeekScreen() {
-  const { data: read } = useWeek()
+  const { data: read, isFetching } = useWeek()
   const reducedMotion = useMouvementReduit()
   const wide = useWideScreen()
   const placement = usePlacement()
   const { step, landing, landed } = placement
   const bubbleRef = useRef<HTMLParagraphElement>(null)
-  const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus() })
+  // `landOnMeal` se pose plus bas : il ne sert qu'après une réponse, quand la semaine relue est rendue.
+  const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus(), landOnMeal: (landing) => landOnMeal(landing) })
   // `pick` se pose plus bas : la bulle n'y amène qu'après une réponse, quand l'écran est rendu.
   const partTaken = usePartTaken({ say: mealChange.say, lookAt: (day) => pick(day) })
   const [onlyMe, setOnlyMe] = useState(false)
@@ -62,6 +63,16 @@ export function WeekScreen() {
     () => new Set(week === undefined ? [] : onlyMe ? [week.me] : week.people.map((person) => person.person_id)),
     [week, onlyMe],
   )
+
+  // Venue de « Oui, place-les » au rangement : la proposition se lit sur la semaine relue, une fois, s'il reste des parts à placer.
+  const placeOnArrival = useLocation({ select: (location) => location.state.placePortions === true })
+  const navigate = useNavigate()
+  const { place } = placement
+  useEffect(() => {
+    if (!placeOnArrival || read === undefined || isFetching) return
+    void navigate({ to: '.', replace: true, resetScroll: false, state: (before) => ({ ...before, placePortions: undefined }) })
+    if (step.kind === 'idle' && read.bubble.kind === 'fresh_portions') place(null)
+  }, [placeOnArrival, read, isFetching, step.kind, place, navigate])
 
   useEffect(() => {
     if (landing === null) return
@@ -79,6 +90,18 @@ export function WeekScreen() {
     document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(moving.day, moving.meal.meal, moving.entry.key))}"]`)?.focus()
   }, [moving, stopMove])
   const { grab, carrying, over, carriedCardRef } = useCardDrag({ moving: moving !== null, pickUp: mealChange.pickUp, putBack: cancelMove })
+
+  // Le repas changé : le focus va à la ligne de ceux que le changement touche ; sans elle (« Moi seulement » la cache, le repas est
+  // passé depuis), à la bulle qui dit ce qu'il en est.
+  const landOnMeal = ({ day, meal, personIds }: MealLanding) => {
+    const changed = week?.days.find((candidate) => candidate.day === day)?.meals.find((candidate) => candidate.meal === meal)
+    const entry =
+      week !== undefined && changed !== undefined
+        ? mealEntries(changed, { today: week.today, day, people: week.people, shown }).find((candidate) => candidate.personIds.some((id) => personIds.includes(id)))
+        : undefined
+    const line = entry && document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(day, meal, entry.key))}"]`)
+    ;(line ?? bubbleRef.current)?.focus()
+  }
 
   const pick = (day: string) => {
     // Un jour d'avant doit être dans la liste avant qu'on l'y amène.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dureeLisible } from './duree-lisible'
+import { dureeLisible, readableMinutes } from './duree-lisible'
 
 describe('dureeLisible', () => {
   it.each([
@@ -28,5 +28,19 @@ describe('dureeLisible', () => {
 
   it('lit zéro comme « 0 seconde » (au singulier, comme le français)', () => {
     expect(dureeLisible(0)).toBe('0 seconde')
+  })
+})
+
+describe('readableMinutes', () => {
+  it.each([
+    [0, '1 minute'],
+    [1, '1 minute'],
+    [60, '1 minute'],
+    [61, '2 minutes'],
+    [665, '12 minutes'],
+    [900, '15 minutes'],
+    [3601, '1 heure et 1 minute'],
+  ])('%i s se lit « %s » : la minute entamée compte, jamais moins d’une', (secondes, attendu) => {
+    expect(readableMinutes(secondes)).toBe(attendu)
   })
 })

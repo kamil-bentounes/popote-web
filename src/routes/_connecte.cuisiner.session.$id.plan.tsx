@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { foyerOptions } from '../api/ressources/foyer'
 import { crewOptions, currentPlanOptions } from '../api/ressources/plan'
 import { PlanStep } from '../cooking/PlanStep'
-import { ErreurRoute } from '../etats/ErreurRoute'
+import { SessionRouteError } from '../cooking/SessionRouteError'
 import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/_connecte/cuisiner/session/$id/plan')({
@@ -15,5 +15,5 @@ export const Route = createFileRoute('/_connecte/cuisiner/session/$id/plan')({
     ]),
   component: PlanStep,
   head: () => ({ meta: [{ title: navigation.titrePlan }] }),
-  errorComponent: ErreurRoute,
+  errorComponent: SessionRouteError,
 })

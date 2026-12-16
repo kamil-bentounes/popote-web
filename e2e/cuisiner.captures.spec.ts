@@ -420,7 +420,7 @@ test('le rangement : dresser, peser, les places, « Tout ranger », puis la sess
   await expect(lasagna.getByRole('paragraph').first()).toContainText('estimé')
   await captureNextToReference(page, '70-ranger')
   await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
-  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1180')
+  await lasagna.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('1180')
   await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(bubbleSaying(page, 'Pesé !')).toBeVisible()
   await captureNextToReference(page, '71-ranger-pese')
@@ -428,10 +428,7 @@ test('le rangement : dresser, peser, les places, « Tout ranger », puis la sess
   const places = page.getByText('4 au frigo, 6 au congélateur.')
   await places.scrollIntoViewIfNeeded()
   await captureNextToReference(page, '72-ranger-cuisson')
-  await page
-    .getByRole('button', { name: `${titleOf(1)} pour Léa : mettre au frigo` })
-    .first()
-    .click()
+  await page.getByRole('button', { name: `${titleOf(1)} pour Léa, 1 sur 2 : mettre au frigo` }).click()
   await expect(page.getByText('5 au frigo, 5 au congélateur.')).toBeVisible()
   // « Tout ranger » attend que la proposition relue porte le jeton déplacé.
   await expect(page.getByRole('button', { name: 'Tout ranger' })).not.toHaveAttribute('aria-busy')

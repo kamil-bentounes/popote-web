@@ -8,6 +8,8 @@ import { cleanSaying, sayingRefusal } from './useInvention'
 interface DraftAdjustProps {
   words: AdjustWords
   busy: boolean
+  /** Popote se repose (P9) : le champ et ses boutons s'éteignent, et `words.resting` dit pourquoi. */
+  resting: boolean
   phrase: string
   onPhrase: (phrase: string) => void
   onAdjust: (phrase: string) => void
@@ -20,11 +22,12 @@ interface DraftAdjustProps {
  * qui ne va pas dans une recette lue ou écrite (« Tu as coupé l'étape 3 en deux », § 8.4). La phrase reste dans son champ jusqu'à la
  * réécriture faite : après un échec, elle est là pour être redonnée.
  */
-export function DraftAdjust({ words, busy, phrase, onPhrase, onAdjust, onAnother }: DraftAdjustProps) {
+export function DraftAdjust({ words, busy, resting, phrase, onPhrase, onAdjust, onAnother }: DraftAdjustProps) {
   const [error, setError] = useState<string>()
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (resting) return
     const cleaned = cleanSaying(phrase)
     const refusal = sayingRefusal(cleaned, words.refused)
     if (refusal === null) onAdjust(cleaned)
@@ -39,8 +42,9 @@ export function DraftAdjust({ words, busy, phrase, onPhrase, onAdjust, onAnother
         enterKeyHint="send"
         // Une marge au-delà de la borne : une phrase trop longue se dit, plutôt que d'être coupée sans un mot au collage.
         maxLength={WISH_MAX * 2}
-        aide={words.help}
+        aide={resting ? words.resting : words.help}
         erreur={error}
+        disabled={resting}
         value={phrase}
         onChange={(event) => {
           onPhrase(event.target.value)
@@ -48,11 +52,11 @@ export function DraftAdjust({ words, busy, phrase, onPhrase, onAdjust, onAnother
         }}
       />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" busy={busy}>
+        <Button type="submit" busy={busy} disabled={resting}>
           {words.send}
         </Button>
         {onAnother !== null && (
-          <Button variant="blanc" busy={busy} onClick={onAnother}>
+          <Button variant="blanc" busy={busy} disabled={resting} onClick={onAnother}>
             {invention.another}
           </Button>
         )}

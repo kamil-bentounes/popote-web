@@ -94,6 +94,7 @@
                 "type": "null"
               }
             ],
+            "description": "Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.",
             "title": "Note"
           },
           "partial": {
@@ -5112,6 +5113,11 @@
             "title": "Name",
             "type": "string"
           },
+          "opened_this_session": {
+            "description": "Vrai si cette clé a ouvert la session qui fait la requête : la retirer la ferme aussi.",
+            "title": "Opened This Session",
+            "type": "boolean"
+          },
           "transports": {
             "items": {
               "type": "string"
@@ -5127,7 +5133,8 @@
           "last_used_at",
           "device_type",
           "backed_up",
-          "transports"
+          "transports",
+          "opened_this_session"
         ],
         "title": "CleDeLaPersonne",
         "type": "object"
@@ -6242,6 +6249,11 @@
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
+          "replanning": {
+            "description": "Vrai tant qu'un recalcul du plan attend ou tourne : `finish_at` et les étapes sont alors celles du plan d'avant, la nouvelle fin arrive à une lecture suivante.",
+            "title": "Replanning",
+            "type": "boolean"
+          },
           "server_now": {
             "description": "L'heure du serveur, pour décompter les minuteurs.",
             "format": "date-time",
@@ -6311,6 +6323,7 @@
           "ahead",
           "progress",
           "finish_at",
+          "replanning",
           "others",
           "others_todo",
           "timers",
@@ -6586,14 +6599,6 @@
             ],
             "description": "La fiche relue ; nulle si le plat n'a plus aucune part vivante."
           },
-          "released_meals": {
-            "description": "Les repas prévus le jour où une part corrigée devient à jeter, ou après : vidés.",
-            "items": {
-              "$ref": "#/components/schemas/ReleasedMeal"
-            },
-            "title": "Released Meals",
-            "type": "array"
-          },
           "week_patch": {
             "$ref": "#/components/schemas/WeekPatch",
             "description": "La semaine relue après la correction."
@@ -6601,7 +6606,6 @@
         },
         "required": [
           "dish",
-          "released_meals",
           "week_patch"
         ],
         "title": "CorrectionDone",
@@ -8244,6 +8248,11 @@
             ],
             "title": "Urgency"
           },
+          "values_estimated": {
+            "description": "Les valeurs nutritionnelles de la part sont estimées, pas lues.",
+            "title": "Values Estimated",
+            "type": "boolean"
+          },
           "values_unknown": {
             "description": "La recette n'avait pas de valeurs au dressage de la part : ses zéros ne disent rien.",
             "title": "Values Unknown",
@@ -8264,6 +8273,7 @@
           "kcal",
           "protein_g",
           "values_unknown",
+          "values_estimated",
           "place",
           "state",
           "due_on",
@@ -11858,7 +11868,7 @@
             "type": "integer"
           },
           "urgency": {
-            "description": "Celle de la plus pressée des parts bonnes ; « à jeter » seulement quand toutes le sont.",
+            "description": "Celle de la part la plus pressée.",
             "discriminator": {
               "mapping": {
                 "days_left": "#/components/schemas/DaysLeft",
@@ -21950,6 +21960,18 @@
             ],
             "description": "En degrés Celsius.",
             "title": "Temperature"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Le geste écrit dans la recette, celui de sa première étape d'origine pour une étape fusionnée ; nul pour une étape que le plan ajoute, ou dont l'étape de recette n'est plus.",
+            "title": "Text"
           }
         },
         "required": [
@@ -21961,7 +21983,8 @@
           "duration_min",
           "nature",
           "appliance",
-          "temperature"
+          "temperature",
+          "text"
         ],
         "title": "PlanStep",
         "type": "object"
@@ -25522,6 +25545,14 @@
             "title": "Kind",
             "type": "string"
           },
+          "new_shortfalls": {
+            "description": "Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.",
+            "items": {
+              "$ref": "#/components/schemas/ManqueDEcheance"
+            },
+            "title": "New Shortfalls",
+            "type": "array"
+          },
           "new_transfers": {
             "description": "Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).",
             "items": {
@@ -25553,7 +25584,8 @@
           "changes",
           "effective_month",
           "current_transfers",
-          "new_transfers"
+          "new_transfers",
+          "new_shortfalls"
         ],
         "title": "Proposition",
         "type": "object"
@@ -35639,6 +35671,11 @@
             ],
             "title": "Received On"
           },
+          "reminded_today": {
+            "description": "Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.",
+            "title": "Reminded Today",
+            "type": "boolean"
+          },
           "seat_id": {
             "description": "La place du virement : « le mien » l'envoie à `transfer-attributions`.",
             "format": "uuid",
@@ -35702,7 +35739,8 @@
           "announced_at",
           "announced_source",
           "received",
-          "received_on"
+          "received_on",
+          "reminded_today"
         ],
         "title": "Virement",
         "type": "object"
@@ -60214,7 +60252,7 @@
         ]
       },
       "put": {
-        "description": "Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: \"v<version>\"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue.",
+        "description": "Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: \"v<version>\"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue ; `422 prenom_deja_la` pour un invité qui porte le prénom d'un autre cuisinier de l'équipage, membre ou invité (sans casse ni accents).",
         "operationId": "set_cooking_crew",
         "parameters": [
           {
@@ -70479,7 +70517,7 @@
     },
     "/api/v1/dishes/{dish_id}/corrections": {
       "post": {
-        "description": "Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger ; une date rapprochée vide les repas prévus de la part à partir de ce jour-là (`released_meals`). `for_person_id` hors du foyer : `422 donnees_invalides`.",
+        "description": "Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger. `for_person_id` hors du foyer : `422 donnees_invalides`.",
         "operationId": "correct_portions",
         "parameters": [
           {
@@ -92279,7 +92317,7 @@
     },
     "/api/v1/me/passkeys": {
       "get": {
-        "description": "Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore.",
+        "description": "Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore. `opened_this_session` désigne la clé qui a ouvert cette session : la retirer déconnecte cet appareil.",
         "operationId": "list_my_passkeys",
         "responses": {
           "200": {
@@ -106110,7 +106148,7 @@
         ]
       },
       "put": {
-        "description": "Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: \"v<version>\"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.",
+        "description": "Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: \"v<version>\"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue. Une ligne sans `quantity` ni `unit`, `food_id` donné ou non, prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.",
         "operationId": "put_recipe_draft",
         "parameters": [
           {

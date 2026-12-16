@@ -4,7 +4,7 @@ import type { Proposal } from '../api/ressources/budget-proposals'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { budgetSettings } from '../textes/budget-settings'
 import { formatAmount } from './amount'
-import { formatFirstDay, formatMonth, formatMonths } from './calendar'
+import { formatFirstDay, formatMonth, formatMonths, formatReadAt, parisHour } from './calendar'
 import { proposalDetailPhrase, refusedChange, type ProposalDetail } from './proposalChanges'
 
 // L'API choisit la situation de la bulle et l'état de la tuile (B1) ; ici, on ne fait que les écrire. Aucun tri, aucun calcul.
@@ -47,15 +47,33 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
     case 'transfer_announced':
       return texts.bubble.transferAnnounced
     case 'transfer_received_other_pending':
-      return texts.bubble.transferReceivedOtherPending(amount, partner)
+      return partnerAnnounced(state, bubble.month ?? state.month)
+        ? texts.bubble.transferReceivedOtherAnnounced(amount, partner)
+        : texts.bubble.transferReceivedOtherPending(amount, partner)
     case 'to_sort':
       return texts.bubble.toSort(bubble.count ?? 0)
     case 'bank_unreachable':
-      return texts.bubble.bankUnreachable
+      return texts.bubble.bankUnreachable(figuresFrom(state))
     case 'all_sorted':
       return allSortedPhrase(state)
   }
 }
+
+// « Hier soir » (§ 6) : une lecture de la veille à partir de 18 h, comme celle de 21 h.
+const EVENING_HOUR = 18
+
+function figuresFrom(state: BudgetState): string | null {
+  const readAt = state.to_finish?.read_at
+  if (readAt === null || readAt === undefined) return null
+  const read = formatReadAt(readAt, state.today)
+  const from = texts.bubble.figuresFrom
+  if (read.day === 'today') return from.today(read.time)
+  if (read.day === 'yesterday') return parisHour(readAt) >= EVENING_HOUR ? from.yesterdayEvening : from.yesterday(read.time)
+  return from.on(read.day)
+}
+
+const partnerAnnounced = (state: BudgetState, month: string) =>
+  [...state.transfers, ...state.next_transfers].some((transfer) => !transfer.person.is_me && transfer.month === month && transfer.state === 'announced')
 
 function proposalPhrase(state: BudgetState, read: ProposalDetail | undefined): Phrase {
   const pending = state.pending_for_me.proposal

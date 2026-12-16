@@ -85,7 +85,7 @@ du propriétaire du 14/11 y sont appliqués.
 
 ## 4. Les réglages (`/reglages`)
 
-En haut : l'avatar de la personne, son prénom, et « Foyer Sam et Léa » (le nom du foyer) avec les deux avatars.
+En haut : l'avatar de la personne, son prénom, et « Sam et Léa » (le nom du foyer, le même partout, § 8) avec les deux avatars.
 Popote : « **Tout se règle ici.** Ou dis-le-moi, je le fais. »
 
 Six cartes, deux par ligne ; chacune dit son état en une ligne, rendue par l'API (R1) :
@@ -638,9 +638,10 @@ compte d'accès, pas sous son profil** (le profil est supprimé au départ ; ame
 | R9 | **Les signalements** : en créer un (texte, écran, appareil, version, numéros d'erreur au format validé, une image facultative de 2 Mo au plus, vérifiée, plafonnée en pixels, réencodée, servie par sa propre route), dix par jour, cinq ouverts ; lire les siens et leur état ; ajouter un mot (20 au plus). Pour le compte désigné par UUID : l'outil local les lit tous (lecture journalisée), change leur état, répond. Jamais envoyés par l'appli à un modèle ; l'autre membre ne les lit pas ; images effacées à la clôture, texte des fermés à 90 jours, objets du seau avec le compte. **Ouvert à une personne sans foyer ;** un test par route. |
 | R10 | **Mes données** : le tableau de ce qui est gardé ; le téléchargement à liste fermée table par table, sur preuve récente ; la version (`version.json`) et les nouveautés. **Atteignable sans foyer** (archive de départ) ; un test par route. |
 
-Rien de ce monde n'est gardé dans le navigateur au-delà de l'écran, **sauf** le cookie de session, le précache de
-l'application, et l'abonnement aux notifications que le navigateur tient lui-même. Le test qui le vérifie nomme ces
-trois exceptions.
+Rien de ce monde n'est gardé dans le navigateur au-delà de l'écran, **sauf** le cookie de session (et le drapeau qui dit
+qu'une session a été vue ouverte sur l'appareil, rien de la personne : la porte d'« Entrer » s'efface devant elle), le
+précache de l'application, et l'abonnement aux notifications que le navigateur tient lui-même. Le test qui le vérifie
+nomme ces exceptions.
 
 ## 14. Points retenus par défaut
 

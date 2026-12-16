@@ -1589,7 +1589,7 @@ export interface paths {
         get: operations["get_cooking_crew"];
         /**
          * Poser qui cuisine, avec quoi
-         * @description Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: "v<version>"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue.
+         * @description Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: "v<version>"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue ; `422 prenom_deja_la` pour un invité qui porte le prénom d'un autre cuisinier de l'équipage, membre ou invité (sans casse ni accents).
          */
         put: operations["set_cooking_crew"];
         post?: never;
@@ -2226,7 +2226,7 @@ export interface paths {
         put?: never;
         /**
          * Corriger le jour de cuisson ou la personne de parts
-         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger ; une date rapprochée vide les repas prévus de la part à partir de ce jour-là (`released_meals`). `for_person_id` hors du foyer : `422 donnees_invalides`.
+         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger. `for_person_id` hors du foyer : `422 donnees_invalides`.
          */
         post: operations["correct_portions"];
         delete?: never;
@@ -3589,7 +3589,7 @@ export interface paths {
         };
         /**
          * Mes clés d'accès
-         * @description Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore.
+         * @description Les clés de la personne, de la plus ancienne à la plus récente (dix au plus : `next_cursor` est toujours vide). Chaque clé montre son nom, sa création, sa dernière utilisation et si elle se synchronise ; jamais la clé publique, l'identifiant de clé ni l'AAGUID. Fermer toutes les sessions ne retire pas les clés : `last_used_at` dit lesquelles servent encore. `opened_this_session` désigne la clé qui a ouvert cette session : la retirer déconnecte cet appareil.
          */
         get: operations["list_my_passkeys"];
         put?: never;
@@ -4459,7 +4459,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue. Une ligne sans `quantity` ni `unit`, `food_id` donné ou non, prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -5156,7 +5156,10 @@ export interface components {
              * @enum {string}
              */
             mode: "finish" | "on_account" | "whole_month" | "not_started";
-            /** Note */
+            /**
+             * Note
+             * @description Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.
+             */
             note: ("awaiting_both_transfers" | "missing_other_transfer" | "other_paid_missing_mine" | "both_received_covered") | null;
             /**
              * Partial
@@ -7361,6 +7364,11 @@ export interface components {
             last_used_at: string | null;
             /** Name */
             name: string;
+            /**
+             * Opened This Session
+             * @description Vrai si cette clé a ouvert la session qui fait la requête : la retirer la ferme aussi.
+             */
+            opened_this_session: boolean;
             /** Transports */
             transports: string[];
         };
@@ -7939,6 +7947,11 @@ export interface components {
             others_todo: components["schemas"]["OtherTodo"][];
             progress: components["schemas"]["Progress"];
             /**
+             * Replanning
+             * @description Vrai tant qu'un recalcul du plan attend ou tourne : `finish_at` et les étapes sont alors celles du plan d'avant, la nouvelle fin arrive à une lecture suivante.
+             */
+            replanning: boolean;
+            /**
              * Server Now
              * Format: date-time
              * @description L'heure du serveur, pour décompter les minuteurs.
@@ -8074,11 +8087,6 @@ export interface components {
         CorrectionDone: {
             /** @description La fiche relue ; nulle si le plat n'a plus aucune part vivante. */
             dish: components["schemas"]["DishDetail"] | null;
-            /**
-             * Released Meals
-             * @description Les repas prévus le jour où une part corrigée devient à jeter, ou après : vidés.
-             */
-            released_meals: components["schemas"]["ReleasedMeal"][];
             /** @description La semaine relue après la correction. */
             week_patch: components["schemas"]["WeekPatch"];
         };
@@ -8846,6 +8854,11 @@ export interface components {
             state: "fridge" | "freezer" | "taken_out" | "to_discard";
             /** Urgency */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
+            /**
+             * Values Estimated
+             * @description Les valeurs nutritionnelles de la part sont estimées, pas lues.
+             */
+            values_estimated: boolean;
             /**
              * Values Unknown
              * @description La recette n'avait pas de valeurs au dressage de la part : ses zéros ne disent rien.
@@ -10480,7 +10493,7 @@ export interface components {
             to_discard: number;
             /**
              * Urgency
-             * @description Celle de la plus pressée des parts bonnes ; « à jeter » seulement quand toutes le sont.
+             * @description Celle de la part la plus pressée.
              */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
         };
@@ -15102,6 +15115,11 @@ export interface components {
              * @description En degrés Celsius.
              */
             temperature: number | null;
+            /**
+             * Text
+             * @description Le geste écrit dans la recette, celui de sa première étape d'origine pour une étape fusionnée ; nul pour une étape que le plan ajoute, ou dont l'étape de recette n'est plus.
+             */
+            text: string | null;
         };
         /** PlanTimeline */
         PlanTimeline: {
@@ -16725,6 +16743,11 @@ export interface components {
              * @enum {string}
              */
             kind: "plan" | "review" | "leftover" | "leftover_rule";
+            /**
+             * New Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.
+             */
+            new_shortfalls: components["schemas"]["ManqueDEcheance"][];
             /**
              * New Transfers
              * @description Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).
@@ -21314,6 +21337,11 @@ export interface components {
             received: components["schemas"]["Montant"];
             /** Received On */
             received_on: string | null;
+            /**
+             * Reminded Today
+             * @description Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.
+             */
+            reminded_today: boolean;
             /**
              * Seat Id
              * Format: uuid

@@ -69,7 +69,7 @@ export const SEMAINE = {
 }
 
 /** Le détail d'aujourd'hui pour Sam (§ 6) : ses jauges, un yaourt à midi, les lasagnes prévues ce soir, une pomme estimée hors des repas. */
-const AUJOURDHUI = {
+export const AUJOURDHUI = {
   person_id: SAM,
   day: TODAY,
   future: false,

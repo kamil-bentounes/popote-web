@@ -189,6 +189,7 @@ const planStep = (stepId: string, recipes: number[], minutes: number, start: num
   recipe_ids: recipes.map(recipeId),
   start_min: start,
   temperature: null,
+  text: null,
   ...overrides,
 })
 
