@@ -378,6 +378,10 @@ export const week = {
     /** « 150 g », « 1 pot », « 3 pots » : l'unité de l'aliment s'accorde, pas les grammes. */
     quantity: (amount: number, unit: string) => `${number.format(amount)} ${unit === 'g' || isOne(amount) ? unit : pluralOf(unit)}`,
     values: (kcal: number, protein: number) => `${number.format(kcal)} kcal · ${number.format(protein)} g de protéines`,
+    /** Une part dont la recette ne permet pas de calculer les valeurs : la ligne ne dit pas « 0 kcal ». */
+    valuesUnknown: 'valeurs inconnues',
+    /** Proposé : sous les jauges, ce qu'elles ne comptent pas (Aujourd'hui § 5.4 : Popote dit ce qu'elle ne sait pas). */
+    notCounted: (labels: readonly string[]) => `Valeurs inconnues, pas comptées\u202f: ${list.format(labels)}.`,
     estimated: 'estimé',
     /** Proposé : les jauges de l'autre sans objectifs, qui se règlent chez lui. */
     noGoals: (name: string) => `${name} n’a pas d’objectifs.`,
@@ -524,12 +528,21 @@ export const week = {
     less: (dish: string) => `Une part ${ofDish(dish)} en moins`,
     /** Proposé : passer au récapitulatif. */
     done: 'C’est tout',
-    /** « 2 parts de gratin », « 1 part de curry (à décongeler) » */
-    item: (count: number, dish: string, thaw: boolean) => `${count} ${isOne(count) ? 'part' : 'parts'} ${ofDish(dish)}${thaw ? ' (à décongeler)' : ''}`,
-    /** « **Si j'ai bien compris :** 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » */
-    recap: (items: readonly string[], kcal: number, protein: number): Phrase => ({
+    /** « 2 parts de gratin », « 1 part de curry (à décongeler) », « 1 part de poêlée (à décongeler, valeurs inconnues) » */
+    item: (count: number, dish: string, marks: { thaw: boolean; unknown: boolean }) => {
+      const said = [...(marks.thaw ? ['à décongeler'] : []), ...(marks.unknown ? ['valeurs inconnues'] : [])]
+      return `${count} ${isOne(count) ? 'part' : 'parts'} ${ofDish(dish)}${said.length > 0 ? ` (${said.join(', ')})` : ''}`
+    },
+    /**
+     * « **Si j'ai bien compris :** 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » ; les
+     * valeurs ne comptent que les parts connues (« pour le reste », proposé), et ne se disent pas si aucune ne l'est.
+     */
+    recap: (items: readonly string[], values: { kcal: number; protein: number; partial: boolean } | null): Phrase => ({
       strong: 'Si j’ai bien compris\u202f:',
-      after: ` ${list.format(items)}, ≈ ${number.format(kcal)} kcal, ${number.format(protein)} g de protéines.`,
+      after:
+        values === null
+          ? ` ${list.format(items)}.`
+          : ` ${list.format(items)}, ≈ ${number.format(values.kcal)} kcal, ${number.format(values.protein)} g de protéines${values.partial ? ' pour le reste' : ''}.`,
     }),
     /** « **Il t'en manquera une lundi soir.** », « Il en manquera une à Léa lundi soir. » */
     missing: (when: string, name: string | null): Phrase => ({ strong: name === null ? `Il t’en manquera une ${when}.` : `Il en manquera une à ${name} ${when}.` }),

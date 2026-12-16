@@ -289,6 +289,26 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(plain(within(block(texts.day.blocks.rest)).getByRole('listitem').textContent)).toBe('reste de pizza 120 g 300 kcal · 12 g de protéines')
   })
 
+  it('une part aux valeurs inconnues dit « valeurs inconnues » sur sa ligne, et sous les jauges qu’elle n’y est pas comptée', async () => {
+    const poelee = line({ line_id: '00000000-0000-4000-8000-0000000000c4', kind: 'portion', provenance: 'portion', label: 'Poêlée express', kcal: 0, protein_g: 0, values_unknown: true })
+    const second = { ...poelee, line_id: '00000000-0000-4000-8000-0000000000c5' }
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, lunch: mealBlock({ state: 'eaten' }, [PORTION_LINE, poelee, second]) } })] } })
+    await opens()
+
+    const lunch = within(block('Midi'))
+      .getAllByRole('listitem')
+      .map((item) => plain(item.textContent))
+    expect(lunch).toEqual(['lasagnes 620 kcal · 32 g de protéines', 'Poêlée express valeurs inconnues', 'Poêlée express valeurs inconnues'])
+    expect(screen.getByText('Valeurs inconnues, pas comptées : Poêlée express.')).toBeVisible()
+  })
+
+  it('une journée sans part aux valeurs inconnues ne dit rien de plus sous ses jauges', async () => {
+    dayApi()
+    await opens()
+
+    expect(screen.queryByText(/Valeurs inconnues/)).toBeNull()
+  })
+
   it('on y arrive en touchant le nom d’un jour de la semaine', async () => {
     dayApi({ days: { [SAM]: [dayRead({ day: day(0) })] } })
     const user = userEvent.setup()
