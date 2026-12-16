@@ -335,10 +335,10 @@ export const fridge = {
         : { strong: `Tu les as mangées ${when}\u202f?`, after: ` Tes ${count} parts ${ofDish(dish)} sont à jeter.` },
     /** « Sors une part… » au singulier est proposé. */
     takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: `Sors ${count === 1 ? 'une part' : `${count} parts`} ${ofDish(dish)} pour ${when}.` }),
-    /** « Tu n’as rien mangé. » et le pluriel sont proposés. */
+    /** « Tu n’as rien mangé. » et le pluriel sont proposés. « Autre chose », pas « dehors » : un plat du frigo se mange à la maison. */
     askFate: (count: number, dish: string, noted: 'eaten_other' | 'nothing_eaten' | null): Phrase => ({
       strong: isOne(count) ? `Et ta part ${ofDish(dish)}\u202f?` : `Et tes ${count} parts ${ofDish(dish)}\u202f?`,
-      after: noted === null ? '' : { eaten_other: ' Tu as mangé dehors.', nothing_eaten: ' Tu n’as rien mangé.' }[noted],
+      after: noted === null ? '' : { eaten_other: ' Tu as mangé autre chose.', nothing_eaten: ' Tu n’as rien mangé.' }[noted],
     }),
     eatToday: (count: number, dish: string): Phrase => ({ strong: `${parts(count)} ${ofDish(dish)}`, after: ' à manger aujourd’hui.' }),
     /** « Je la mange ce soir », « Je la mange ce midi » : le repas que montre l'accueil. */
