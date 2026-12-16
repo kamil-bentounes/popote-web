@@ -73,21 +73,24 @@ function detailLines(state: BudgetState, block: ToFinish): string[] {
     case 'whole_month':
       return [texts.top.chargesCovered]
     case 'on_account':
-      return [noteLine(block.note, partner, formatMonth(state.month))].filter((line) => line !== null)
+      return [noteLine(block, partner, formatMonth(state.month))].filter((line) => line !== null)
     case 'finish': {
       const lines: string[] = []
       if (block.state === 'no_balance_yet') lines.push(texts.top.noBalanceYet)
       if (block.state === 'ok' && block.per_day) lines.push(texts.top.perDay(formatAmount(block.per_day.amount_cents)))
       if (block.balance) lines.push(texts.top.balance(formatAmount(block.balance.amount_cents), setAsideParts(state, block)))
+      // « S'il manque encore un virement, sa dernière phrase le dit » (§ 6).
+      const missing = noteLine(block, partner, formatMonth(state.month))
+      if (missing) lines.push(missing)
       return lines
     }
   }
 }
 
-function noteLine(note: ToFinish['note'], partner: string, month: string): string | null {
-  switch (note) {
+function noteLine(block: ToFinish, partner: string, month: string): string | null {
+  switch (block.note) {
     case 'awaiting_both_transfers':
-      return texts.top.awaitingBothTransfers(month)
+      return block.mode === 'finish' ? texts.top.missingBothTransfers(month) : texts.top.awaitingBothTransfers(month)
     case 'missing_other_transfer':
       return texts.top.missingOtherTransfer(partner)
     case 'other_paid_missing_mine':

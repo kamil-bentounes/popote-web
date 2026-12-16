@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useMoi } from '../api/ressources/moi'
 import { useShoppingList, type Aisle, type RecipeToRemove, type ShoppingLine, type ShoppingList } from '../api/ressources/shopping'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -23,9 +23,19 @@ import { FinishSheet } from './FinishSheet'
 import { LineSheet } from './LineSheet'
 import { NewItemSheet } from './NewItemSheet'
 import { NotFoundSheet } from './NotFoundSheet'
+import { addedPhrase } from './details'
 import { ShoppingLineRow } from './ShoppingLineRow'
 import { useShoppingWrites, type BlockingLine, type ShoppingOutcome } from './useShoppingWrites'
 import { writtenEstimate, writtenQuantities } from './written'
+
+/**
+ * Un double toucher sur une case : la ligne cochée glisse en bas de son rayon (§ 9.2) dès la réponse, et le second toucher tomberait
+ * sur la case venue sous le doigt, ou décocherait la dernière du rayon. Un toucher au même endroit que le précédent, aussitôt après lui,
+ * ne compte pas s'il tombe sur une autre ligne, ou sur la même que le premier a changée ; refusé, le premier se retouche.
+ */
+const DOUBLE_TAP_MS = 500
+/** Ce que le doigt bouge entre les deux touchers d'un double toucher : moins que la moitié d'une case. */
+const SAME_PLACE_PX = 20
 
 const BACK =
   'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
@@ -236,7 +246,19 @@ export function ShoppingScreen() {
     if (focusOnArrival.current === lineKey && (document.activeElement === null || document.activeElement === document.body)) focusArrived()
   }
 
-  const toggle = (line: ShoppingLine, next: ShoppingLine[]) => {
+  const lastTap = useRef<{ x: number; y: number; at: number; lineKey: string; state: ShoppingLine['state'] } | null>(null)
+  const secondTap = (line: ShoppingLine, event: MouseEvent) => {
+    // Au clavier (`detail` à 0, aucun doigt), chaque appui compte.
+    if (event.detail === 0) return false
+    const tap = { x: event.clientX, y: event.clientY, at: Date.now(), lineKey: line.line_key, state: line.state }
+    const previous = lastTap.current
+    lastTap.current = tap
+    if (previous === null || tap.at - previous.at >= DOUBLE_TAP_MS || Math.hypot(tap.x - previous.x, tap.y - previous.y) >= SAME_PLACE_PX) return false
+    return previous.lineKey !== tap.lineKey || previous.state !== tap.state
+  }
+
+  const toggle = (line: ShoppingLine, next: ShoppingLine[], event: MouseEvent) => {
+    if (secondTap(line, event)) return
     if (line.state === 'checked') return void writes.uncheck(line)
     // Au rayon, on coche en marchant : la case suivante à prendre a le focus tout de suite, sans attendre la réponse. Les cases cochées,
     // en bas du rayon, ne le prennent pas : le prochain Espace les décocherait ; sans case à prendre, celle-ci le garde.
@@ -299,7 +321,8 @@ export function ShoppingScreen() {
                     line={line}
                     progress={writes.progressOf(line.line_key, online)}
                     checkedBy={otherWhoChecked(list, line, me.id)}
-                    onToggle={() => toggle(line, lines.slice(index + 1))}
+                    added={addedPhrase(list, line, me.id)}
+                    onToggle={(event) => toggle(line, lines.slice(index + 1), event)}
                     onMore={() => {
                       setOpened({ line, aisle, next: lines[index + 1]?.line_key ?? null })
                       setShowingLine(true)

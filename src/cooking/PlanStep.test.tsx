@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { MotionGlobalConfig, processFrame } from 'motion/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -171,6 +171,46 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
     expect(within(sheet).getByRole('alert')).toHaveTextContent('Écris son prénom.')
     expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(['Sam', 'Léa', 'Four · 2 plats', 'Plaques · 4 feux'])
+  })
+
+  it('un prénom déjà là ne s’ajoute pas, celui d’un membre qui ne cuisine pas si', async () => {
+    const { api, user } = open()
+    const addGuest = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Quelqu’un d’autre' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
+      await user.type(within(sheet).getByRole('textbox', { name: 'Son prénom' }), name)
+      await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
+      return sheet
+    }
+    const refused = async (name: string) => {
+      const sheet = await addGuest(name)
+      expect(within(sheet).getByRole('alert')).toHaveTextContent('Ce prénom est déjà là.')
+      fireEvent(sheet, new Event('cancel', { cancelable: true }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    await card('Sam')
+
+    await refused(' sam ')
+    await refused('LEA')
+    await addGuest('Tom')
+    await refused('tom')
+    await user.click(screen.getByRole('button', { name: 'Léa', pressed: true }))
+    await addGuest('Léa')
+    await user.click(prepare())
+    await untilSaid('1 h 35 à 3')
+    expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({
+      cooks: [{ person_id: SAM.id }, { name: 'Tom' }, { name: 'Léa' }],
+    })
+  })
+
+  it('un prénom que l’API dit déjà là se dit comme un équipage refusé', async () => {
+    const { api, user } = open()
+    await card('Sam')
+    api.refuse(() => problem(422, 'prenom_deja_la'), 'crew')
+    await user.click(screen.getByRole('button', { name: 'Léa', pressed: true }))
+    await user.click(prepare())
+    await untilSaid('Ces cuisiniers ne vont pas : un prénom manque, ou quelqu’un est là deux fois.')
+    expect(planOf(api.writes)).toEqual([])
   })
 
   it('le « … » d’un appareil change ses places, de 1 à 8', async () => {
@@ -503,7 +543,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     const top = (name: RegExp) => brick(name).closest('li')!.style.top
     expect([top(/^1\. /), top(/^2\. /), top(/^3\. /)]).toEqual(['0rem', '3rem', '6rem'])
     // La ligne « Seul » prend les deux rangées, et la frise avec elle.
-    expect(within(screen.getByRole('region', { name: 'La frise' })).getByText('Seul').style.height).toBe('6rem')
+    expect(within(screen.getByRole('region', { name: 'La frise' })).getByText('Seul').closest('li')!.style.height).toBe('6rem')
     expect(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' }).parentElement!.parentElement!.style.height).toBe('9rem')
   })
 

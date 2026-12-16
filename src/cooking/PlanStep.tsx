@@ -21,6 +21,7 @@ import { useWideScreen } from '../ui/useWideScreen'
 import { unlockAlarmSound } from './alarmSound'
 import {
   addGuest,
+  comparableName,
   changeOf,
   COOKS_MAX,
   GUEST_NAME_MAX,
@@ -327,6 +328,9 @@ interface CooksProps {
 function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }: CooksProps) {
   const list = useRef<HTMLUListElement>(null)
   const full = change.cooks.length >= COOKS_MAX
+  // Un invité ne porte pas le prénom d'un autre cuisinier : l'API le refuserait, et la frise aurait deux lignes du même nom.
+  const cookingNames = members.flatMap((member) => (isCooking(change, member.id) && member.first_name ? [member.first_name] : []))
+  const takenNames = new Set([...cookingNames, ...guestsOf(change).map((guest) => guest.name)].map(comparableName))
   // Le quatrième ajouté, « + Quelqu'un d'autre » n'est plus là pour reprendre le focus : il va au dernier ajouté.
   const afterAdding = () => {
     if (full) list.current?.querySelector<HTMLButtonElement>('li:last-child button')?.focus()
@@ -369,6 +373,7 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
       {full && <p className="text-note">{texts.fourAtMost}</p>}
       <Sheet open={adding} onClose={() => setAdding(false)} afterClose={afterAdding} title={texts.guest.title}>
         <GuestForm
+          takenNames={takenNames}
           add={(name) => {
             setAdding(false)
             onChange(addGuest(change, name))
@@ -379,13 +384,14 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
   )
 }
 
-function GuestForm({ add }: { add: (name: string) => void }) {
+function GuestForm({ takenNames, add }: { takenNames: ReadonlySet<string>; add: (name: string) => void }) {
   const [name, setName] = useState('')
-  const [empty, setEmpty] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const trimmed = name.trim()
-    if (trimmed === '') return setEmpty(true)
+    if (trimmed === '') return setRefusal(texts.guest.empty)
+    if (takenNames.has(comparableName(trimmed))) return setRefusal(texts.guest.taken)
     add(trimmed)
   }
   return (
@@ -395,7 +401,7 @@ function GuestForm({ add }: { add: (name: string) => void }) {
         autoComplete="off"
         maxLength={GUEST_NAME_MAX}
         value={name}
-        erreur={empty ? texts.guest.empty : undefined}
+        erreur={refusal ?? undefined}
         onChange={(event) => setName(event.target.value)}
       />
       <Button type="submit">{texts.guest.add}</Button>

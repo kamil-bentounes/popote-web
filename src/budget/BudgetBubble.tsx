@@ -181,6 +181,7 @@ const LINE_TEXTS = {
   unverified: texts.write.uncertain,
   refused: texts.write.refused,
   stale: texts.write.stale,
+  closed: texts.write.closed,
 } satisfies Record<Failure['status'], string>
 
 // Périmé, l'accord au budget posé (`accept`) vise le budget ; toute autre écriture, un virement.

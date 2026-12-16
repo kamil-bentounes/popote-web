@@ -78,6 +78,7 @@ export const plan = {
     title: 'Quelqu’un d’autre',
     label: 'Son prénom',
     empty: 'Écris son prénom.',
+    taken: 'Ce prénom est déjà là.',
     add: 'Ajouter',
   },
   /** Proposé : quatre cuisiniers au plus (§ 10.1). */
