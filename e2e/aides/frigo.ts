@@ -12,6 +12,7 @@ const MOI = { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: 
 const dish = (dish_id: string, short_name: string, portions: number, urgency: object, extra: object = {}) => ({
   dish_id: `00000000-0000-4000-8000-0000000000${dish_id}`,
   image_id: null,
+  cooked_on: '2026-11-12',
   portions,
   short_name,
   take_out: null,
@@ -69,6 +70,7 @@ const part = (portion_id: string, for_person_id: string | null, extra: object = 
   portion_id: `00000000-0000-4000-8000-0000000000${portion_id}`,
   version: 1,
   for_person_id,
+  cooked_on: '2026-11-12',
   grams: 324,
   kcal: 480,
   protein_g: 28,

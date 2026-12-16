@@ -612,13 +612,15 @@ export class WeekWorld {
     const name = this.dishName(dishId)
     const portions = this.portions.filter((portion) => portion.dish === name && !portion.eaten)
     const template = CURRY_SHEET.portions[3]!
+    const cookedOn = addDays(this.today, -1)
     return {
-      dish: { ...CURRY_SHEET.dish, dish_id: dishId, label: DISHES[name].short_name, short_name: DISHES[name].short_name, cooked_on: addDays(this.today, -1) },
+      dish: { ...CURRY_SHEET.dish, dish_id: dishId, label: DISHES[name].short_name, short_name: DISHES[name].short_name, cooked_on: cookedOn },
       portions: portions.map((portion, index) => {
         const toDiscard = portion.due_on < this.today
         return {
           ...template,
           portion_id: portion.portion_id,
+          cooked_on: cookedOn,
           place: portion.place,
           state: toDiscard ? 'to_discard' : portion.taken_out_on !== null ? 'taken_out' : portion.place,
           due_on: portion.due_on,
@@ -646,7 +648,7 @@ export class WeekWorld {
         if (portions.length === 0) return []
         const toDiscard = portions.filter((portion) => portion.due_on < this.today).length
         const urgency = place === 'freezer' ? { code: 'freezer_until' as const, until: portions[0]!.due_on } : { code: 'days_left' as const, days: 2 }
-        return [{ dish_id: DISHES[name].dish_id, image_id: null, short_name: DISHES[name].short_name, portions: portions.length, take_out: null, to_discard: toDiscard, urgency }]
+        return [{ dish_id: DISHES[name].dish_id, image_id: null, cooked_on: addDays(this.today, -1), short_name: DISHES[name].short_name, portions: portions.length, take_out: null, to_discard: toDiscard, urgency }]
       }),
       products: [],
     })
