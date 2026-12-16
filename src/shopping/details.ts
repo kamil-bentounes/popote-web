@@ -1,4 +1,5 @@
 import type { ShoppingLine, ShoppingList } from '../api/ressources/shopping'
+// Essai de la sélection ciblée (PR à fermer).
 import { shopping as texts } from '../textes/shopping'
 import { writtenQuantities } from './written'
 
