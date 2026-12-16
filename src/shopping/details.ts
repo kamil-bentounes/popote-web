@@ -1,3 +1,4 @@
+// Essai de mesure de la CI (PR à fermer, jamais fusionnée).
 import type { ShoppingLine, ShoppingList } from '../api/ressources/shopping'
 import { shopping as texts } from '../textes/shopping'
 import { writtenQuantities } from './written'
