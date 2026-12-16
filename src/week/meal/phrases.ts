@@ -60,7 +60,7 @@ function whoOf(personIds: readonly string[], context: ChangeContext): Who | null
 const namesOf = (personIds: readonly string[], context: ChangeContext) =>
   personIds.flatMap((id) => (id === context.me ? [texts.meal.me] : context.people.filter((person) => person.person_id === id).map((person) => person.first_name)))
 
-function takeOutPhrase(consequences: readonly MealConsequence[], context: ChangeContext): Phrase | null {
+export function takeOutPhrase(consequences: readonly MealConsequence[], context: ChangeContext): Phrase | null {
   for (const consequence of consequences) {
     if (consequence.code !== 'take_out_needed') continue
     const dish = context.dishNames.get(consequence.dish_id)
