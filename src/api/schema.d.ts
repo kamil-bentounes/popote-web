@@ -1798,7 +1798,7 @@ export interface paths {
         put?: never;
         /**
          * Proposer un menu
-         * @description Avant la cuisine : le meilleur menu pour les parts de la session (`propose`), ou le suivant du classement (`another`, avec le `rank` du menu affiché). « Changer » (`change`, avec le `menu_hash` du menu affiché et la recette `card`) : la recette cède sa place, aux mêmes parts, à celle qui la suit dans le classement des recettes hors du reste du menu. « moins » et « plus » (`resize`, avec le `menu_hash` du menu affiché, la recette `card` et ses nouvelles parts `servings`, de 0 à 20) : la recette prend ces parts, ou s'en va à 0, et le reste ne bouge pas. « J'en propose » (`complete`) : les recettes retenues gardent leurs parts, et Popote complète jusqu'à la cible. Les mêmes entrées redonnent le même menu. Chaque recette porte une raison d'une liste fermée. Le menu n'est pas retenu : `menu_hash` le désigne une heure pour « Ça me va ». Son temps (`minutes_two`) se calcule à part : `minutes_job_id` se suit par `GET …/plan-jobs/{id}`. `reduced_to` quand la cible ne se fait pas ; `allergy_notice: unknown` tant que les allergies du foyer ne sont pas connues. `409 plus_de_menu` au bout du classement, sans recette à proposer, sans part qui manque ou avec une recette retenue qu'on ne peut plus proposer ; `409 menu_perime` pour un menu à changer inconnu, de plus d'une heure ou proposé avant un changement de la session, ou pour des parts à changer dans un menu dont une recette n'est plus proposable ; `422 carte_hors_du_menu` ; `422 derniere_carte` pour retirer la seule recette du menu ; `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée. Les filtres (`filters`) écartent des types de plat, des aliments et les recettes plus longues que `max_minutes`, et veulent qu'au moins un plat se serve de `want_appliance` ; ils ne touchent pas une recette déjà retenue, ni le reste d'un menu à changer, ni un menu dont on change les parts. Avec `propose`, `phrase` y ajoute ce qu'elle dit (`understood`) ; si elle n'en dit rien, `understood` est nul et le menu affiché ne change pas ; `422 trop_de_filtres` si elle porte les aliments écartés au-delà de ce qu'une demande accepte. `429 limite_assistant` (avec `back_at` et `Retry-After`) quand la limite de Popote est atteinte ; `503 pas_encore_possible` quand aucun modèle admis ne sait la lire ; `503 lecture_indisponible` quand Popote ne peut pas lire la phrase. Sans réponse gardée : `Idempotency-Key` n'est pas lue, la même demande redonne le même menu.
+         * @description Avant la cuisine : le meilleur menu pour les parts de la session (`propose`), ou le suivant du classement (`another`, avec le `rank` du menu affiché). « Changer » (`change`, avec le `menu_hash` du menu affiché et la recette `card`) : la recette cède sa place, aux mêmes parts, à celle qui la suit dans le classement des recettes hors du reste du menu. « moins » et « plus » (`resize`, avec le `menu_hash` du menu affiché, la recette `card` et ses nouvelles parts `servings`, de 0 à 20) : la recette prend ces parts, ou s'en va à 0, et le reste ne bouge pas. « J'en propose » (`complete`) : les recettes retenues gardent leurs parts, et Popote complète jusqu'à la cible. Les mêmes entrées redonnent le même menu. Chaque recette porte une raison d'une liste fermée. Le menu n'est pas retenu : `menu_hash` le désigne une heure pour « Ça me va ». Son temps (`minutes_two`) se calcule à part : `minutes_job_id` se suit par `GET …/plan-jobs/{id}`. `reduced_to` quand Popote ne fait pas la cible (jamais après « Changer », « moins » ou « plus ») ; `allergy_notice: unknown` tant que les allergies du foyer ne sont pas connues. `409 plus_de_menu` au bout du classement, sans recette à proposer, sans part qui manque ou avec une recette retenue qu'on ne peut plus proposer ; `409 menu_perime` pour un menu à changer inconnu, de plus d'une heure ou proposé avant un changement de la session, ou pour des parts à changer dans un menu dont une recette n'est plus proposable ; `422 carte_hors_du_menu` ; `422 derniere_carte` pour retirer la seule recette du menu ; `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée. Les filtres (`filters`) écartent des types de plat, des aliments et les recettes plus longues que `max_minutes`, et veulent qu'au moins un plat se serve de `want_appliance` ; ils ne touchent pas une recette déjà retenue, ni le reste d'un menu à changer, ni un menu dont on change les parts. Avec `propose`, `phrase` y ajoute ce qu'elle dit (`understood`) ; si elle n'en dit rien, `understood` est nul et le menu affiché ne change pas ; `422 trop_de_filtres` si elle porte les aliments écartés au-delà de ce qu'une demande accepte. `429 limite_assistant` (avec `back_at` et `Retry-After`) quand la limite de Popote est atteinte ; `503 pas_encore_possible` quand aucun modèle admis ne sait la lire ; `503 lecture_indisponible` quand Popote ne peut pas lire la phrase. Sans réponse gardée : `Idempotency-Key` n'est pas lue, la même demande redonne le même menu.
          */
         post: operations["propose_cooking_menu"];
         delete?: never;
@@ -2106,7 +2106,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -3431,7 +3431,7 @@ export interface paths {
         put?: never;
         /**
          * Inviter une personne dans mon foyer par mail
-         * @description L'hôte saisit le prénom et l'adresse de l'invité : le lien part par mail APRÈS la réponse (`mail.state` vaut `queued`, le front relit la liste). Le jeton n'est dans aucune réponse. Un rejeu (même `Idempotency-Key`) rend la même réponse sans le prénom ni l'adresse (`null`) et n'envoie rien. Dix invitations par 24 h glissantes pour le foyer, révoquées comprises (`429 quota_invitations` avec `Retry-After`). Un seul lien en attente par adresse (`409 invitation_deja_en_attente`). Aucune vérification qu'un compte existe pour cette adresse.
+         * @description L'hôte saisit le prénom et l'adresse de l'invité : le lien part par mail APRÈS la réponse (`mail.state` vaut `queued`, le front relit la liste). Le jeton n'est dans aucune réponse. Un rejeu (même `Idempotency-Key`) rend la même réponse sans le prénom ni l'adresse (`null`) et n'envoie rien. Dix invitations par 24 h glissantes pour le foyer, révoquées comprises (`429 quota_invitations` avec `Retry-After`). Un seul lien en attente par adresse (`409 invitation_deja_en_attente`). L'adresse de l'hôte est refusée (`422 invitation_a_soi_meme`) : il ne peut pas rejoindre son propre foyer. Aucune vérification qu'un compte existe pour une autre adresse.
          */
         post: operations["create_my_invitation"];
         delete?: never;
@@ -4459,7 +4459,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue. Une ligne sans `quantity` ni `unit`, `food_id` donné ou non, prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -4598,9 +4598,29 @@ export interface paths {
         };
         /**
          * Les recettes du foyer
-         * @description Le catalogue (sauf ce que le foyer a remplacé) et les recettes du foyer ; « Plus jamais » en sort, sauf avec `mine`. `q` cherche chaque mot, sans accent ni casse, dans le titre ou les ingrédients : l'ordre est alors le nombre de mots trouvés dans le titre, puis le titre. Sans `q` : les aimées, puis les jamais essayées, puis le reste ; par temps actif (inconnu à la fin), puis titre. Les filtres se cumulent. Dix recettes par page au plus.
+         * @description Le catalogue (sauf ce que le foyer a remplacé) et les recettes du foyer ; « Plus jamais » en sort, sauf avec `mine`, qui la garde même venue du catalogue. `q` cherche chaque mot, sans accent ni casse, dans le titre ou les ingrédients, et au singulier un mot qui finit par s ou x (« oeufs » trouve « 1 oeuf ») ; l'ordre est alors le nombre de mots trouvés dans le titre, puis le titre. Sans `q` : les aimées, puis les jamais essayées, puis le reste ; par temps actif (inconnu à la fin), puis titre. Les filtres se cumulent. Dix recettes par page au plus.
          */
         get: operations["list_recipes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipes/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les dernières recettes du foyer
+         * @description « Mes recettes » à l'entrée de Cuisiner : les quatre dernières recettes que le foyer a ajoutées ou cuisinées (une session rangée qui ne l'a pas laissée tomber), la dernière d'abord, puis par titre. Chacune comme dans la liste, sans `missing_count`.
+         */
+        get: operations["list_recent_recipes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4745,7 +4765,7 @@ export interface paths {
         post?: never;
         /**
          * Retirer une ligne de la liste
-         * @description Retire l'article de la liste, coché ou non ; il n'est plus « Toujours ». Un article qu'une recette du menu demande ne se retire pas : `200` `remove_recipe` nomme ces recettes, à retirer du menu. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une ligne qui n'est plus sur la liste rend `200` `already_done` quelle que soit la version ; une version périmée : `409 ligne_changee` avec la liste à jour.
+         * @description Retire l'article de la liste, coché ou non ; il n'est plus « Toujours ». Un article qu'une recette du menu demande ne se retire pas : `200` `remove_recipe` nomme ces recettes, à retirer du menu ; pris en entier, il ne manque plus à aucune recette et se retire, ce qu'il a mis au placard le met dans « Déjà chez toi ». `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une ligne qui n'est plus sur la liste rend `200` `already_done` quelle que soit la version ; une version périmée : `409 ligne_changee` avec la liste à jour.
          */
         delete: operations["remove_shopping_line"];
         options?: never;
@@ -12888,7 +12908,7 @@ export interface components {
             rank: number | null;
             /**
              * Reduced To
-             * @description Les parts du menu quand la cible ne se fait pas (« Je m'arrête à 30 ») ; nul sinon.
+             * @description Les parts du menu quand Popote ne fait pas la cible (« Je m'arrête à 30 ») ; nul sinon, et toujours après « Changer », « moins » ou « plus » : les parts sont celles qu'a voulues la personne.
              */
             reduced_to: number | null;
             summary: components["schemas"]["MenuSummary"];
@@ -13458,7 +13478,7 @@ export interface components {
             id: string;
             /**
              * Name
-             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
+             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés, avec une majuscule s'il n'en porte aucune : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
              */
             name: string;
             /** @description Sans quantité dite, la ligne n'en porte pas (« du sopalin »). */
@@ -13793,6 +13813,12 @@ export interface components {
              * @description « Toujours d'actualité ? » : un menu, des courses ou une session prête sans activité depuis 14 jours.
              */
             ask_still_current: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             * @description L'instant où elle est née : deux sessions nées le même jour s'en distinguent.
+             */
+            created_at: string;
             /**
              * Created On
              * Format: date
@@ -14233,6 +14259,11 @@ export interface components {
              * @enum {string}
              */
             measure: "mass" | "count";
+            /**
+             * Volume
+             * @description Tout ce qui est compté au placard l'est en volume : `before`, `after` et la correction sont alors des millilitres (la liste compte un millilitre pour un gramme).
+             */
+            volume: boolean;
         };
         /** PantryLine */
         PantryLine: {
@@ -15069,6 +15100,11 @@ export interface components {
              * @description En degrés Celsius.
              */
             temperature: number | null;
+            /**
+             * Text
+             * @description Le geste écrit dans la recette, celui de sa première étape d'origine pour une étape fusionnée ; nul pour une étape que le plan ajoute, ou dont l'étape de recette n'est plus.
+             */
+            text: string | null;
         };
         /** PlanTimeline */
         PlanTimeline: {
@@ -17385,6 +17421,17 @@ export interface components {
              */
             version: number;
         };
+        /**
+         * RecentRecipes
+         * @description « Mes recettes », à l'entrée de Cuisiner (§ 5).
+         */
+        RecentRecipes: {
+            /**
+             * Items
+             * @description Les quatre dernières recettes que le foyer a ajoutées ou cuisinées (session rangée), la dernière d'abord ; ni une recette « Plus jamais », ni une du catalogue que le foyer a remplacée par sa copie.
+             */
+            items: components["schemas"]["RecipeItem"][];
+        };
         /** RecipeAdjustment */
         RecipeAdjustment: {
             /**
@@ -18313,7 +18360,7 @@ export interface components {
         };
         /** RevenuDit */
         RevenuDit: {
-            /** @description Le revenu mensuel net, de 0 à 99 999 €. */
+            /** @description Le revenu mensuel net, en euros entiers, de 0 à 99 999 €. */
             amount: components["schemas"]["Montant"];
         };
         /** RevenuPose */
@@ -20553,6 +20600,11 @@ export interface components {
              * Format: uuid
              */
             recipe_id: string;
+            /**
+             * Title
+             * @description Le titre que la session a gardé du plat : sans photo, l'écran en montre l'initiale.
+             */
+            title: string | null;
         };
         /**
          * TimeOrigin
@@ -60502,6 +60554,157 @@ export interface operations {
                 };
             };
             /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_recent_recipes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Empreinte du contenu (fort). */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentRecipes"];
+                };
+            };
+            /** @description Non modifiée : `If-None-Match` correspond à l'`ETag` actuel. */
+            304: {
+                headers: {
+                    /** @description Celui du `200`. */
+                    "Cache-Control"?: string;
+                    /** @description Empreinte du contenu, celle du `200`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
