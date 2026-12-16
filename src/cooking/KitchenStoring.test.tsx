@@ -343,6 +343,17 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     expect(storing.stored()).toBe(before)
   })
 
+  it('l’autre change le dressage pendant « Tout ranger » : la bulle le nomme', async () => {
+    const { dressing, storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    dressing.change(CURRY, { containers: 8 }, 'Léa')
+
+    await user.click(storeButton())
+
+    await waitFor(() => expect(said()).toBe('Léa vient de changer le dressage. Regarde, et range.'))
+    expect(storing.stored()).toBeNull()
+  })
+
   it('l’autre change le dressage pendant « Tout ranger » : rien n’est rangé, l’écran se met à jour', async () => {
     const { dressing, storing, user } = open()
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))

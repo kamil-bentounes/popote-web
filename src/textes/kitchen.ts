@@ -305,8 +305,8 @@ export const kitchen = {
   },
   /**
    * Où ranger, et « Tout ranger » (§ 12.2, § 12.3). Proposé : la phrase quand tout va d'un côté, le nom des jetons, la lecture, le
-   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé ne nomme pas l'autre : le
-   * dressage ne dit pas qui l'a changé.
+   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé nomme l'autre quand l'API
+   * le dit ; sinon (un jeton refusé, l'autre sans prénom), la phrase ne nomme personne.
    */
   storing: {
     title: 'Où je les range\u202f?',
@@ -336,7 +336,10 @@ export const kitchen = {
     toWeigh: 'Pèse d’abord le plat qui attend la balance\u202f: je te dis ensuite où ranger.',
     cool: 'Laisse tiédir avant de fermer les barquettes.',
     store: 'Tout ranger',
-    changed: { strong: 'Le dressage vient de changer.', after: ' Regarde, et range.' } satisfies Phrase,
+    changed: (name: string | null): Phrase => ({
+      strong: name === null ? 'Le dressage vient de changer.' : `${name} vient de changer le dressage.`,
+      after: ' Regarde, et range.',
+    }),
     tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
     stamp: 'Rangé',
     stored: (portions: number): Phrase => ({
