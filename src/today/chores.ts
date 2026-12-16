@@ -5,6 +5,7 @@ import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import type { EtatMarmite } from '../ui/etatsMarmite'
 import type { ChoreStep, useChore } from './useChore'
+import { cookingDayIn } from './worlds'
 
 // Les phrases de la chose à faire et l'humeur de la marmite qui la dit (spec, § 4.2), écrites à partir des jours de P1 : l'API ne
 // rend aucun texte, et l'écran ne lit jamais l'horloge de l'appareil.
@@ -49,7 +50,7 @@ export function resolvedPhrase(chore: ResolvableChore, count: number, today: str
 /** L'invitation à cuisiner : seulement quand la tuile Cuisiner est mise en avant, c'est-à-dire plus rien de prévu et aucune session. */
 export function invitationPhrase(kitchen: Today['worlds']['kitchen'], today: string): Phrase | null {
   if (kitchen.state !== 'new_session' || !kitchen.highlight) return null
-  return texts.chore.invitation(kitchen.suggested_day === today ? texts.chore.today : formatWeekdayName(kitchen.suggested_day))
+  return texts.chore.invitation(cookingDayIn(kitchen.suggested_day, today))
 }
 
 /**

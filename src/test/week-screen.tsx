@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
+import type { DishPortion } from '../api/ressources/dish'
 import type { EditableFood } from '../api/ressources/foods'
 import type { Habit } from '../api/ressources/habits'
 import type { NewMealEntry } from '../api/ressources/today'
@@ -86,9 +87,9 @@ type SaidEntry = { url: string; key: string | null; body: NewMealEntry }
 /**
  * Popote au repos, et ce que la saisie d'un repas offre sans elle : un chili au frigo, cuit avant-hier (540 kcal, 31 g de
  * protéines la part), et « Mon dessert habituel » (2 pots de fromage blanc). `entry` répond à chaque saisie (par défaut : notée) ;
- * les saisies reçues, pour moi ou pour un membre, dans l'ordre.
+ * `portion` change la part du chili. Rend les saisies reçues, pour moi ou pour un membre, dans l'ordre.
  */
-export function sayApi(server: SetupServer, { entry }: { entry?: () => Response } = {}) {
+export function sayApi(server: SetupServer, { entry, portion }: { entry?: () => Response; portion?: Partial<DishPortion> } = {}) {
   const entries: SaidEntry[] = []
   popoteApi(server)
   const record = async ({ request }: { request: Request }) => {
@@ -102,7 +103,7 @@ export function sayApi(server: SetupServer, { entry }: { entry?: () => Response 
     http.get(`${API}/me/fridge`, () => HttpResponse.json(fridgeView({ fridge: { dishes: [dish('chili', { dish_id: CHILI, portions: 1, cooked_on: day(-2) })] } }))),
     http.get(`${API}/dishes/:id`, () =>
       HttpResponse.json(
-        dishDetail('chili', { dish: { dish_id: CHILI, label: 'Chili con carne', recipe_id: CHILI_RECIPE }, portions: [dishPortion({ cooked_on: day(-2), kcal: 540, protein_g: 31 })] }),
+        dishDetail('chili', { dish: { dish_id: CHILI, label: 'Chili con carne', recipe_id: CHILI_RECIPE }, portions: [dishPortion({ cooked_on: day(-2), kcal: 540, protein_g: 31, ...portion })] }),
       ),
     ),
     http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [HABIT], next_cursor: null })),

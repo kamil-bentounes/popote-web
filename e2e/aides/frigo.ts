@@ -75,6 +75,7 @@ const part = (portion_id: string, for_person_id: string | null, extra: object = 
   kcal: 480,
   protein_g: 28,
   values_unknown: false,
+  values_estimated: false,
   place: 'freezer',
   state: 'freezer',
   due_on: '2027-02-13',
