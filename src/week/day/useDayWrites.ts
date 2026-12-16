@@ -26,6 +26,7 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
+import { momentIn } from '../meal/phrases'
 
 /** Une ligne qu'on peut changer : notée par une saisie, donc avec sa version. */
 export type EditableLine = DayLine & { line_version: number }
@@ -85,11 +86,13 @@ function withLine(read: Day, line: DayLine, gauges: DayGauges | null): Day {
  */
 export function useDayWrites({
   dayKey,
+  today,
   close,
   nothingRemoved,
   marked,
 }: {
   dayKey: QueryKey
+  today: string
   close: () => void
   nothingRemoved: (meal: Meal) => void
   marked: () => void
@@ -118,7 +121,10 @@ export function useDayWrites({
       const portion = result.restoredPortion
       if (portion !== null && result.askDiscarded) setDiscard({ portion })
       else close()
-      settle(portion === null ? texts.day.removed(write.line.label) : texts.day.restored(write.line.label))
+      // Une ligne n'a qu'une part : au plus un repas pris entre-temps.
+      const [lost] = result.lostMeals
+      if (portion === null) settle(texts.day.removed(write.line.label))
+      else settle(texts.day.restored(write.line.label, lost === undefined ? null : momentIn(today, lost.day, lost.meal)))
       await reread(daysKey, fridgeKey, ...(portion === null ? [] : [dishKey(portion.dish_id)]))
     } else if (write.kind === 'removeNothing') {
       settle(texts.day.removed(texts.slot.nothing_eaten))
@@ -217,8 +223,8 @@ async function send(write: DayWrite) {
       return { kind: 'changed' as const, line, gauges }
     }
     case 'remove': {
-      const { restored_portion, ask_discarded } = await removeLine(write.line, write.key)
-      return { kind: 'removed' as const, restoredPortion: restored_portion, askDiscarded: ask_discarded }
+      const { restored_portion, ask_discarded, lost_meals } = await removeLine(write.line, write.key)
+      return { kind: 'removed' as const, restoredPortion: restored_portion, askDiscarded: ask_discarded, lostMeals: lost_meals }
     }
     case 'removeNothing':
       await postCancellation(write.entry.id, { entry_version: write.entry.version }, write.key)

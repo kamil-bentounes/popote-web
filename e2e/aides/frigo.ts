@@ -148,7 +148,9 @@ export async function simuleLApi(context: BrowserContext) {
       return route.fulfill({ json: { dish: relue, released_meals: [{ day: '2026-11-16', meal: 'dinner', person_id: SAM }], week_patch: {} } })
     }
     if (chemin === `/api/v1/gestures/${GESTE}/cancellations` && route.request().method() === 'POST') {
-      return route.fulfill({ json: { dish: CURRY, restored: CURRY.portions.slice(0, 2).map((portion) => portion.portion_id), not_restored: [] } })
+      return route.fulfill({
+        json: { dish: CURRY, restored: CURRY.portions.slice(0, 2).map((portion) => portion.portion_id), not_restored: [], lost_meals: [] },
+      })
     }
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/fridge') return route.fulfill({ json: FRIGO })
