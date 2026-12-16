@@ -180,6 +180,22 @@ async function auDessusDeLaBarre(page: Page) {
 }
 
 /**
+ * Rien de la fiche ne se voit sous la barre des parts collée en bas : ni entre elle et la barre de Popote sur un téléphone, ni entre elle
+ * et le bas de l'écran sur PC. En haut de la fiche, les ingrédients passent sous ce bas.
+ */
+async function rienSousLaBarre(page: Page) {
+  await page.evaluate(() => scrollTo(0, 0))
+  return page.getByRole('group', { name: 'Parts' }).evaluate((parts) => {
+    const barre = parts.closest('.sticky')!
+    const boite = barre.getBoundingClientRect()
+    const popote = document.querySelector('.barre-popote')
+    const bas = popote !== null && popote.getBoundingClientRect().width > 0 ? popote.getBoundingClientRect().top : innerHeight
+    const x = boite.left + boite.width / 2
+    return [boite.bottom + 1, (boite.bottom + bas) / 2, bas - 1].every((y) => barre.contains(document.elementFromPoint(x, y)))
+  })
+}
+
+/**
  * Le texte d'une étape garde la largeur de sa ligne : au moins 16 rem, ou tout ce qui reste après son numéro (et la poignée du
  * brouillon) ; la pastille et la durée passent dessous plutôt que de l'écraser. Les étapes reprises font souvent cinq phrases.
  */
@@ -214,6 +230,7 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await etapesLisibles(page)
   const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.sticky')!.getBoundingClientRect().toJSON() as DOMRect)
   expect(await isClearOfPopote(page, parts), 'la barre des parts ne couvre pas Popote').toBe(true)
+  expect(await rienSousLaBarre(page), 'la fiche ne se voit pas sous la barre des parts').toBe(true)
   expect(await tropPetits(page)).toEqual([])
   await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
