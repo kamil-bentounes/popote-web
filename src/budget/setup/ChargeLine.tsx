@@ -15,9 +15,13 @@ import { WriteLine } from './WriteLine'
 
 /**
  * Ce que la ligne ouverte dit : une pastille encore vide, et le thème où sa charge se range, ou une charge déjà cochée, à corriger.
- * Une pastille qui demande « loyer, ou crédit ? » porte le code et le nom de la charge si c'est un crédit (`credit`).
+ * Une pastille qui demande « loyer, ou crédit ? », vide comme cochée, porte le code et le nom de la charge si c'est un crédit, et le
+ * code d'un loyer (`credit`) : rouverte, la charge se corrige de l'un en l'autre.
  */
-export type Opened = { kind: 'new'; pastille: CatalogPill; theme: number; credit: { code: string; label: string } | null } | { kind: 'edit'; charge: Charge }
+export type Opened =
+  | { kind: 'new'; pastille: CatalogPill; theme: number; credit: LoanCodes | null }
+  | { kind: 'edit'; charge: Charge; credit: LoanCodes | null }
+export type LoanCodes = { code: string; label: string; rent: string }
 
 type Loan = 'rent' | 'credit'
 const LOANS = ['rent', 'credit'] as const satisfies readonly Loan[]
@@ -49,11 +53,12 @@ export function ChargeLine({
 }) {
   const id = useId()
   const charge = opened.kind === 'edit' ? opened.charge : undefined
-  const credit = opened.kind === 'new' ? opened.credit : null
-  // « Loyer, ou crédit ? » : rien de choisi d'avance, comme « à qui ».
-  const [loan, setLoan] = useState<Loan | null>(null)
+  const credit = opened.credit
+  // « Loyer, ou crédit ? » : rien de choisi d'avance sur une pastille vide, comme « à qui » ; celui de la charge, rouverte.
+  const initialLoan = credit === null || charge === undefined ? null : charge.code === credit.code ? 'credit' : 'rent'
+  const [loan, setLoan] = useState<Loan | null>(initialLoan)
   const title = charge?.label ?? (opened.kind === 'new' ? opened.pastille.label : '')
-  const label = credit === null || loan === null ? title : loan === 'credit' ? credit.label : texts.line.loan.rent
+  const label = credit === null || loan === initialLoan ? title : loan === 'credit' ? credit.label : texts.line.loan.rent
   // Une charge neuve, ou celle qui en remplace une passée à quelqu'un d'autre, garde son identifiant d'un essai à l'autre.
   const [newId] = useState(() => crypto.randomUUID())
   const [typed, setTyped] = useState(charge ? formatAmount(charge.amount.amount_cents) : '')
@@ -87,7 +92,7 @@ export function ChargeLine({
       scope: owner === 'shared' ? 'shared' : 'seat',
       owner_seat_id: owner === 'shared' ? null : owner,
       label,
-      code: charge ? charge.code : credit !== null && loan === 'credit' ? credit.code : opened.kind === 'new' ? opened.pastille.code : null,
+      code: credit !== null && loan !== null ? (loan === 'credit' ? credit.code : credit.rent) : charge ? charge.code : opened.kind === 'new' ? opened.pastille.code : null,
       theme: opened.kind === 'new' ? opened.theme : opened.charge.theme,
       amount: euros(cents),
       period,
@@ -96,7 +101,8 @@ export function ChargeLine({
     })
     let write: DraftWrite
     if (charge === undefined) write = { kind: 'charge', charge: said(), key: nouvelleCle() }
-    else if (owner !== current) write = { kind: 'charge-move', id: charge.id, charge: said(), key: nouvelleCle() }
+    // Un loyer devenu crédit change de code : comme pour un autre « à qui », la neuve remplace l'ancienne.
+    else if (owner !== current || loan !== initialLoan) write = { kind: 'charge-move', id: charge.id, charge: said(), key: nouvelleCle() }
     else {
       const change: ChargeChange = {
         ...(cents === charge.amount.amount_cents ? {} : { amount: euros(cents) }),

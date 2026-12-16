@@ -8,7 +8,7 @@ import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { toneAmong } from '../../ui/memberTone'
 import { formatAmount } from '../amount'
-import { ChargeLine, type Opened } from './ChargeLine'
+import { ChargeLine, type LoanCodes, type Opened } from './ChargeLine'
 import { checkedOf, type Pill } from './pills'
 import type { DraftWrites } from './send'
 import { STEP } from './useDraftWrites'
@@ -76,16 +76,18 @@ export function ThemeCard({
     ;(pill ?? headingRef.current)?.focus()
   })
 
+  const checked = checkedOf(pills)
   const opened: Opened | undefined = (() => {
     if (open?.kind === 'new') {
       const placed = pastilles.find((other) => other.pastille.code === open.code)
       if (placed === undefined) return undefined
       const { pastille, theme } = placed
-      const credit = pastille.credit_code && { code: pastille.credit_code, label: labelOf(catalog, pastille.credit_code) ?? texts.line.loan.credit }
-      return { kind: 'new', pastille, theme, credit: credit || null }
+      return { kind: 'new', pastille, theme, credit: loanOf(catalog, pastille) }
     }
-    const charge = open && setup.charges.find((other) => other.id === open.id)
-    return charge ? { kind: 'edit', charge } : undefined
+    const pill = open && checked.find((other) => other.charge.id === open.id)
+    if (!pill) return undefined
+    // Dite dans un autre thème, la charge y reste : rouverte ici, elle ne redemande pas « loyer, ou crédit ? ».
+    return { kind: 'edit', charge: pill.charge, credit: pill.pastille === null || pill.elsewhere ? null : loanOf(catalog, pill.pastille) }
   })()
   // Notée plus tard, une écriture ne ferme que sa ligne : si l'on en a ouvert une autre entre-temps, elle reste ouverte.
   const openNow = useRef(open)
@@ -98,7 +100,6 @@ export function ThemeCard({
     focusTo.current = charge ?? fallback
     setOpen(null)
   }
-  const checked = checkedOf(pills)
   // Retirée, une charge rend le focus à sa pastille redevenue vide (celle du catalogue où elle était montrée).
   const emptyPill = (charge: Charge) => `pill:${checked.find((pill) => pill.charge.id === charge.id)?.pastille?.code ?? charge.code}`
 
@@ -223,3 +224,5 @@ function CheckedPill({
 }
 
 const labelOf = (catalog: Catalog, code: string) => catalog.themes.flatMap((theme) => theme.pastilles).find((pastille) => pastille.code === code)?.label
+const loanOf = (catalog: Catalog, pastille: CatalogPill): LoanCodes | null =>
+  pastille.credit_code ? { code: pastille.credit_code, label: labelOf(catalog, pastille.credit_code) ?? texts.line.loan.credit, rent: pastille.code } : null

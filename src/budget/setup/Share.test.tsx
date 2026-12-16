@@ -84,6 +84,13 @@ describe('« Poser le budget » : le partage', () => {
     expect(sum()).toBe('= 1 071 € par mois sur le compte joint, pour vos 3 charges.')
   }, 10_000)
 
+  it('la barre et la pastille de chacun ont sa couleur au foyer ; une place encore sans personne, la première libre', async () => {
+    await opens(shareDraft({ places: [seat({ income: euros(260_000), color_slot: 4 }), partnerSeat({ income: euros(140_000), color_slot: null })] }))
+    await computed()
+    const tones = [...card().querySelectorAll('i')].flatMap((mark) => /\bbg-(\w+)\b/.exec(mark.className)?.[1] ?? [])
+    expect(tones).toEqual(['rose', 'jaune', 'rose', 'jaune'])
+  })
+
   it('en mouvement réduit : le ticket tamponné, sans confettis, puis le partage', async () => {
     fakeDraft(serveur, chargesDraft({ plan_version: 7, theme: null, charges: said, forgotten: forgottenList() }))
     const user = userEvent.setup()

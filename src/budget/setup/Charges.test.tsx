@@ -552,6 +552,24 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(plain(cardButton().textContent)).toBe('Rien ici')
   })
 
+  it('« Loyer » rouvert redemande « loyer, ou crédit ? » : passer au crédit pose le crédit du logement, puis retire le loyer', async () => {
+    const rent = charge({ label: 'Loyer', code: 'rent', amount: euros(90_000) })
+    const { api, user } = await opens(chargesDraft({ charges: [rent] }))
+    await user.click(pill('Loyer 900 €, à deux, cochée'))
+    const kind = within(line('Loyer')).getByRole('group', { name: 'Loyer, ou crédit\u202f?' })
+    expect(within(kind).getAllByRole('radio').map((radio) => [radio.getAttribute('value'), (radio as HTMLInputElement).checked])).toEqual([
+      ['rent', true],
+      ['credit', false],
+    ])
+    await user.click(within(kind).getByRole('radio', { name: 'Crédit' }))
+    await user.type(amount('Loyer'), '{Enter}')
+    await within(card()).findByRole('button', { name: named('Crédit du logement 900 €, à deux, cochée') })
+    expect(charges(api).map(({ method, path, body }) => [method, path, body])).toEqual([
+      ['POST', '/budget/charges', expect.objectContaining({ code: 'home_loan', label: 'Crédit du logement', theme: 1, scope: 'shared', amount: euros(90_000) })],
+      ['DELETE', `/budget/charges/${rent.id}`, null],
+    ])
+  })
+
   it('un crédit du logement dit dans Crédits revient dans Logement, à la place de « Loyer ou crédit »', async () => {
     const { user } = await opens(chargesDraft({ theme: 2, charges: [charge({ id: CAR_LOAN, label: 'Crédit du logement', code: 'home_loan', theme: 2, amount: euros(45_000) })] }))
     await user.click(screen.getByRole('button', { name: 'Logement, fait' }))
@@ -559,6 +577,9 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(pills()[0]).toBe('Crédit du logement 450 €, à deux, déjà dite dans Crédits')
     expect(pills()).not.toContain('Loyer ou crédit')
     expect(bubbleText()).toBe('Le logement. Le crédit du logement, je l’ai déjà.')
+    // Dit dans Crédits, c'est un crédit : rouvert ici, il ne redemande pas « loyer, ou crédit ? ».
+    await user.click(pill('Crédit du logement 450 €, à deux, déjà dite dans Crédits'))
+    expect(within(line('Crédit du logement')).queryByRole('group', { name: 'Loyer, ou crédit\u202f?' })).toBeNull()
   })
 })
 
