@@ -131,8 +131,8 @@ PR fusionnée seule, hors train, n'a joué que sa sélection ; le run de `main` 
 | les autres (sans `deploie-essai`, sur `main` seulement) | 0,8 | 1,0 |
 | run (avant : somme des médianes) | **58,3** | **32,9** |
 
-Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris. Ce qui reste d'une PR ordinaire, c'est
-surtout le banc sous Chromium (25 minutes-jobs), que la décision garde.
+Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris. Ce qui reste
+d'une PR ordinaire, c'est surtout le banc sous Chromium (25 minutes-jobs), que la décision garde.
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
