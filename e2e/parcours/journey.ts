@@ -1,6 +1,7 @@
 import { copyFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
+import { stockageDeLaPage } from '../aides/stockage.ts'
 import { expect, surveille, test as guarded } from '../garde.ts'
 import { World, type Device } from './world.ts'
 
@@ -82,15 +83,16 @@ export function capturesOf(world: string, desktop: Record<string, string>) {
   }
 }
 
-/** Rien ne reste dans le navigateur hors les trois exceptions de la spec (cookie de session, précache, abonnement) : ce banc n'en a aucune. */
+/**
+ * Rien ne reste dans le navigateur hors les exceptions de la spec (le cookie de session et son drapeau, le précache, l'abonnement) : ce
+ * banc n'a que le drapeau de session (`aides/stockage.ts`).
+ */
 export async function expectNothingStored(page: Page) {
   if (!page.url().startsWith('http')) return
-  const stored = await page.evaluate(async () => ({
-    local: localStorage.length,
-    session: sessionStorage.length,
-    databases: (await indexedDB.databases()).length,
-    caches: (await caches.keys()).length,
-  }))
+  const stored = {
+    ...(await stockageDeLaPage(page)),
+    ...(await page.evaluate(async () => ({ databases: (await indexedDB.databases()).length, caches: (await caches.keys()).length }))),
+  }
   expect(stored, 'rien dans le stockage du navigateur').toEqual({ local: 0, session: 0, databases: 0, caches: 0 })
 }
 

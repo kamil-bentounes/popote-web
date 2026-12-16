@@ -632,7 +632,7 @@ test.describe('« Et ta part ? », après les parts à sortir', () => {
     await page.goto('/')
     await press(page, 'Je les sors', hasTouch)
     await page.reload()
-    await expect(bubble(page)).toHaveText('Et ta part de chili ? Tu as mangé dehors.')
+    await expect(bubble(page)).toHaveText('Et ta part de chili ? Tu as mangé autre chose.')
     for (const name of ['Au frigo', 'Au congélateur', 'À la poubelle']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
     expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 

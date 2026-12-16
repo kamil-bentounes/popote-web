@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { MotionGlobalConfig, processFrame } from 'motion/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -171,6 +171,46 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
     expect(within(sheet).getByRole('alert')).toHaveTextContent('Écris son prénom.')
     expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(['Sam', 'Léa', 'Four · 2 plats', 'Plaques · 4 feux'])
+  })
+
+  it('un prénom déjà là ne s’ajoute pas, celui d’un membre qui ne cuisine pas si', async () => {
+    const { api, user } = open()
+    const addGuest = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Quelqu’un d’autre' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
+      await user.type(within(sheet).getByRole('textbox', { name: 'Son prénom' }), name)
+      await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
+      return sheet
+    }
+    const refused = async (name: string) => {
+      const sheet = await addGuest(name)
+      expect(within(sheet).getByRole('alert')).toHaveTextContent('Ce prénom est déjà là.')
+      fireEvent(sheet, new Event('cancel', { cancelable: true }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    await card('Sam')
+
+    await refused(' sam ')
+    await refused('LEA')
+    await addGuest('Tom')
+    await refused('tom')
+    await user.click(screen.getByRole('button', { name: 'Léa', pressed: true }))
+    await addGuest('Léa')
+    await user.click(prepare())
+    await untilSaid('1 h 35 à 3')
+    expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({
+      cooks: [{ person_id: SAM.id }, { name: 'Tom' }, { name: 'Léa' }],
+    })
+  })
+
+  it('un prénom que l’API dit déjà là se dit comme un équipage refusé', async () => {
+    const { api, user } = open()
+    await card('Sam')
+    api.refuse(() => problem(422, 'prenom_deja_la'), 'crew')
+    await user.click(screen.getByRole('button', { name: 'Léa', pressed: true }))
+    await user.click(prepare())
+    await untilSaid('Ces cuisiniers ne vont pas : un prénom manque, ou quelqu’un est là deux fois.')
+    expect(planOf(api.writes)).toEqual([])
   })
 
   it('le « … » d’un appareil change ses places, de 1 à 8', async () => {
@@ -394,7 +434,16 @@ const SHOWN = timeline(2, {
     planStep('emincer', { recipe_ids: [CURRY, LASAGNES], cook_ref: 0, start_min: 0, duration_min: 10 }),
     planStep('monter', { recipe_ids: [LASAGNES], cook_ref: 1, start_min: 0, duration_min: 25 }),
     planStep('mijoter', { recipe_ids: [CURRY], cook_ref: null, nature: 'alone', appliance: 'plaques', start_min: 10, duration_min: 40 }),
-    planStep('cuire', { recipe_ids: [LASAGNES], cook_ref: null, nature: 'alone', appliance: 'four', temperature: 180, start_min: 25, duration_min: 45 }),
+    planStep('cuire', {
+      recipe_ids: [LASAGNES],
+      cook_ref: null,
+      nature: 'alone',
+      appliance: 'four',
+      temperature: 180,
+      start_min: 25,
+      duration_min: 45,
+      text: 'Enfourner jusqu’à ce que le dessus dore.',
+    }),
     planStep('surveiller', { recipe_ids: [CURRY], cook_ref: 0, nature: 'watch', appliance: 'plaques', start_min: 50, duration_min: 10 }),
     planStep('sortir', { recipe_ids: [LASAGNES], cook_ref: 1, label_code: 'exit_take_out', appliance: 'four', start_min: 70, duration_min: 1 }),
   ],
@@ -442,7 +491,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
       '1. Curry + Lasagnes, Sam, tes gestes, dès le début, pendant 10 min',
       '2. Lasagnes, Léa, tes gestes, dès le début, pendant 25 min',
       '3. Curry, sans toi, avec les plaques, à 10 min, pendant 40 min',
-      '4. Lasagnes, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
+      '4. Lasagnes, enfourner jusqu’à ce que le dessus dore, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
       '5. Curry, Sam, à surveiller, avec les plaques, à 50 min, pendant 10 min',
       '6. Sortir : Lasagnes, Léa, tes gestes, avec le four, à 1 h 10, pendant 1 min',
     ]
@@ -484,22 +533,26 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     const top = (name: RegExp) => brick(name).closest('li')!.style.top
     expect([top(/^1\. /), top(/^2\. /), top(/^3\. /)]).toEqual(['0rem', '3rem', '6rem'])
     // La ligne « Seul » prend les deux rangées, et la frise avec elle.
-    expect(within(screen.getByRole('region', { name: 'La frise' })).getByText('Seul').style.height).toBe('6rem')
+    expect(within(screen.getByRole('region', { name: 'La frise' })).getByText('Seul').closest('li')!.style.height).toBe('6rem')
     expect(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' }).parentElement!.parentElement!.style.height).toBe('9rem')
   })
 
-  it('toucher une brique montre l’étape, sa recette et sa durée', async () => {
+  it('toucher une brique montre l’étape, sa recette et sa durée ; « Fermer » la referme', async () => {
     const { user } = await shown()
-    await user.click(brick(/^4\. Lasagnes, sans toi/))
+    await user.click(brick(/^4\. Lasagnes, enfourner/))
     const sheet = await screen.findByRole('dialog', { name: '4. Lasagnes' })
+    // Le geste d'abord : trois briques d'une même recette sur les plaques ne se distinguent que par lui.
+    expect(sheet).toHaveTextContent('Enfourner jusqu’à ce que le dessus dore.')
     expect(sheet).toHaveTextContent('Sans toi, avec le four, 180 °C')
     expect(sheet).toHaveTextContent('À 25 min, pendant 45 min')
+    await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '4. Lasagnes' })).not.toBeInTheDocument())
   })
 
   it('les étapes s’envolent de leur recette vers la frise ; en mouvement réduit, la frise s’affiche d’un coup', async () => {
     const row = (name: RegExp) => brick(name).closest('li')!.style.top
     await shown({}, { reducedMotion: true })
-    expect(row(/^4\. Lasagnes, sans toi/)).toBe('9rem')
+    expect(row(/^4\. Lasagnes, enfourner/)).toBe('9rem')
     cleanup()
 
     // Motion saute d'ordinaire à l'état final (`setup.ts`). Ici il anime, tout en JS (happy-dom n'a pas l'animation du navigateur),
@@ -510,11 +563,11 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     })
     await shown({}, { reducedMotion: false })
     // Les lasagnes sont la deuxième recette du menu : leur cuisson part de la deuxième ligne, puis rejoint celle du four.
-    expect(row(/^4\. Lasagnes, sans toi/)).toBe('3rem')
+    expect(row(/^4\. Lasagnes, enfourner/)).toBe('3rem')
     await waitFor(async () => {
       await act(() => vi.advanceTimersByTimeAsync(100))
       act(() => processFrame(performance.now()))
-      expect(row(/^4\. Lasagnes, sans toi/)).toBe('9rem')
+      expect(row(/^4\. Lasagnes, enfourner/)).toBe('9rem')
     }, MOVING)
   })
 

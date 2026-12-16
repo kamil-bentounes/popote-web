@@ -6,6 +6,7 @@ import { useInvitations } from '../api/ressources/invitations'
 import { useMoi, useSuppressionDuCompte } from '../api/ressources/moi'
 import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { oublieLaCle } from '../entrer/empreinte'
+import { oublieLaSession } from '../etats/session-vue'
 import { compte as textes } from '../textes/compte'
 import { annonceLAdieu } from './adieu'
 import { Effet, GesteSensible } from './GesteSensible'
@@ -68,6 +69,7 @@ export function PageSupprimer() {
   async function supprime() {
     if (!(await supprimeParCetEssai(suppression.mutateAsync()))) return
     oublieLaCle()
+    oublieLaSession()
     await forgetEveryKitchen()
     annonceLAdieu()
     await navigate({ to: '/adieu', replace: true })

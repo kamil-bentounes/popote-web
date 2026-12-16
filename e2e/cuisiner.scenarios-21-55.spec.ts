@@ -167,7 +167,14 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   const unexpected: string[] = []
   const api = inKitchen()
   const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.spices] })
-  const onions = { food_id: '00000000-0000-4000-b000-000000000001', label: 'Oignons', measure: 'count', before: 5, after: 2 } as const
+  const onions = {
+    food_id: '00000000-0000-4000-b000-000000000001',
+    label: 'Oignons',
+    measure: 'count',
+    before: 5,
+    after: 2,
+    volume: false,
+  } as const
   const stop = stopping(
     api,
     sessionId(1),
@@ -522,7 +529,7 @@ test('37. Sam pèse un plat à plus du double de l’estimation : Popote demande
   const estimated = await containerWeights(lasagna)
 
   await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
-  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('2500')
+  await lasagna.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('2500')
   await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(lasagna.getByText('sans le récipient ?')).toHaveText(/^2\s500\sg, sans le récipient\s\?$/)
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 422/)])
@@ -558,7 +565,7 @@ test('38. Léa change le dressage pendant que Sam touche « Tout ranger » : rie
   await expect.poll(() => end.storages.length).toBe(1)
   const curryOnLea = dressingCard(lea.page, 2)
   await curryOnLea.getByRole('button', { name: 'Peser le plat' }).click()
-  await curryOnLea.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1000')
+  await curryOnLea.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('1000')
   await curryOnLea.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(curryOnLea.getByRole('paragraph').first()).toContainText('pesé')
   release()
@@ -591,7 +598,7 @@ test('48. des objectifs différents : le dressage montre les parts de chacun en 
   const lasagna = dressingCard(page, 1)
   const shares = lasagna.getByRole('paragraph').first()
   await expect(shares).toContainText(/Sam\s: 3 × \d+\sg/)
-  await expect(shares).toContainText(/Léa\s: \d+\sg/)
+  await expect(shares).toContainText(/Léa\s: \d+ × \d+\sg/)
   const [sam, lea] = await containerWeights(lasagna).then((weights) => [weights[0]!, weights[5]!])
   expect(sam).toBeGreaterThan(lea)
 

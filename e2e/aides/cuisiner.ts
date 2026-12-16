@@ -301,6 +301,8 @@ export function household(start: CookingSession[]) {
       return fresh(save({ ...found, recipes: found.recipes.filter((each) => each.recipe_id !== params.recipe) }))
     }),
     http.get(`${API}/recipes`, () => fresh({ items: RECIPES.map(recipeItem), next_cursor: null })),
+    // Avant `/recipes/:id`, qui la prendrait pour une recette. Les vignettes de « Mes recettes » se testent dans CookingScreen.test.tsx.
+    http.get(`${API}/recipes/recent`, () => fresh({ items: [] })),
     http.get(`${API}/recipes/:id`, ({ request, params }) => {
       const recipe = RECIPES.find((each) => recipeId(each.rank) === params.id)
       if (recipe === undefined) return problem(404, 'recette_introuvable')

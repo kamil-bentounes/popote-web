@@ -145,6 +145,41 @@ describe('la liste de courses (/courses)', () => {
     expect(shop.writes).toHaveLength(2)
   })
 
+  it('un double toucher sur une case ne coche qu’elle : la case venue à sa place ne se coche qu’à un toucher plus tard', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE, MILK, ONIONS] }))
+    await opens()
+    const tap = (name: string, x: number, y: number) => fireEvent.click(checkbox(name), { detail: 1, clientX: x, clientY: y })
+    tap('Riz', 30, 400)
+    await waitFor(() => expect(aisle('Épicerie salée').getAllByRole('checkbox')[0]).toBe(checkbox('Lait')))
+    tap('Lait', 34, 404)
+    tap('Oignons', 30, 460)
+    await waitFor(() => expect(checkbox('Oignons')).toHaveAttribute('aria-checked', 'true'))
+    expect(checkbox('Lait')).toHaveAttribute('aria-checked', 'false')
+    vi.advanceTimersByTime(1_000)
+    tap('Lait', 30, 400)
+    await waitFor(() => expect(checkbox('Lait')).toHaveAttribute('aria-checked', 'true'))
+    expect(shop.writes.map((write) => write.path)).toEqual(['food:riz/taken', 'food:oignons/taken', 'food:lait/taken'])
+  })
+
+  it('un double toucher sur la dernière case du rayon ne la décoche pas aussitôt', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE] }))
+    await opens()
+    fireEvent.click(checkbox('Riz'), { detail: 1, clientX: 30, clientY: 400 })
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    fireEvent.click(checkbox('Riz'), { detail: 2, clientX: 30, clientY: 400 })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true')
+    expect(shop.writes).toHaveLength(1)
+  })
+
   it('l’autre a coché la même ligne, de la même quantité : elle reste cochée, une fois, sans message', async () => {
     const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { estimate_cents: 300 }))
     const { user } = await opens()
@@ -372,7 +407,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     expect(await verifieAxe(container)).toEqual([])
     await user.type(sheet.getByRole('textbox', { name: 'L’article' }), '  Sopalin ')
     await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
-    await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté à la main'))
+    await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté par toi'))
     expect(aisle('Autre').getByRole('checkbox', { name: 'Sopalin' })).toBeInTheDocument()
     expect(bubbleText()).toBe('Sopalin est sur la liste.')
     expect(shop.writes).toEqual([
@@ -389,7 +424,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await user.type(sheet.getByRole('textbox', { name: 'Combien\u202f? (facultatif)' }), '20,5')
     await user.click(sheet.getByRole('radio', { name: 'cl' }))
     await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
-    await waitFor(() => expect(lineText('Crème')).toBe('Crème 20,5 cl ajouté à la main'))
+    await waitFor(() => expect(lineText('Crème')).toBe('Crème 20,5 cl ajouté par toi'))
     expect(shop.writes[0]?.body).toEqual({ id: expect.any(String), name: 'Crème', quantity: { amount: 20.5, unit: 'cl' } })
   })
 
@@ -408,6 +443,29 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
     expect(await sheet.findByRole('alert')).toHaveTextContent(error)
     expect(shop.writes).toEqual([])
+  })
+
+  it.each([
+    ['100001', 'g', 'Au plus 100\u202f000 g.'],
+    ['10001', 'cl', 'Au plus 10\u202f000 cl.'],
+    ['1001', 'pièces', 'Au plus 1\u202f000 pièces.'],
+  ])('plus que l’API n’en prend (%s %s) : la feuille reste ouverte, le champ gardé, et dit le plafond', async (amount, unit, error) => {
+    const shop = fakeShopping(server, shoppingList({}))
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Farine')
+    const field = sheet.getByRole('textbox', { name: 'Combien\u202f? (facultatif)' })
+    await user.type(field, amount)
+    await user.click(sheet.getByRole('radio', { name: unit }))
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    expect(await sheet.findByRole('alert')).toHaveTextContent(plain(error))
+    expect(field).toHaveValue(amount)
+    expect(shop.writes).toEqual([])
+    await user.clear(field)
+    await user.type(field, amount.slice(0, -1))
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(shop.writes).toHaveLength(1))
   })
 
   it('un article déjà à acheter : « C’est déjà sur la liste. », sans ligne de plus', async () => {
@@ -432,7 +490,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     expect(await screen.findByText('Reste sur cette page jusqu’au retour du réseau.')).toBeInTheDocument()
     expect(shop.writes).toEqual([])
     onlineManager.setOnline(true)
-    await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté à la main'))
+    await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté par toi'))
     expect(shop.writes).toHaveLength(1)
   })
 
@@ -605,6 +663,29 @@ describe('à deux, et quand tout est là (§ 9.2, § 9.5)', () => {
     expect(row('Pâtes').queryByText('S')).toBeNull()
     expect(checkbox('Pâtes')).toHaveAccessibleDescription('lasagnes')
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('un article ajouté à la main dit qui l’a ajouté : « ajouté par Léa », « ajouté par toi » ; sans nom connu, « ajouté à la main »', async () => {
+    const manual = { manual: true, recipes: [] }
+    fakeShopping(
+      server,
+      shoppingList(
+        {
+          cleaning: [
+            line('Essuie-tout', { to_buy: [], for: manual, added_by: LEA.id }),
+            line('Piles', { to_buy: [], for: manual, added_by: 'p9' }),
+          ],
+          hygiene: [line('Dentifrice', { to_buy: [], for: manual, added_by: SAM.id })],
+          other: [line('Muscade', { to_buy: [], for: manual })],
+        },
+        { added_by: { [SAM.id]: { name: SAM.display_name }, [LEA.id]: { name: LEA.name } } },
+      ),
+    )
+    await opens()
+    expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté par Léa')
+    expect(lineText('Dentifrice')).toBe('Dentifrice ajouté par toi')
+    expect(lineText('Piles')).toBe('Piles ajouté à la main')
+    expect(lineText('Muscade')).toBe('Muscade ajouté à la main')
   })
 
   it.each([

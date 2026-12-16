@@ -32,10 +32,10 @@ import { StorePlaces, type Place } from './StorePlaces'
 const texts = kitchen.storing
 
 /**
- * Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage ou le placard changé, le jour trop loin, l'écriture qui n'est
- * pas partie.
+ * Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage changé (`changedBy`, le prénom de l'autre quand l'API le dit),
+ * le placard changé, le jour trop loin, l'écriture qui n'est pas partie.
  */
-export type StoringEvent = 'changed' | 'pantryChanged' | 'tooFar' | 'failed'
+export type StoringEvent = { changedBy: string | null } | 'pantryChanged' | 'tooFar' | 'failed'
 
 interface StoringCardProps {
   id: string
@@ -97,11 +97,6 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     scope: { id: `rangement-${id}` },
     retryDelay: delaiDeReprise,
     onSuccess: async (answer, { storage }) => {
-      if (answer === DRESSING_CHANGED) {
-        onEvent('changed')
-        await queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
-        return
-      }
       if (answer === COOKED_ON_INVALID) {
         backToToday()
         return
@@ -111,6 +106,11 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
         setCorrections(new Map())
         onEvent('pantryChanged')
         await queryClient.invalidateQueries({ queryKey: storagePreviewOptions(id, dressing.version, cookedOn).queryKey })
+        return
+      }
+      if ('changedBy' in answer) {
+        onEvent(answer)
+        await queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
         return
       }
       onStored({
@@ -144,7 +144,7 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     retryDelay: delaiDeReprise,
     onSuccess: (answer, { placements }) => {
       if (answer === null) return
-      if (answer === DRESSING_CHANGED) backToRead('changed')
+      if (answer === DRESSING_CHANGED) backToRead({ changedBy: null })
       else {
         version.current = answer.version
         setMoves((current) => (current?.placements === placements ? { placements, version: answer.version } : current))

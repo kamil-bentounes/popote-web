@@ -42,9 +42,11 @@ function open(recipes = [LASAGNES_4], { household = [SAM, LEA] } = {}) {
 const phrase = (text: string) => (_: string, element: Element | null) =>
   element instanceof HTMLParagraphElement && plain(element.textContent) === text
 const card = (name: string) => screen.findByRole('region', { name })
+// Le libellé se lit espaces resserrés : ses espaces insécables y sont des espaces.
+const LASAGNES_FIELD = 'Le plat de « Lasagnes », cuit, sans son récipient'
 const weigh = async (user: ReturnType<typeof open>['user'], recipeCard: HTMLElement, grams: string) => {
-  await user.click(within(recipeCard).getByRole('button', { name: 'Peser le plat' }))
-  const field = within(recipeCard).getByLabelText('Le plat cuit, sans son récipient')
+  await user.click(within(recipeCard).getByRole('button', { name: 'Peser le plat de «\u00a0Lasagnes\u00a0»' }))
+  const field = within(recipeCard).getByLabelText(LASAGNES_FIELD)
   await user.clear(field)
   await user.type(field, grams)
   await user.click(within(recipeCard).getByRole('button', { name: 'C’est pesé' }))
@@ -89,6 +91,31 @@ describe('Dresser (§ 12.1)', () => {
     const lasagnes = await card('Lasagnes · 4 barquettes')
     expect(within(lasagnes).getByText(phrase('Sam : 2 × 300 g · Léa : 2 × 300 g · parts égales · estimé'))).toBeInTheDocument()
     expect(lasagnes.textContent).not.toContain('selon vos objectifs')
+  })
+
+  it('un partage posé à la main ne dit pas « parts égales » : 39 pour Sam, 1 pour Léa', async () => {
+    open([recipe(LASAGNES, { by_goals: false, containers: 40, estimated_g: 1410, split: { [SAM_ID]: 39, [LEA_ID]: 1 } })])
+
+    const lasagnes = await card('Lasagnes · 40 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 39 × 35 g · Léa : 45 g · estimé'))).toBeInTheDocument()
+  })
+
+  it('des barquettes d’un gramme d’écart se comptent par poids, pas une à une', async () => {
+    open()
+    const unequal = recipe(LASAGNES, {
+      by_goals: false,
+      containers: 40,
+      estimated_g: 1410,
+      split: { [SAM_ID]: 39, [LEA_ID]: 1 },
+      shares: [
+        { person_id: SAM_ID, grams: [...Array<number>(10).fill(36), ...Array<number>(29).fill(35)] },
+        { person_id: LEA_ID, grams: [35] },
+      ],
+    })
+    server.use(http.get(`${API}/cooking-sessions/${ID}/dressing`, () => HttpResponse.json({ recipes: [unequal], version: 7 })))
+
+    const lasagnes = await card('Lasagnes · 40 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 10 × 36 g + 29 × 35 g · Léa : 35 g · estimé'))).toBeInTheDocument()
   })
 
   it('le complément de l’appelant : une information, rien n’est créé', async () => {
@@ -144,7 +171,7 @@ describe('Peser le plat (§ 12.1)', () => {
     await within(lasagnes).findByText(phrase('300 g, sans le récipient ?'))
     await user.click(within(lasagnes).getByRole('button', { name: 'Je corrige' }))
 
-    expect(within(lasagnes).getByLabelText('Le plat cuit, sans son récipient')).toHaveFocus()
+    expect(within(lasagnes).getByLabelText(LASAGNES_FIELD)).toHaveFocus()
     expect(within(lasagnes).getByText(phrase('Sam : 2 × 310 g · Léa : 2 × 255 g · selon vos objectifs · estimé'))).toBeInTheDocument()
     expect(api.writes).toHaveLength(1)
   })
@@ -174,8 +201,8 @@ describe('Peser le plat (§ 12.1)', () => {
     await waitFor(() => expect(said()).toBe('Ce n’est pas parti. Réessaie.'))
     await user.click(within(lasagnes).getByRole('button', { name: 'C’est pesé' }))
     await waitFor(() => expect(keys).toHaveLength(2))
-    await user.clear(within(lasagnes).getByLabelText('Le plat cuit, sans son récipient'))
-    await user.type(within(lasagnes).getByLabelText('Le plat cuit, sans son récipient'), '1190')
+    await user.clear(within(lasagnes).getByLabelText(LASAGNES_FIELD))
+    await user.type(within(lasagnes).getByLabelText(LASAGNES_FIELD), '1190')
     await user.click(within(lasagnes).getByRole('button', { name: 'C’est pesé' }))
 
     await waitFor(() => expect(said()).toBe('Pesé ! Les poids sont justes maintenant.'))
@@ -247,6 +274,10 @@ describe('Le partage (§ 12.1)', () => {
   it('deux recettes : chaque bouton et chaque feuille nomment leur plat', async () => {
     const { user } = open([LASAGNES_4, CURRY_6])
     await card('Lasagnes · 4 barquettes')
+    const curry = await card('Curry · 6 barquettes')
+
+    await user.click(within(curry).getByRole('button', { name: 'Peser le plat de «\u00a0Curry\u00a0»' }))
+    expect(within(curry).getByLabelText('Le plat de « Curry », cuit, sans son récipient')).toHaveFocus()
 
     await user.click(within(await card('Curry · 6 barquettes')).getByRole('button', { name: 'Changer le partage de «\u00a0Curry\u00a0»' }))
 

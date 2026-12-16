@@ -132,6 +132,30 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     },
   )
 
+  it('la recherche ratée : la feuille reste, le dit, et garde ses trois choix ; la bulle ne laisse pas croire à une ligne changée', async () => {
+    fakeShopping(server, shoppingList({ produce: [SPINACH] }), { proposals: { 'food:epinards': FROZEN } })
+    let asked = 0
+    server.use(
+      http.post(`${API}/shopping-lines/:key/replacement-proposals`, () => {
+        asked += 1
+        return asked === 1 ? problem(400, 'requete_invalide') : undefined
+      }),
+    )
+    const { user } = await opens()
+    const sheet = await notFound(user, 'Épinards', 'Pas d’épinards\u202f?')
+    await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
+
+    await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Je n’ai pas réussi à chercher. Réessaie.'))
+    expect(screen.getByRole('dialog', { name: 'Pas d’épinards\u202f?' })).toBe(sheet)
+    expect(within(sheet).getAllByRole('button').map((button) => button.textContent)).toEqual(['Remplacer', 'Je repasserai', 'On fait sans'])
+    expect(within(sheet).getByRole('button', { name: 'Remplacer' })).toHaveFocus()
+    expect(bubbleText()).not.toContain('Pas sûr')
+
+    await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
+    await within(sheet).findByRole('button', { name: 'D’accord' })
+    expect(within(sheet).getByRole('status')).toHaveTextContent(/^$/)
+  })
+
   it('la limite du jour de Popote : la feuille se ferme, et la bulle le dit', async () => {
     fakeShopping(server, shoppingList({ produce: [SPINACH] }))
     server.use(http.post(`${API}/shopping-lines/:key/replacement-proposals`, () => problem(429, 'limite_assistant')))

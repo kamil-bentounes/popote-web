@@ -21,7 +21,11 @@ export const sessionId = (rank: number) => `00000000-0000-4000-8000-${String(ran
 export const problem = (status: number, code: string, extra: object = {}) =>
   HttpResponse.json({ code, title: 'Refus', status, detail: '', ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
-export function session(rank: number, overrides: Partial<CookingSession> = {}): CookingSession {
+/** Une session telle que l'API la tient, avec l'instant où elle est née, que seul l'état du monde rend. */
+export type FakeSession = CookingSession & { created_at: string }
+
+export function session(rank: number, overrides: Partial<FakeSession> = {}): FakeSession {
+  const created_on = overrides.created_on ?? '2026-11-13'
   return {
     id: sessionId(rank),
     state: 'menu',
@@ -29,7 +33,8 @@ export function session(rank: number, overrides: Partial<CookingSession> = {}): 
     target_servings: 10,
     retained_servings: 4,
     day: null,
-    created_on: '2026-11-13',
+    created_on,
+    created_at: `${created_on}T10:00:00Z`,
     version: 3,
     ...overrides,
   }
@@ -37,14 +42,15 @@ export function session(rank: number, overrides: Partial<CookingSession> = {}): 
 
 const isOpen = (candidate: CookingSession) => !['stored', 'stopped', 'cancelled'].includes(candidate.state)
 
-const openOf = (full: CookingSession): OpenSession => ({
+const openOf = (full: FakeSession): OpenSession => ({
   id: full.id,
   state: full.state as OpenSession['state'],
-  recipes: full.recipes.map(({ recipe_id, image_id }) => ({ recipe_id, image_id })),
+  recipes: full.recipes.map(({ recipe_id, image_id, title }) => ({ recipe_id, image_id, title })),
   target_servings: full.target_servings,
   retained_servings: full.retained_servings,
   day: full.day,
   created_on: full.created_on,
+  created_at: full.created_at,
   current_step: null,
   ask_still_current: false,
 })
@@ -93,8 +99,13 @@ const RECIPES_MAX = 8
  */
 export function fakeCooking(
   server: SetupServer,
-  start: CookingSession[],
-  { bubble = { situation: 'nothing' }, stranger, recipes = [] }: { bubble?: CookingBubble; stranger?: string; recipes?: KnownRecipe[] } = {},
+  start: FakeSession[],
+  {
+    bubble = { situation: 'nothing' },
+    stranger,
+    recipes = [],
+    recent = [],
+  }: { bubble?: CookingBubble; stranger?: string; recipes?: KnownRecipe[]; recent?: RecipeItem[] } = {},
 ) {
   const sessions = new Map(start.map((each) => [each.id, each]))
   const writes: Write[] = []
@@ -103,7 +114,7 @@ export function fakeCooking(
   const known = (id: string) => (id === stranger ? undefined : sessions.get(id))
   const recipeOf = (id: string) => recipes.find((candidate) => candidate.item.id === id)
   const keyOf = (request: Request) => request.headers.get('Idempotency-Key')
-  const save = (changed: CookingSession) => {
+  const save = (changed: FakeSession) => {
     const next = { ...changed, retained_servings: changed.recipes.reduce((sum, each) => sum + each.servings, 0), version: changed.version + 1 }
     sessions.set(next.id, next)
     return HttpResponse.json(next)
@@ -117,7 +128,7 @@ export function fakeCooking(
     http.get(`${API}/cooking-sessions/:id`, ({ params }) => {
       reads.push(String(params.id))
       const found = known(String(params.id))
-      return found === undefined ? problem(404, 'introuvable') : HttpResponse.json(found, { headers: { ETag: `"v${found.version}"`, 'Cache-Control': 'no-store' } })
+      return found === undefined ? problem(404, 'session_introuvable') : HttpResponse.json(found, { headers: { ETag: `"v${found.version}"`, 'Cache-Control': 'no-store' } })
     }),
     http.post(`${API}/cooking-sessions/:id/cancellations`, ({ request, params }) => {
       const found = known(String(params.id))
@@ -146,7 +157,7 @@ export function fakeCooking(
       if (replayed !== undefined) return HttpResponse.json(replayed)
       const menu = [...sessions.values()].find((each) => each.state === 'menu')
       if (body.reuse !== false && menu !== undefined) return problem(409, 'session_au_menu_existe', { id: menu.id })
-      const created: CookingSession = { ...session(0), id: body.id, target_servings: body.target_servings, day: body.day ?? null, retained_servings: 0, version: 1 }
+      const created: FakeSession = { ...session(0), id: body.id, target_servings: body.target_servings, day: body.day ?? null, retained_servings: 0, version: 1 }
       sessions.set(created.id, created)
       return HttpResponse.json(created, { status: 201 })
     }),
@@ -200,6 +211,7 @@ export function fakeCooking(
       return HttpResponse.json({ id: confirmed.id, state: confirmed.state, version: confirmed.version })
     }),
     http.get(`${API}/recipes`, () => HttpResponse.json({ items: recipes.map((each) => each.item), next_cursor: null })),
+    http.get(`${API}/recipes/recent`, () => HttpResponse.json({ items: recent })),
     http.get(`${API}/recipes/:id`, ({ params }) => {
       reads.push(`recipe/${String(params.id)}`)
       const recipe = recipeOf(String(params.id))
@@ -212,7 +224,7 @@ export function fakeCooking(
     writes,
     reads,
     /** Ce que l'autre téléphone a fait entre-temps. */
-    change: (id: string, overrides: Partial<CookingSession>) => {
+    change: (id: string, overrides: Partial<FakeSession>) => {
       const found = sessions.get(id)
       if (found === undefined) throw new Error(`session inconnue : ${id}`)
       const changed = { ...found, ...overrides, version: found.version + 1 }

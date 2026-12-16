@@ -22,7 +22,6 @@ interface Props {
   /** Le nom que montre sa place. */
   nom: string
   surRenvoyee: () => void
-  surLienCopie: () => void
   surRetiree: () => void
 }
 
@@ -30,9 +29,10 @@ interface Props {
  * Le bloc de suivi d'une invitation en attente (spec « Entrer », § 4.5) : où part le mail, les trois étapes, et les trois gestes.
  * Aucun texte n'affirme que le mail est arrivé (l'envoi part après la réponse, sans retour d'échec) : « Renvoyer » reste là. Chaque
  * geste garde le focus sur son bouton, qui attend (`busy`, `pause`) au lieu de disparaître ; seule la confirmation d'« Annuler » le
- * déplace, vers « Non », puis le rend.
+ * déplace, vers « Non », puis le rend. « Lien copié » s'annonce ici, sous les gestes : au téléphone, la bulle de la marmite est sous le
+ * pli.
  */
-export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie, surRetiree }: Props) {
+export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surRetiree }: Props) {
   const queryClient = useQueryClient()
   const renvoi = useRenvoi()
   const lien = useLienDeSecours()
@@ -41,6 +41,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
   const [attente, setAttente] = useState<TropDeDemandes>()
   const [epuisee, setEpuisee] = useState(false)
   const [lienACopier, setLienACopier] = useState<string>()
+  const [lienCopie, setLienCopie] = useState(false)
   const [confirme, setConfirme] = useState(false)
   const boutonAnnuler = useRef<HTMLButtonElement>(null)
   const boutonNon = useRef<HTMLButtonElement>(null)
@@ -50,7 +51,8 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
   const lienEnVol = useRef(false)
   const restant = useCompteARebours(attente?.retryApresS ?? 0, attente)
   const plusDeRenvoi = epuisee || invitation.resend_count >= RENVOIS_MAX
-  const renvoiEnAvant = invitation.status === 'expired' || invitation.renewal_requested_at !== null
+  const expiree = invitation.status === 'expired'
+  const renvoiEnAvant = expiree || invitation.renewal_requested_at !== null
 
   // Le presse-papiers refusé : le lien s'affiche, choisi et sélectionné, prêt pour un copier à la main.
   useEffect(() => {
@@ -68,6 +70,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
   function commence() {
     setAlerte(undefined)
     setLienACopier(undefined)
+    setLienCopie(false)
   }
 
   /** Acceptée, annulée ou trop ancienne entre-temps : l'écran se relit et dira où elle en est. */
@@ -106,7 +109,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
     // Un rejeu de la même demande : le lien a été donné à la première, qui ne nous est pas revenue.
     if (donne.value === null) return setAlerte(textes.lienPerdu)
     relisLeSuivi()
-    if (copie.status === 'fulfilled') surLienCopie()
+    if (copie.status === 'fulfilled') setLienCopie(true)
     else setLienACopier(donne.value)
   }
 
@@ -150,7 +153,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
         steps={[
           { label: textes.lancee, done: true },
           { label: textes.ouverte, done: invitation.status === 'opened' },
-          invitation.status === 'expired' ? { label: textes.expiree, done: true } : { label: textes.arrivee, done: false },
+          expiree ? { label: textes.expiree, done: false, missed: true } : { label: textes.arrivee, done: false },
         ]}
       />
       <div className="flex flex-wrap items-center gap-2.5">
@@ -172,6 +175,8 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
           </LinkButton>
         )}
       </div>
+      {/* Posée d'avance et vide : une région `status` qui naît avec son texte n'est pas toujours annoncée. La marge annule l'écart du bloc. */}
+      <output className="block empty:-mt-3">{lienCopie && textes.lienCopie}</output>
       {confirme && (
         <fieldset>
           <legend className="mb-2.5">{textes.annulerLInvitation(nom)}</legend>

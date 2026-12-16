@@ -212,7 +212,7 @@ test.describe('les liens', () => {
     await page.goto('/foyer')
     await invite(page, 'Léa', LEA)
     await page.getByRole('button', { name: 'Copier le lien' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Il faudra taper un code reçu par mail.' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Celui du mail ne marche plus : avec celui-ci, il faudra taper un code reçu par mail.' })).toBeVisible()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
 
     const lea = second.page
