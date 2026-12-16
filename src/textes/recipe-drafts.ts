@@ -303,8 +303,9 @@ export const recipeDraft = {
   correctionRefused: {
     recipeChanged: 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.',
     cooking: 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.',
-    replaced: 'Tu l’as déjà corrigée\u202f: corrige plutôt ta version.',
-    seeCopy: 'Voir ta version',
+    // Sans sujet : l'autre membre du foyer a pu la corriger.
+    replaced: 'Elle a déjà été corrigée\u202f: corrige plutôt votre version.',
+    seeCopy: 'Voir votre version',
   },
   // Proposé.
   toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
