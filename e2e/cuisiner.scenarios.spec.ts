@@ -233,7 +233,7 @@ test('8. un menu validé : la liste existe sans autre geste, le placard dans « 
   await expect(box(page, 'Pâtes à lasagnes')).toBeChecked()
   await swipe(lineRow(page, 'Ricotta'), 120)
   const question = page.getByRole('dialog', { name: `Sans ricotta, pas de ${titleOf(1).toLowerCase()}.` })
-  await expect(question).toContainText('Je les enlève du menu ?')
+  await expect(question).toContainText('Je l’enlève du menu ?')
   await question.getByRole('button', { name: 'Oui' }).click()
 
   await expect(box(page, 'Ricotta')).toHaveCount(0)
@@ -395,7 +395,7 @@ test('11. « J’ai fini » avec un ingrédient qui compte, puis « Enlève-les 
   await check(page, 'Épinards', 'Pois chiches')
   await finish(page, 'Il en reste 2.', 'Enlève-les')
   const question = page.getByRole('dialog', { name: `Sans courge butternut, pas de ${titleOf(3).toLowerCase()}.` })
-  await expect(question).toContainText('Je les enlève du menu ?')
+  await expect(question).toContainText('Je l’enlève du menu ?')
   await expect(box(page, 'Muscade')).toHaveCount(0)
   expect(api.find(sessionId(1))?.state).toBe('shopping')
 

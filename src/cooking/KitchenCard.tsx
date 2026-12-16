@@ -12,6 +12,7 @@ import { Badge } from '../ui/Badge'
 import { classes } from '../ui/classes'
 import { Horloge } from '../ui/icones'
 import { gestureOf, titleIn } from './kitchenPhrases'
+import { linesNamedIn } from './kitchenVoice'
 
 type SessionRecipe = CookingSession['recipes'][number]
 
@@ -33,8 +34,8 @@ interface KitchenCardProps {
 /**
  * La carte de l'étape (§ 11.1) : à qui elle est, l'appareil, le geste en très gros, ses recettes et sa durée. Toucher la carte la
  * retourne : le texte entier de l'étape (le recto peut le couper) et, aux parts de la session, les lignes que l'étape demande, que
- * la carte porte (gardées sans réseau). Une recette dont l'étape n'est liée à aucune ligne (les recettes héritées) montre toutes
- * les siennes, lues sur sa fiche.
+ * la carte porte (gardées sans réseau). Une recette dont l'étape n'est liée à aucune ligne (les recettes héritées) montre celles de
+ * sa fiche que le texte de l'étape nomme, ou toutes quand il n'en nomme aucune.
  */
 export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardProps) {
   const [flipped, setFlipped] = useState(false)
@@ -62,7 +63,16 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
           {card.recipe_ids.map((recipeId) => {
             const recipe = recipes.find((each) => each.recipe_id === recipeId)
             const lines = card.ingredients.filter((line) => line.recipe_id === recipeId)
-            return <Ingredients key={recipeId} recipeId={recipeId} title={titleOf(recipeId)} servings={recipe?.servings} stepLines={lines} />
+            return (
+              <Ingredients
+                key={recipeId}
+                recipeId={recipeId}
+                title={titleOf(recipeId)}
+                servings={recipe?.servings}
+                stepText={card.text}
+                stepLines={lines}
+              />
+            )
           })}
         </div>
       ) : (
@@ -97,12 +107,16 @@ interface IngredientsProps {
   recipeId: string
   title: string
   servings: number | undefined
+  stepText: string | null
   /** Les lignes que l'étape demande à cette recette, portées par la carte. */
   stepLines: readonly CardIngredient[]
 }
 
-/** Les ingrédients d'une recette de la carte : ceux de l'étape, ou à défaut tous ceux de sa fiche, lue une fois la carte retournée. */
-function Ingredients({ recipeId, title, servings, stepLines }: IngredientsProps) {
+/**
+ * Les ingrédients d'une recette de la carte : ceux que la recette lie à l'étape ; à défaut, ceux de sa fiche (lue une fois la carte
+ * retournée) que le texte de l'étape nomme, ou toute la fiche quand il n'en nomme aucun.
+ */
+function Ingredients({ recipeId, title, servings, stepText, stepLines }: IngredientsProps) {
   const carried = stepLines.length > 0
   const sheet = useQuery({ ...recipeSheetOptions(recipeId, servings), enabled: !carried })
   const headingId = useId()
@@ -117,11 +131,16 @@ function Ingredients({ recipeId, title, servings, stepLines }: IngredientsProps)
         <>
           {sheet.isPending && <p className="text-note text-gris">{texts.ingredientsLoading}</p>}
           {sheet.isError && <p className="text-note text-gris">{texts.ingredientsFailed}</p>}
-          {sheet.isSuccess && <IngredientLines labelledBy={headingId} lines={sheet.data.ingredients} />}
+          {sheet.isSuccess && <IngredientLines labelledBy={headingId} lines={namedOrAll(stepText, sheet.data.ingredients)} />}
         </>
       )}
     </section>
   )
+}
+
+function namedOrAll(stepText: string | null, lines: readonly Line[]): readonly Line[] {
+  const named = stepText === null ? [] : linesNamedIn(stepText, lines)
+  return named.length > 0 ? named : lines
 }
 
 /**
