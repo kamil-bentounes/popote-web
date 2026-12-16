@@ -125,6 +125,7 @@ export function RecipeDraftScreen() {
   const { data: draft } = useSuspenseQuery(draftOptions(id))
   const bubble = useRef<HTMLParagraphElement>(null)
   const prompt = useRef<HTMLParagraphElement>(null)
+  const keptMessage = useRef<HTMLHeadingElement>(null)
   const [movedOn, setMovedOn] = useState(0)
   const [phrase, setPhrase] = useState('')
   const dishPhoto = useDishPhoto(id)
@@ -153,10 +154,13 @@ export function RecipeDraftScreen() {
     return (
       <Screen className="relative min-h-dvh overflow-clip">
         <Sun variant="ciel" />
-        <div className="relative z-10 mx-auto w-full max-w-200 px-4 pt-4 pb-32">
-          <KeptEnd recipeId={writes.keptRecipe}>
+        <div className="relative z-10 mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 pb-32">
+          <header>
+            <BackLink correction={draft.source === 'correction'} />
+          </header>
+          <KeptEnd recipeId={writes.keptRecipe} message={keptMessage}>
             <DishPhotoStatus sending={dishPhoto.sending} retry={dishPhoto.retry} />
-            <SessionOffer recipeId={writes.keptRecipe} />
+            <SessionOffer recipeId={writes.keptRecipe} onDecline={() => keptMessage.current?.focus()} />
           </KeptEnd>
         </div>
       </Screen>

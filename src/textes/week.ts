@@ -111,8 +111,8 @@ export const week = {
     freshPortions: (count: number, alone: boolean): Phrase => {
       const yours = alone ? 'ta semaine' : 'votre semaine'
       return isOne(count)
-        ? { strong: 'Une part toute fraîche\u202f!', after: ` Je la place dans ${yours}\u202f?` }
-        : { strong: `${count} parts toutes fraîches\u202f!`, after: ` Je les place dans ${yours}\u202f?` }
+        ? { strong: 'Une part toute prête\u202f!', after: ` Je la place dans ${yours}\u202f?` }
+        : { strong: `${count} parts toutes prêtes\u202f!`, after: ` Je les place dans ${yours}\u202f?` }
     },
     unplacedPortions: (count: number, dish: string, before: string): Phrase =>
       isOne(count)
