@@ -122,6 +122,17 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
   expect(parCode[2]!.corps).toEqual({ method: 'email_code', email: 'sam@exemple.fr', code_request_id: DEMANDE.code_request_id, code: '482913' })
 })
 
+test('une session ouverte ne s’arrête pas à la porte : « /entrer » rouverte (un « retour », un favori) mène où elle allait', async ({ page, context }) => {
+  await simuleLApi(context)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
+
+  await page.goto('/entrer?retour=%2F')
+  await expect(page).toHaveURL(/^http:\/\/[^/]+\/$/)
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
+  await expect(page.getByLabel('Ton e-mail')).toBeHidden()
+})
+
 test('toute zone touchable de la porte et du code fait 44 px au moins', async ({ page }) => {
   await page.goto('/entrer')
   await page.getByLabel('Ton e-mail').fill('sam@exemple.fr')

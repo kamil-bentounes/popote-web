@@ -3,6 +3,7 @@ import { cheminSur } from '../api/chemin-sur'
 import { evenements, type Emetteur } from '../api/evenements'
 import { routesProtegees } from '../api/routes-protegees'
 import { raisonDuCode } from './raison-du-retour'
+import { oublieLaSession, retiensLaSession } from './session-vue'
 import type { creeRouteur } from '../router'
 
 const PROTEGEES: ReadonlySet<string> = new Set(routesProtegees)
@@ -21,17 +22,24 @@ interface Options {
  * UNE seule fois même si plusieurs requêtes reçoivent leur `401` ensemble. Ne s'y fie pas : une `401` sur `POST /api/v1/sessions`
  * (identifiants refusés) est l'affaire du formulaire ; une page qui n'a jamais eu de session n'est pas « expirée » (la garde renvoie à
  * « Entrer », et ne dit « déconnecté » que sur `session_fermee`) : « avait une session » veut dire qu'une route protégée a répondu avec
- * succès dans cette page, et non que `moi` est en cache (il est collecté après 5 minutes) ; déjà sur « Entrer », il n'y a plus rien à faire. Rend la fonction qui arrête l'écoute.
+ * succès dans cette page, et non que `moi` est en cache (il est collecté après 5 minutes) ; déjà sur « Entrer », il n'y a plus rien à faire.
+ * Chaque réponse d'une route protégée dit aussi à l'appareil si une session y est ouverte (`session-vue.ts`), que la porte relit, même
+ * reçue sur « Entrer ». Rend la fonction qui arrête l'écoute.
  */
 export function suitLaSession({ queryClient, routeur, emetteur = evenements }: Options): () => void {
   let enCours = false
   let avaitUneSession = false
   const arreteLesReponses = emetteur.sur('requete:fin', ({ methode, chemin, issue, statut }) => {
-    if (issue === 'reponse' && statut !== undefined && statut < 300 && PROTEGEES.has(`${methode} ${chemin}`)) avaitUneSession = true
+    if (issue === 'reponse' && statut !== undefined && statut < 300 && PROTEGEES.has(`${methode} ${chemin}`)) {
+      avaitUneSession = true
+      retiensLaSession()
+    }
   })
   const arreteLes401 = emetteur.sur('non-authentifie', ({ methode, chemin, code }) => {
     const route = `${methode} ${chemin}`
-    if (enCours || !PROTEGEES.has(route) || !avaitUneSession) return
+    if (!PROTEGEES.has(route)) return
+    oublieLaSession()
+    if (enCours || !avaitUneSession) return
     const { pathname, searchStr } = routeur.state.location
     // Sur « Entrer » et ses écrans (le code, la clé) : il n'y a plus rien à reprendre.
     if (pathname === '/entrer' || pathname.startsWith('/entrer/')) return
