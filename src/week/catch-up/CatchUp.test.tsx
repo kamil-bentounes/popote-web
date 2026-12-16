@@ -11,7 +11,7 @@ import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { refusal, weekPatchOf } from '../../test/meals'
-import { API, bubbleText, ME, mountWeek, plain, popoteApi } from '../../test/week-screen'
+import { API, bubbleText, CHILI_RECIPE, DESSERT_HABIT, FROMAGE_BLANC, ME, mountWeek, plain, popoteApi, sayApi } from '../../test/week-screen'
 import { day, LEA, SAM, week } from '../../test/week'
 
 const serveur = setupServer()
@@ -111,8 +111,8 @@ type User = ReturnType<typeof userEvent.setup>
 async function opens(title = texts.catchUp.title) {
   const user = userEvent.setup()
   mountWeek()
-  await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
-  await user.click(screen.getByRole('button', { name: texts.catchUp.open }))
+  // Au premier essai, l'écran se charge encore : sans bulle, « pas en chargement » serait vrai trop tôt.
+  await user.click(await screen.findByRole('button', { name: texts.catchUp.open }))
   const sheet = await screen.findByRole('dialog', { name: title })
   return { user, sheet }
 }
@@ -410,6 +410,106 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     await user.type(within(saying).getByRole('textbox', { name: todayTexts.popote.request }), 'Une pizza{Enter}')
     await waitFor(() => expect(popote.turns).toEqual([{ text: 'Une pizza', target: { day: day(-2), meal: 'dinner', portion_id: PART, person_id: LEA } }]))
     expect(api.sent).toEqual([])
+  })
+
+  it('Popote au repos : « Je le dis » offre les plats du frigo et les habitudes (« Aujourd’hui » § 8) ; le plat se note sur ce repas, sans elle', async () => {
+    const api = catchUpApi({ cards: [nothingPlanned({ kind: 'away', day: day(-1), meal: 'lunch' })] })
+    const entries = sayApi(serveur)
+    const { user, sheet } = await opens()
+
+    expect(await question(sheet)).toBe('Hier midi, tu n’étais pas là : tu as mangé quoi ?')
+    await tap(user, sheet, texts.catchUp.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    await user.click(await within(saying).findByRole('button', { name: 'Chili' }))
+    expect(within(saying).queryByRole('button', { name: 'Mon dessert habituel' })).toBeNull()
+    await waitFor(() => expect(saying).toHaveTextContent('Chili : 540 kcal et 31 g de protéines. Je le note pour hier midi ?'))
+    expect(entries).toEqual([])
+    const reads = api.reads.length
+    await user.click(within(saying).getByRole('button', { name: texts.say.note }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: todayTexts.popote.resting.title })).toBeNull())
+    expect(entries).toEqual([
+      {
+        url: '/api/v1/me/meal-entries',
+        key: expect.any(String),
+        body: {
+          id: expect.any(String),
+          day: day(-1),
+          meal: 'lunch',
+          items: [{ type: 'stock_dish', dish: { recipe_id: CHILI_RECIPE, label: 'Chili con carne', location: 'frigo', state: 'au_frais' } }],
+        },
+      },
+    ])
+    expect(estCleIdempotence(entries[0]!.key!)).toBe(true)
+    await waitFor(() => expect(api.reads.length).toBeGreaterThan(reads))
+  })
+
+  it.each([
+    ['estimées', { values_estimated: true }, 'Chili : estimé environ 540 kcal et 31 g de protéines. Je le note pour hier midi ?'],
+    ['inconnues', { values_unknown: true, kcal: 0, protein_g: 0 }, 'Chili : je ne connais pas ses valeurs. Je le note pour hier midi ?'],
+  ])('Popote au repos, « Je le dis » : un plat aux valeurs %s le dit plutôt que des chiffres sûrs (« Aujourd’hui » § 5.4)', async (_, portion, said) => {
+    catchUpApi({ cards: [nothingPlanned({ kind: 'away', day: day(-1), meal: 'lunch' })] })
+    sayApi(serveur, { portion })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    await user.click(await within(saying).findByRole('button', { name: 'Chili' }))
+
+    await waitFor(() => expect(saying).toHaveTextContent(said))
+  })
+
+  it('Popote au repos, « Rattraper pour Léa » : une habitude se note à ses quantités habituelles, sur le repas de Léa, sans sort choisi pour sa part', async () => {
+    const api = catchUpApi({ cards: [card()] })
+    const entries = sayApi(serveur)
+    const user = userEvent.setup()
+    mountWeek()
+    await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+    await user.click(await screen.findByRole('button', { name: texts.more }))
+    await user.click(await screen.findByRole('button', { name: 'Rattraper pour Léa' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Les repas de Léa' })
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.otherThing)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    await user.click(await within(saying).findByRole('button', { name: 'Mon dessert habituel' }))
+    await waitFor(() => expect(saying).toHaveTextContent('Mon dessert habituel : 160 kcal et 16 g de protéines. Je le note pour vendredi soir, pour Léa ?'))
+    await user.click(within(saying).getByRole('button', { name: texts.say.note }))
+
+    await waitFor(() => expect(entries).toHaveLength(1))
+    expect(entries[0]).toEqual({
+      url: `/api/v1/members/${LEA}/meal-entries`,
+      key: expect.any(String),
+      body: { id: expect.any(String), day: day(-2), meal: 'dinner', habit_id: DESSERT_HABIT, items: [{ type: 'food', food_id: FROMAGE_BLANC, quantity: { amount: 2, unit: 'pot' } }] },
+    })
+    expect(api.sent).toEqual([])
+  })
+
+  it('Popote au repos : « Corriger » revient aux raccourcis ; une note à l’issue inconnue se rejoue sous la même clé, une note refusée sous une autre', async () => {
+    catchUpApi({ cards: [nothingPlanned({ kind: 'away', day: day(-1), meal: 'lunch' })] })
+    const replies = [() => refusal(409, 'requete_en_cours'), () => refusal(409, 'cible_impossible'), () => HttpResponse.json({ entry: null, lines: [], lost_meals: [], patch: {}, release_offer: null, replacement_offers: [] }, { status: 201 })]
+    const entries = sayApi(serveur, { entry: () => replies[Math.min(entries.length, replies.length) - 1]!() })
+    const { user, sheet } = await opens()
+    await question(sheet)
+    await tap(user, sheet, texts.catchUp.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+
+    await user.click(await within(saying).findByRole('button', { name: 'Chili' }))
+    await user.click(await within(saying).findByRole('button', { name: texts.say.correct }))
+    await user.click(await within(saying).findByRole('button', { name: 'Mon dessert habituel' }))
+    await user.click(await within(saying).findByRole('button', { name: texts.say.note }))
+
+    expect(await within(saying).findByText(texts.write.uncertain)).toBeVisible()
+    expect(within(saying).queryByRole('button', { name: texts.say.note })).toBeNull()
+    await user.click(within(saying).getByRole('button', { name: texts.write.retry }))
+    await waitFor(() => expect(saying).toHaveTextContent(plain(`${texts.say.refused.strong}${texts.say.refused.after}`)))
+    await user.click(within(saying).getByRole('button', { name: texts.write.retry }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: todayTexts.popote.resting.title })).toBeNull())
+    expect(entries.map((entry) => entry.body.habit_id)).toEqual([DESSERT_HABIT, DESSERT_HABIT, DESSERT_HABIT])
+    expect(entries[1]!.key).toBe(entries[0]!.key)
+    expect(entries[2]!.key).not.toBe(entries[1]!.key)
   })
 
   it('« Rattraper pour Léa » : ses cartes et sa part, sans « Je ne note pas ce jour »', async () => {

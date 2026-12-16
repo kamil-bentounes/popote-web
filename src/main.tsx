@@ -4,7 +4,9 @@ import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { nettoieAncienFrontDe } from './ancien-front'
+import { evenements } from './api/evenements'
 import { creeQueryClient } from './api/query-client'
+import { recentErrors } from './api/recent-errors'
 import { watchKeptKitchens } from './cooking/kept-kitchen'
 import { startErrorTracking } from './error-tracking/report'
 import { holdRouterReloadWhileOffline } from './etats/hold-router-reload'
@@ -24,6 +26,8 @@ const takeover = watchTakeover(serviceWorkerContainer())
 reveil.demarre()
 demarreReseau()
 holdRouterReloadWhileOffline(window)
+// L'écran de signalement se charge à la demande : il doit trouver les erreurs d'avant lui, dont celle qui y a mené.
+recentErrors.listen(evenements)
 nettoieAncienFrontDe(window)
 
 const queryClient = creeQueryClient()

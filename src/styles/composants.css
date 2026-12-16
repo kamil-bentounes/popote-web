@@ -101,7 +101,7 @@
 
   /* Avatar d'une personne du foyer */
   .avatar { width: 86px; height: 86px; display: grid; place-items: center; border-radius: 50%; border: var(--trait) solid var(--color-encre); box-shadow: var(--shadow-dur-petit);
-    background: var(--color-jaune); font-family: var(--font-titre); font-size: var(--text-titre-l); }
+    background: var(--color-jaune); color: var(--color-encre); font-family: var(--font-titre); font-size: var(--text-titre-l); }
   .avatar--menthe { background: var(--color-menthe); }
   .avatar--libre { background: var(--color-papier); border-style: dashed; box-shadow: none; color: var(--color-gris); }
 
@@ -120,6 +120,9 @@
   .suivi { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; list-style: none; padding: 0; margin: 0; }
   .suivi > li { text-align: center; font-size: var(--text-pastille); color: var(--color-gris); }
   .suivi > li[data-fait] { color: var(--color-encre); }
+  /* ajout : l'étape manquée (une invitation échue), que le système n'a pas : son texte en rouge d'erreur, sa barre hachurée de tomate pâle, une croix. */
+  .suivi > li[data-manquee] { color: var(--color-erreur); }
+  .suivi > li[data-manquee] i { background-image: repeating-linear-gradient(-55deg, var(--color-tomate-pale) 0 6px, var(--color-papier) 6px 12px); }
   .suivi i { display: block; height: 14px; margin-bottom: 5px; border: 3px solid var(--color-encre); border-radius: var(--radius-pastille); background: var(--color-papier); overflow: hidden; }
   /* écart au système : le remplissage d'une étape est un vrai élément, joué par Motion (`Steps`, `variantesRemplissage`) ; la coche est ajoutée (jamais la couleur seule ; `display` rendu en ligne : le preflight de Tailwind pose `svg { display: block }`, qui mettrait la coche seule sur sa ligne). */
   .suivi .suivi-remplit { display: block; height: 100%; background: var(--color-menthe); }

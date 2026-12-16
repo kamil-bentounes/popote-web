@@ -1,7 +1,7 @@
 // Les phrases de l'écran Semaine (spec du monde Semaine et Frigo, § 4.4, § 5 et § 16), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { ofDish, pluralOf } from './today'
+import { inSentence, ofDish, pluralOf } from './today'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -34,6 +34,8 @@ function restMoment(offset: number, weekday: string): string {
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
+const dayMarked = 'je ne note pas ce jour'
+
 /** « de Léa », « d’Anaïs » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). Un plat : `ofDish` (today.ts). */
 export const of = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(name) ? `d’${name}` : `de ${name}`)
 
@@ -57,7 +59,7 @@ export const week = {
   me: 'Moi',
   /** Le retour du détail d'un jour et du bilan. */
   backToWeek: 'Retour à la semaine',
-  dayMarked: 'je ne note pas ce jour',
+  dayMarked,
   meals: { lunch: 'Midi', dinner: 'Soir' },
   dayWord,
   moment,
@@ -87,7 +89,8 @@ export const week = {
   partOf: (firstName: string) => `part ${of(firstName)}`,
   forPeople: (firstNames: readonly string[]) => `pour ${list.format(firstNames)}`,
   /** Le nom d'un point du bandeau (§ 16) : « midi : rien de prévu ». */
-  dot: (meal: Meal, state: 'empty' | 'planned' | 'noted') => `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', planned: 'prévu', noted: 'noté' }[state]}`,
+  dot: (meal: Meal, state: 'empty' | 'unnoted' | 'planned' | 'noted') =>
+    `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', unnoted: 'pas noté', planned: 'prévu', noted: 'noté' }[state]}`,
   /** Ce qu'un lecteur d'écran lit d'un repas (§ 16) : « mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir ». */
   mealSentence: (day: string, meal: Meal, parts: readonly string[]) => `${day}, ${MEAL[meal]}\u202f: ${parts.join(', ')}`,
 
@@ -326,7 +329,31 @@ export const week = {
     noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${ofDish(dish)}.` }),
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé\u202f!',
+    /** Proposé : le seul repas de « Noter ce repas » noté ou passé ; d'autres peuvent rester à rattraper. */
+    mealDone: (when: string) => `${capitalized(when)}, c’est fait\u202f!`,
     close: 'Fermer',
+  },
+  /**
+   * La saisie d'« Aujourd'hui » visée sur un repas de la semaine (§ 5.3, § 6, § 6.1) : ses raccourcis, un plat du frigo ou une
+   * habitude à ses quantités habituelles, se notent sans Popote. `name` : le membre pour qui l'on note, `null` pour moi.
+   */
+  say: {
+    /**
+     * Proposé, sur le modèle d'« Autre chose ? » (« **Chili :** 480 kcal et 28 g de protéines. Je le note pour ce soir ? ») : « environ »
+     * quand les valeurs sont estimées ; sans valeurs (`null`), ce que Popote ne sait pas plutôt que 0 kcal (« Aujourd'hui » § 5.4).
+     */
+    recap: (label: string, values: { kcal: number; protein: number; estimated: boolean } | null, when: string, name: string | null): Phrase => ({
+      strong: `${capitalized(label)}\u202f:`,
+      after: `${
+        values === null
+          ? ' je ne connais pas ses valeurs.'
+          : ` ${values.estimated ? 'environ ' : ''}${number.format(values.kcal)} kcal et ${number.format(values.protein)} g de protéines.`
+      } Je le note pour ${when}${name === null ? '' : `, pour ${name}`}\u202f?`,
+    }),
+    note: 'Noter',
+    correct: 'Corriger',
+    /** « Aujourd'hui » § 8 : le serveur a refusé la saisie. */
+    refused: { strong: 'Oups, pas noté.', after: ' Réessaie.' } satisfies Phrase,
   },
 
   /**
@@ -335,6 +362,8 @@ export const week = {
    */
   day: {
     title: (day: string) => capitalized(day),
+    /** § 16 : le titre d'un jour que je ne note pas le dit. */
+    markedTitle: (day: string) => `${capitalized(day)}\u202f: ${dayMarked}`,
     /** Proposé, sur le modèle de « Je lis la semaine… ». */
     loading: 'Je lis la journée…',
     /** Proposé : le nom du groupe de l'interrupteur. */
@@ -342,6 +371,8 @@ export const week = {
     blocks: { lunch: 'Midi', dinner: 'Soir', rest: 'Le reste de la journée' },
     /** Proposé : un bloc sans ligne. */
     nothing: 'Rien de noté.',
+    /** Un bloc d'un jour à venir, sans ligne ni plat : comme la carte de la semaine. */
+    nothingPlanned: 'Rien de prévu.',
     /** Proposé : un repas sans ligne qui a son plat prévu (§ 6 : un jour à venir n'a que ses repas prévus). */
     planned: (dish: string) => `Prévu\u202f: ${dish}`,
     /** « 150 g », « 1 pot », « 3 pots » : l'unité de l'aliment s'accorde, pas les grammes. */
@@ -367,9 +398,9 @@ export const week = {
       save: 'Enregistrer',
       remove: 'Retirer',
     },
-    /** Proposé : ce que dit l'écran d'une ligne retirée. */
-    removed: (label: string): Phrase => ({ strong: `${capitalized(label)}\u202f: retiré.` }),
-    restored: (label: string): Phrase => ({ strong: `${capitalized(label)}\u202f: retiré.`, after: ' La part revient où elle était.' }),
+    /** Proposé : ce que dit l'écran d'une ligne retirée ; « Retiré » d'abord, qui ne s'accorde avec aucun nom. */
+    removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
+    restored: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.`, after: ' La part revient où elle était.' }),
     discarded: { strong: 'Tu l’as jetée\u202f?' } satisfies Phrase,
     discardedYes: 'Oui',
     discardedNo: 'Non, je l’ai encore',
@@ -391,6 +422,9 @@ export const week = {
       question: 'Tu as les vraies valeurs\u202f?',
       fine: 'Non, ça ira',
       give: 'Je les donne',
+      /** Proposé : l'API ne change pas les valeurs d'une ligne de part ; celles de son plat se corrigent sur sa fiche. */
+      portion: 'Ce sont les valeurs de son plat\u202f: elles se corrigent sur sa fiche, dans le Frigo.',
+      understood: 'D’accord',
       /** Proposé : « Je les donne » ouvre ce formulaire dans la même feuille ; les champs et leurs erreurs sont ceux du frigo. */
       values: 'Les vraies valeurs',
       kcal: 'Calories (kcal)',
@@ -474,6 +508,8 @@ export const week = {
     fridge: 'Au frigo',
     freezer: 'Au congélateur',
     otherThing: 'Autre chose',
+    /** Proposé : ouvre la saisie d'« Aujourd'hui » visée sur ce repas. */
+    sayIt: 'Je le dis',
     thaw: 'à décongeler',
     /** Proposé. */
     loading: 'Je regarde le frigo…',
