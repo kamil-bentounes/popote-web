@@ -248,9 +248,12 @@ describe('/foyer : le suivi relu', () => {
 
   it('l’arrivée apprise au retour sur l’écran, le foyer relu avant la liste : la marmite la dit, les confettis partent, le focus va à son prénom', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })
+    const releve = apiDuFoyer({ invitations: [invitation()] })
     monte()
     await titre()
+    releve.invitations = [invitation({ status: 'opened' })]
+    await avance(30_000)
+    expect(bulle()).toHaveTextContent(plain(textes.bulleOuverte('Léa')))
     act(() => copier().focus())
     const confettis = guette('[data-confettis="en-vol"]')
     act(() => montre('hidden'))
