@@ -108,7 +108,7 @@ test('12. congeler deux parts prévues lundi soir : la fiche le demande avant, �
   await expect(fiche.getByRole('button', { pressed: true })).toHaveCount(2)
   await fiche.getByRole('button', { name: 'Congeler 2 parts' }).click()
 
-  await expect(fiche.getByText('Je les retire de lundi soir ?')).toBeFocused()
+  await expect(fiche.getByText('Je les retire de votre lundi soir ?')).toBeFocused()
   expect(world.writesTo(/freezings$/), 'rien n’est écrit avant la réponse').toEqual([])
   await accessible(page)
   const versions = parts(planned, world)

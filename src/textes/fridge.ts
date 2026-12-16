@@ -2,9 +2,11 @@
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
 import { ofDish, pluralOf } from './today'
+import { of } from './week'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
+const names = new Intl.ListFormat('fr', { type: 'conjunction' })
 const parts = (count: number) => `${count} ${isOne(count) ? 'part' : 'parts'}`
 /** « Une part », « 2 parts » : en tête d'une phrase de la bulle, une part s'écrit en lettres. */
 const partsInWords = (count: number) => (count === 1 ? 'Une part' : `${count} parts`)
@@ -131,8 +133,17 @@ export const fridge = {
       correct: (count: number) => `Corriger ${parts(count)}`,
       remove: (count: number) => `Retirer ${parts(count)}`,
     },
-    leaves: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals}.`,
-    askRelease: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals}\u202f?`,
+    /** `fromMeals` : les repas quittés, chacun avec sa préposition (`fromMeal`). */
+    leaves: (count: number, fromMeals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire ${fromMeals}.`,
+    askRelease: (count: number, fromMeals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire ${fromMeals}\u202f?`,
+    /**
+     * Un repas quitté, dit pour qui il était (§ 9 de la spec Semaine) : « de mardi soir » (le mien), « du mardi soir de Léa » ;
+     * « de votre mardi soir » quand il était aussi le mien (proposé).
+     */
+    fromMeal: (moment: string, others: readonly string[], mine: boolean) => {
+      if (others.length === 0) return `de ${moment}`
+      return mine ? `de votre ${moment}` : `du ${moment} ${of(names.format(others))}`
+    },
     release: 'Oui',
     /** « Je l'ai mangée » d'une part liée à un repas passé pas noté : la question de la bulle (§ 4.4, règle 3). */
     ateOn: (meal: string) => `Tu l’as mangée ${meal}\u202f?`,

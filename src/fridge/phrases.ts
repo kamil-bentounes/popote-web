@@ -1,5 +1,6 @@
 import type { IneligibleReason } from '../api/ressources/catch-up'
 import type { Meal } from '../api/ressources/dish'
+import type { MembreDuFoyer } from '../api/ressources/foyer'
 import type { Door, FridgeBubble, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
 import type { Phrase } from '../textes/budget'
 import { fridge as texts } from '../textes/fridge'
@@ -20,12 +21,27 @@ const mealList = new Intl.ListFormat('fr', { type: 'conjunction' })
 /** Pourquoi une part refuse son devenir ; une raison sans texte à elle, ou pas de raison, se dit « Pas possible pour cette part. ». */
 export const ineligibleText = (reason?: IneligibleReason | null) => (reason ? INELIGIBLE[reason] : undefined) ?? week.catchUp.ineligible.other
 
-/** Les repas que des parts quittent, chacun une fois, dans l'ordre de la semaine : « mardi soir et jeudi midi ». */
-export function mealsLeft(meals: readonly Meal[], today: string): string {
-  const said = new Map<string, string>()
-  // Le jour, puis le midi avant le soir.
-  for (const { day, meal } of meals) said.set(`${day} ${meal === 'lunch' ? 0 : 1}`, texts.mealOn(formatWeekdayIn(today, day), meal))
-  return mealList.format([...said].sort(([left], [right]) => left.localeCompare(right)).map(([, text]) => text))
+/**
+ * Les repas que des parts quittent, chacun une fois, dans l'ordre de la semaine, et pour qui : « de mardi soir et du jeudi midi de
+ * Léa ». Un membre sans prénom n'est pas nommé.
+ */
+export function mealsLeft(meals: readonly (Meal & { person_id: string })[], today: string, members: readonly MembreDuFoyer[]): string {
+  const moments = new Map<string, { moment: string; persons: Set<string> }>()
+  for (const { day, meal, person_id } of meals) {
+    // Le jour, puis le midi avant le soir.
+    const key = `${day} ${meal === 'lunch' ? 0 : 1}`
+    const said = moments.get(key) ?? { moment: texts.mealOn(formatWeekdayIn(today, day), meal), persons: new Set<string>() }
+    said.persons.add(person_id)
+    moments.set(key, said)
+  }
+  const me = members.find((member) => member.is_me)?.id
+  const nameOf = (id: string) => members.find((member) => member.id === id)?.first_name ?? null
+  return mealList.format(
+    [...moments].sort(([left], [right]) => left.localeCompare(right)).map(([, { moment, persons }]) => {
+      const others = [...persons].filter((id) => id !== me).flatMap((id) => nameOf(id) ?? [])
+      return texts.gestures.fromMeal(moment, others, me !== undefined && persons.has(me))
+    }),
+  )
 }
 
 /**
