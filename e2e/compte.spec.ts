@@ -24,18 +24,18 @@ const SESSIONS = [
   { id: 's-pc', browser: 'firefox', os: 'windows', created_at: HIER, last_seen_at: HIER, opened_with: 'code' },
 ]
 const CLES = [
-  { id: 'k-tel', name: 'Téléphone de Sam', created_at: HIER, last_used_at: HIER, device_type: 'multi_device', backed_up: true, transports: ['internal'] },
-  { id: 'k-pc', name: 'Clé du 13/11/2026', created_at: HIER, last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['usb'] },
+  { id: 'k-tel', name: 'Téléphone de Sam', created_at: HIER, last_used_at: HIER, device_type: 'multi_device', backed_up: true, transports: ['internal'], opened_this_session: false },
+  { id: 'k-pc', name: 'Clé du 13/11/2026', created_at: HIER, last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['usb'], opened_this_session: false },
 ]
 
 /**
  * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici, à chaque page avec SA session, sur un état partagé.
  * Une session fermée ne s'ouvre plus : sa page reçoit la `401 session_fermee` de l'API. Partie du foyer, la personne n'en lit plus rien (`403 aucun_foyer`).
  */
-function simuleLApi() {
+function simuleLApi(personne: Record<string, unknown> = SAM) {
   const ouvertes = new Set(SESSIONS.map((session) => session.id))
   const cles = CLES.map((cle) => ({ ...cle }))
-  const moi: Record<string, unknown> = { ...SAM }
+  const moi: Record<string, unknown> = { ...personne }
   // L'export et le départ demandent une preuve récente : ils la refusent jusqu'à ce que le code soit donné.
   let prouve = false
   return async (page: Page, session: string) =>
@@ -212,9 +212,10 @@ test('le prénom se change dans sa feuille ; « Télécharger mes données » de
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 403/), expect.stringMatching(/status of 409/)])
 })
 
-test('un prénom de 30 lettres sans espace passe à la ligne dans sa carte, sans glisser sous « Modifier »', async ({ page }) => {
+test('un prénom de 30 lettres sans espace passe à la ligne dans sa carte, sans glisser sous « Modifier » ni écraser l’avatar', async ({ page }) => {
   const long = 'Wolfeschlegelsteinhausenberger'
-  await simuleLApi()(page, 's-tel')
+  const adresse = 'sam.foyer.de.la.maison@exemple.popote.fr'
+  await simuleLApi({ ...SAM, email: adresse })(page, 's-tel')
   await page.goto('/compte')
   await page.getByRole('button', { name: 'Modifier ton prénom' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: 'Ton prénom' }).fill(long)
@@ -225,6 +226,26 @@ test('un prénom de 30 lettres sans espace passe à la ligne dans sa carte, sans
   const modifier = (await page.getByRole('button', { name: 'Modifier ton prénom' }).boundingBox())!
   expect(boite.x + boite.width, 'le prénom s’arrête avant « Modifier »').toBeLessThanOrEqual(modifier.x)
   expect(await prenom.evaluate((element) => element.scrollWidth <= element.clientWidth), 'aucune lettre ne dépasse').toBe(true)
+  const avatar = (await page.getByRole('main').getByRole('img', { name: long }).boundingBox())!
+  expect(Math.abs(avatar.width - avatar.height), 'l’avatar reste rond').toBeLessThanOrEqual(1)
+  // Chaque passage à la ligne de l'adresse, en deux lettres : celle qui finit la ligne et celle qui ouvre la suivante.
+  const coupures = await page
+    .getByRole('main')
+    .getByText(adresse, { exact: true })
+    .evaluate((element) => {
+      const lettres: { lettre: string; haut: number }[] = []
+      const parcours = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      const plage = document.createRange()
+      for (let noeud = parcours.nextNode() as Text | null; noeud; noeud = parcours.nextNode() as Text | null) {
+        for (let rang = 0; rang < noeud.length; rang += 1) {
+          plage.setStart(noeud, rang)
+          plage.setEnd(noeud, rang + 1)
+          lettres.push({ lettre: noeud.data[rang]!, haut: plage.getBoundingClientRect().top })
+        }
+      }
+      return lettres.flatMap(({ lettre, haut }, rang) => (rang > 0 && haut > lettres[rang - 1]!.haut + 1 ? [lettres[rang - 1]!.lettre + lettre] : []))
+    })
+  for (const coupure of coupures) expect(coupure, 'l’adresse passe à la ligne après « @ » ou devant un point').toMatch(/^(@.|.\.)$/)
 })
 
 test('« Tu pars ? », puis quitter le foyer : la preuve par code, 2 s de maintien, et « /sans-foyer » dit le décompte', async ({ page, problemes }) => {

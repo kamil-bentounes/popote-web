@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { BankConnection } from '../../api/ressources/budget-bank'
 import { verifieAxe } from '../../test/axe'
 import { budgetState, partnerSeat } from '../../test/budget'
-import { CONNECTION } from '../../test/budget-bank'
+import { COMMON_BANKS, CONNECTION } from '../../test/budget-bank'
 import { API, mount, plain, SAM } from '../../test/budget-setup'
 import { type fakeBank, fakeSettings, jointBank, jointConnection, PERSONAL_CONNECTION, personalConnection, posedSetup } from '../../test/budget-settings'
 
@@ -48,7 +48,7 @@ describe('La carte « Banque »', () => {
     const { container } = await opens()
     await waitFor(() => expect(bankText()).toContain(SAM_S_BANK))
     expect(await within(bank()).findByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
-    expect(within(bank()).getByRole('link', { name: 'Changer de banque' })).toHaveAttribute('href', '/budget/banque/changer')
+    expect(within(bank()).getByRole('button', { name: 'Changer de banque' })).toBeInTheDocument()
     expect(within(bank()).getByRole('button', { name: 'Débrancher' })).toBeInTheDocument()
     expect(within(bank()).queryByRole('link', { name: 'Reprendre' })).not.toBeInTheDocument()
     await verifieAxe(container)
@@ -59,7 +59,7 @@ describe('La carte « Banque »', () => {
     await waitFor(() => expect(bankText()).toContain('Caisse d’Épargne Bretagne Pays de Loire. Compte joint, branché par Sam. Tu peux le reprendre. Accès donné jusqu’au 12 mai 2027.'))
     expect(within(bank()).getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
     expect(within(bank()).queryByRole('link', { name: 'Renouveler' })).not.toBeInTheDocument()
-    expect(within(bank()).queryByRole('link', { name: 'Changer de banque' })).not.toBeInTheDocument()
+    expect(within(bank()).queryByRole('button', { name: 'Changer de banque' })).not.toBeInTheDocument()
     expect(within(bank()).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument()
   })
 
@@ -87,12 +87,37 @@ describe('La carte « Banque »', () => {
   })
 })
 
+// Le changement de banque efface, comme le débranchement, ce que l'ancienne banque a donné et qui n'est pas validé (§ 11.2, § 11.4) :
+// la personne le lit avant de partir.
+describe('Changer de banque', () => {
+  it('dit d’abord ce qui sera effacé ; « Annuler » ne mène nulle part et rend le focus à « Changer de banque »', async () => {
+    const { user } = await opens()
+    await user.click(await within(bank()).findByRole('button', { name: 'Changer de banque' }))
+    expect(plain(confirmation(bank()).textContent)).toContain(
+      'Changer de banque ? Une fois la nouvelle branchée, je ne lis plus l’ancienne, et j’efface ce qu’elle m’a donné et qui n’est pas validé. Ce qui est validé reste.',
+    )
+    await user.click(within(confirmation(bank())).getByRole('button', { name: 'Annuler' }))
+    expect(within(bank()).queryByRole('group')).not.toBeInTheDocument()
+    expect(within(bank()).getByRole('button', { name: 'Changer de banque' })).toHaveFocus()
+    expect(screen.getByRole('list', { name: 'Les réglages' })).toBeInTheDocument()
+  })
+
+  it('confirmé, ouvre le parcours de la nouvelle banque', async () => {
+    const { user } = await opens()
+    serveur.use(http.get(`${API}/budget/banks`, () => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null })))
+    await user.click(await within(bank()).findByRole('button', { name: 'Changer de banque' }))
+    await user.click(within(confirmation(bank())).getByRole('button', { name: 'Changer de banque' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Changer de banque' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'La Banque Postale' })).toBeInTheDocument()
+  })
+})
+
 describe('Débrancher le compte joint', () => {
   it('demande confirmation ; « Annuler » ne débranche rien et rend le focus à « Débrancher »', async () => {
     const { api, user } = await opens()
     await user.click(await within(bank()).findByRole('button', { name: 'Débrancher' }))
     expect(plain(confirmation(bank()).textContent)).toContain(
-      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas validé. Ce qui est validé reste.',
     )
     await user.click(within(confirmation(bank())).getByRole('button', { name: 'Annuler' }))
     expect(within(bank()).queryByRole('group')).not.toBeInTheDocument()
