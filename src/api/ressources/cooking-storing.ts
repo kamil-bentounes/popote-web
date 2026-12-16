@@ -83,13 +83,22 @@ export interface DressingChanged {
   changedBy: string | null
 }
 
+/** « Tout ranger » refusé parce qu'un autre l'a fait avant (`409 session_deja_rangee`) : ce qu'il a rangé. */
+export interface StoredElsewhere {
+  storedBefore: StoredBefore
+}
+
 /**
  * « Tout ranger » : chaque barquette, au frigo ou au congélateur, et le placard, en une écriture, toutes ou aucune. Rend les barquettes
  * rangées, les mêmes quand ce rangement l'était déjà (une réponse perdue) ; `storedBefore` quand un autre « Tout ranger » est passé
  * avant (`409 session_deja_rangee`) : rien de celui-ci n'est rangé. `DressingChanged` quand l'écran n'était plus à jour,
  * `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
  */
-export async function storeAll(id: string, storage: Storage, key: CleIdempotence) {
+export async function storeAll(
+  id: string,
+  storage: Storage,
+  key: CleIdempotence,
+): Promise<Schemas['Stored'] | StoredElsewhere | DressingChanged | typeof COOKED_ON_INVALID> {
   const answer = client.POST('/api/v1/cooking-sessions/{id}/storages', {
     params: { path: { id }, header: { 'Idempotency-Key': key } },
     body: {
@@ -106,7 +115,7 @@ export async function storeAll(id: string, storage: Storage, key: CleIdempotence
   } catch (error) {
     if (estRefus(error, 409, 'session_deja_rangee')) {
       const storedBefore = storedOf((await answer).error)
-      if (storedBefore !== null) return { storedBefore }
+      if (storedBefore !== null) return { storedBefore } satisfies StoredElsewhere
     }
     if (estRefus(error, 409, 'dressage_change')) return { changedBy: error.changedBy ?? null } satisfies DressingChanged
     if (estRefus(error, 409, 'pesee_requise')) return { changedBy: null } satisfies DressingChanged
