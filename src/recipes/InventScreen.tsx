@@ -31,7 +31,7 @@ export function InventScreen() {
   const [scope, setScope] = useState<Scope>('fridge')
   const [wish, setWish] = useState('')
   const [error, setError] = useState<string>()
-  const resting = usePopoteResting(true)
+  const resting = usePopoteResting()
   const invention = useInvention(
     (id, memory) =>
       void navigate({ to: '/recettes/brouillon/$id', params: { id }, state: (previous) => ({ ...previous, invention: memory }) }),

@@ -282,6 +282,12 @@ export const fix = {
 
 export const recipeDraft = {
   back: 'Retour à l’ajout',
+  // Proposé : un brouillon que l'API ne trouve pas.
+  gone: {
+    title: 'Brouillon introuvable',
+    help: 'Il a expiré, ou c’est le brouillon d’un autre membre.',
+    back: 'Retour aux recettes',
+  },
   reading: 'Je lis…',
   read: { strong: 'J’ai lu ta recette.', after: ' Regarde si j’ai bon.' },
   written: { strong: 'À toi d’écrire.', after: ' Le titre, les parts, les ingrédients, les étapes.' },
@@ -418,9 +424,9 @@ export const draftQuestions = {
   noFood: 'Aucun aliment à ce nom.',
   // Proposé : les bornes de l'API, dites en clair.
   bounds: {
-    servings: 'Entre 1 et 20 parts.',
+    servings: 'Un nombre entier de parts, de 1 à 20.',
     grams: 'Plus de 0 g, et 5 000 g au plus.',
-    minutes: 'Entre 1 minute et 48 heures.',
+    minutes: 'Un nombre entier de minutes, de 1 à 2\u202f880 (48 heures)\u202f: 90 pour 1 h 30.',
     quantity: 'Plus de 0, et 100 000 au plus.',
   },
 } as const

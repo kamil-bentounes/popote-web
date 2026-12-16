@@ -348,12 +348,26 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
   })
 
-  it('un brouillon introuvable (échu, ou d’un autre foyer) le dit', async () => {
-    fakeApi(() => HttpResponse.json({ code: 'brouillon_introuvable', title: 'Introuvable', status: 404 }, { status: 404 }))
+  // Un lien gardé, un brouillon échu, celui d'un autre membre : pas une panne, une page simple et le retour aux recettes.
+  it('un brouillon introuvable (échu, ou d’un autre membre) le dit, sans écran d’erreur', async () => {
+    fakeApi(() => problem(404, 'brouillon_introuvable'))
     mount()
 
-    expect(await screen.findByRole('heading', { level: 1 })).not.toHaveTextContent('Gratin')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Brouillon introuvable' })).toBeInTheDocument()
+    expect(screen.getByText('Il a expiré, ou c’est le brouillon d’un autre membre.')).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Brouillon introuvable · Popote'))
+    expect(screen.getByRole('link', { name: 'Retour aux recettes' })).toHaveAttribute('href', '/recettes')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Signaler' })).not.toBeInTheDocument()
     expect(screen.queryByRole('article', { name: 'Le récapitulatif' })).not.toBeInTheDocument()
+  })
+
+  it('toute autre panne du brouillon garde l’écran d’erreur', async () => {
+    fakeApi(() => problem(500, 'erreur_interne'))
+    mount()
+
+    expect(await screen.findByRole('button', { name: 'Réessayer' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Brouillon introuvable' })).not.toBeInTheDocument()
   })
 
   it('une adresse qui ne nomme pas un brouillon n’est pas demandée à l’API', async () => {
@@ -668,7 +682,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(pill('Autre'))
     await user.type(within(question()).getByRole('textbox', { name: 'Combien de parts\u202f?' }), '2,5{Enter}')
 
-    expect(await within(question()).findByRole('alert')).toHaveTextContent('Entre 1 et 20 parts.')
+    expect(await within(question()).findByRole('alert')).toHaveTextContent('Un nombre entier de parts, de 1 à 20.')
     expect(sent).toEqual([])
   })
 
@@ -1390,7 +1404,7 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     ])
   })
 
-  it('sans four, pas de température ; une durée hors de 1 minute à 48 heures se dit, sans rien envoyer', async () => {
+  it('sans four, pas de température ; une durée hors de 1 à 2 880 minutes entières se dit, sans rien envoyer', async () => {
     fakeApi(GRATIN, { ...GRATIN, version: 3 })
     const sent = edits()
     const { user } = mount()
@@ -1400,9 +1414,12 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await user.click(within(editor()).getByRole('radio', { name: 'Plaques' }))
     expect(within(editor()).queryByRole('textbox', { name: 'Température en °C (facultatif)' })).toBeNull()
     await user.clear(field('Durée en minutes (facultatif)'))
-    await user.type(field('Durée en minutes (facultatif)'), '2881')
-    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
-    expect(within(editor()).getByRole('alert')).toHaveTextContent('Entre 1 minute et 48 heures.')
+    for (const typed of ['2881', '2,5', '1h30']) {
+      await user.clear(field('Durée en minutes (facultatif)'))
+      await user.type(field('Durée en minutes (facultatif)'), typed)
+      await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+      expect(within(editor()).getByRole('alert')).toHaveTextContent('Un nombre entier de minutes, de 1 à 2 880 (48 heures) : 90 pour 1 h 30.')
+    }
     expect(sent).toEqual([])
 
     await user.clear(field('Durée en minutes (facultatif)'))
@@ -1510,7 +1527,7 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await user.click(within(ticket()).getByRole('button', { name: 'Pour 4 parts' }))
     await user.clear(field('Combien de parts\u202f?'))
     await user.type(field('Combien de parts\u202f?'), '21{Enter}')
-    expect(within(editor()).getByRole('alert')).toHaveTextContent('Entre 1 et 20 parts.')
+    expect(within(editor()).getByRole('alert')).toHaveTextContent('Un nombre entier de parts, de 1 à 20.')
     await user.clear(field('Combien de parts\u202f?'))
     await user.type(field('Combien de parts\u202f?'), '6{Enter}')
 
