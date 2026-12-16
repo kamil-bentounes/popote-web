@@ -71,6 +71,8 @@ export type Recalculated = { finishAt: string | null } & (
   | { kind: 'redo'; steps: readonly StepLeft[] }
   | { kind: 'dropped'; recipeIds: readonly string[] }
   | { kind: 'left'; cook: OtherCook; alone: boolean }
+  /** Un autre cuisinier revenu, dit d'un autre téléphone. */
+  | { kind: 'arrived'; cook: OtherCook }
   /** « Je m'en vais », dit de ce téléphone. */
   | { kind: 'gone' }
   /** « Je suis là ! », dit de ce téléphone. */
@@ -128,6 +130,18 @@ function focusedBy(gesture: Gesture): string | null | undefined {
   }
 }
 
+const sameCooks = (before: readonly OtherCook[], after: readonly OtherCook[]) =>
+  before.length === after.length && before.every((cook, rank) => cook.cook_id === after[rank]?.cook_id)
+
+/** Qui est parti, ou revenu, entre deux lectures ; un départ d'abord, si plusieurs ont changé à la fois. */
+function presenceChange(before: readonly OtherCook[], after: readonly OtherCook[]) {
+  const absentFrom = (cooks: readonly OtherCook[]) => (cook: OtherCook) => !cooks.some((each) => each.cook_id === cook.cook_id)
+  const left = before.find(absentFrom(after))
+  if (left !== undefined) return { kind: 'left', cook: left, alone: after.length === 0 } as const
+  const arrived = after.find(absentFrom(before))
+  return arrived === undefined ? null : ({ kind: 'arrived', cook: arrived } as const)
+}
+
 /** Un « Fait » ou un « Passer » en attente, de ce cuisinier, sur cette étape. */
 const isStepOf =
   (cookId: string | null, stepId: string) =>
@@ -178,6 +192,21 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     if (finishAt === null || bubble.finish === null) setBubble({ ...bubble, finish: finishAt })
     else if (Math.abs(Date.parse(finishAt) - Date.parse(bubble.finish)) > FINISH_MOVE_MS)
       setBubble({ notice: { kind: 'finish', at: finishAt }, finish: finishAt })
+  }
+
+  // Un départ ou une arrivée dit d'un autre téléphone se lit à la relecture : la bulle le dit comme un geste d'ici (§ 11.4). Le départ
+  // dit d'ici, la bulle l'a déjà, quel que soit l'ordre de la relecture et de la réponse. En pause, c'est la pause qui parle.
+  const others = read.kitchen.others
+  const [seenOthers, setSeenOthers] = useState(others)
+  if (!sameCooks(seenOthers, others)) {
+    setSeenOthers(others)
+    const change = presenceChange(seenOthers, others)
+    if (change !== null && read.kitchen.session_state === 'cooking')
+      setBubble((current) =>
+        current.notice?.kind === change.kind && current.notice.cook.cook_id === change.cook.cook_id
+          ? current
+          : { notice: { ...change, finishAt }, finish: finishAt },
+      )
   }
 
   /**
