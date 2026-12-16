@@ -13,7 +13,7 @@ import { Flamme, Fleche } from '../../ui/icones'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { catchUpName } from '../catch-up/useCatchUp'
-import { formatLongDay, formatShortWeekday } from '../days'
+import { formatLongDay, formatShortWeekday, parisDay } from '../days'
 import { PersonToggle, Toggle } from '../Toggle'
 
 // Une première lecture qui échoue va à la frontière de la route ; une relecture qui échoue garde ce qui est montré.
@@ -63,7 +63,7 @@ function ReviewOf({ personId, period, name }: { personId: string; period: Review
           </Bubble>
         </div>
       )}
-      {read.period === 'last_7_days' ? <Columns days={read.days} /> : <Dots days={read.days} name={name} />}
+      {read.period === 'last_7_days' ? <Columns read={read} /> : <Dots days={read.days} name={name} />}
       <DaysTable read={read} name={name} />
       <Figures read={read} name={name} />
     </>
@@ -78,9 +78,12 @@ function phraseOf(code: string, name: string | null): Phrase | null {
 
 /**
  * Les deux mini-jauges de chaque jour, à l'échelle de son objectif ou, sans objectif, du plus haut de la période. Sept colonnes, une
- * par jour de la semaine ; sur un écran trop étroit pour sept cibles de 44 px, elles défilent.
+ * par jour de la semaine ; sur un écran trop étroit pour sept cibles de 44 px, elles défilent. Chacune ouvre le jour de celui dont on
+ * lit le bilan.
  */
-function Columns({ days }: { days: readonly ReviewedDay[] }) {
+function Columns({ read }: { read: Review }) {
+  const { days } = read
+  const today = parisDay(read.server_now)
   const highest = {
     energy: Math.max(1, ...days.map((day) => day.energy_kcal)),
     protein: Math.max(1, ...days.map((day) => day.protein_g)),
@@ -92,11 +95,12 @@ function Columns({ days }: { days: readonly ReviewedDay[] }) {
           <Link
             to="/semaine/jour/$date"
             params={{ date: day.day }}
+            search={{ person: read.person_id }}
             className="lien relative flex min-h-(--cible) flex-col items-center gap-1 rounded-petit px-0.5 py-1 text-note"
           >
             {/* Le nom vient du contenu, pas d'un `aria-label` qui tairait le « mer. » qu'on voit (WCAG 2.5.3). Le lien est `relative` : sans
                 lui, ce texte caché s'ancrerait hors des colonnes qui défilent et élargirait la page. */}
-            <span className="sr-seul">{formatLongDay(day.day)}</span>
+            <span className="sr-seul">{formatLongDay(day.day, today)}</span>
             <span aria-hidden="true" className="font-extrabold">
               {formatShortWeekday(day.day)}
             </span>
@@ -174,6 +178,7 @@ function Dots({ days, name }: { days: readonly ReviewedDay[]; name: string | nul
  */
 function DaysTable({ read, name }: { read: Review; name: string | null }) {
   const { table } = texts.review
+  const today = parisDay(read.server_now)
   return (
     <div className="sr-seul">
       <table>
@@ -189,7 +194,7 @@ function DaysTable({ read, name }: { read: Review; name: string | null }) {
         <tbody>
           {read.days.map((day) => (
             <tr key={day.day}>
-              <td>{formatLongDay(day.day)}</td>
+              <td>{formatLongDay(day.day, today)}</td>
               <td>{table.kcal(day.energy_kcal)}</td>
               <td>{table.grams(day.protein_g)}</td>
               <td>{stateOf(day, name)}</td>
