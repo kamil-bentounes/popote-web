@@ -623,7 +623,7 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
     case 'lost':
       return texts.notices.lost(notice.gesture)
     case 'away':
-      return notice.mine ? texts.notices.away : texts.notices.otherAway
+      return notice.cookId === null ? texts.notices.away : texts.notices.otherAway
     case 'nobody_in':
       return texts.notices.nobodyIn
     case 'taken':
