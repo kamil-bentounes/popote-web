@@ -2,7 +2,6 @@
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
 import { ofDish, pluralOf } from './today'
-import { of } from './week'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -193,6 +192,8 @@ export const fridge = {
       label: 'Ce que tu ranges',
       hint: 'Par exemple\u202f: j’ai acheté 2 pizzas surgelées et 4 pots de skyr.',
       send: 'Envoyer',
+      /** Proposé : seule la voix manque, la phrase écrite se lit déjà. */
+      voiceLater: 'Pour l’instant, écris-le\u202f: la voix viendra plus tard.',
       notUnderstood: 'Je n’ai pas compris ce que tu ranges. Dis-le autrement\u202f?',
       unavailable: { strong: 'Popote ne répond pas.', after: ' Ajoute à la main, ou réessaie dans un moment.' } satisfies Phrase,
     },
@@ -290,7 +291,8 @@ export const fridge = {
       strong: 'C’est rangé\u202f!',
       after: estimatedDishes === null ? '' : ` ${estimatedDishes}\u202f: photographie l’étiquette si tu veux les vraies valeurs.`,
     }),
-    shoppingOffer: (label: string): Phrase => ({ strong: `Plus ${of(label)}.`, after: ' Je le mets sur la liste de courses\u202f?' }),
+    /** Le nom d'un produit ne dit pas son nombre (« café », « œufs ») : la question s'en passe, là où la spec écrit « Je le mets… ». */
+    shoppingOffer: (label: string): Phrase => ({ strong: `Plus ${ofDish(label)}.`, after: ' Sur la liste de courses\u202f?' }),
     yes: 'Oui',
     no: 'Non',
     onList: (label: string) => `${label}\u202f: sur la liste de courses.`,
@@ -312,8 +314,9 @@ export const fridge = {
     dueOn: 'Bon jusqu’au',
     save: 'Enregistrer',
     finish: 'Fini',
-    finished: (label: string): Phrase => ({ strong: `${label}\u202f: fini.` }),
-    undone: (label: string): Phrase => ({ strong: 'Annulé.', after: ` ${label} est de retour.` }),
+    /** Sans accord, comme la question des courses : « Œufs : c'est fini. », « Annulé. Œufs : de retour. » */
+    finished: (label: string): Phrase => ({ strong: `${label}\u202f: c’est fini.` }),
+    undone: (label: string): Phrase => ({ strong: 'Annulé.', after: ` ${label}\u202f: de retour.` }),
     changed: { strong: 'Ce produit a changé entre-temps.', after: ' Rien n’est enregistré\u202f: le voici à jour.' } satisfies Phrase,
     noRefreeze: { strong: 'Il a été décongelé\u202f:', after: ' il ne retourne pas au congélateur.' } satisfies Phrase,
     close: 'Fermer',

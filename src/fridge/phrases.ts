@@ -85,10 +85,15 @@ export function dishTags(dish: FridgeDish, today: string): DishTag[] {
 
 /** « Épinards 800 g », « Skyr 4 pots » : l'unité, accordée, ne se sépare jamais de son nombre. */
 export function productText(product: Product): string {
-  if (product.quantity === null) return product.label
+  const quantity = productQuantity(product)
+  return quantity === null ? product.label : `${product.label} ${quantity}`
+}
+
+/** La quantité d'un produit et son unité (« 800 g »), insécables ; nulle sans quantité. */
+export function productQuantity(product: Product): string | null {
+  if (product.quantity === null) return null
   const unit = product.unit === null ? null : texts.unit(product.quantity, product.unit)
-  const quantity = [quantityFormat.format(product.quantity), unit].filter((part) => part !== null).join('\u00a0')
-  return `${product.label} ${quantity}`
+  return [quantityFormat.format(product.quantity), unit].filter((part) => part !== null).join('\u00a0')
 }
 
 /** Les choses à faire d'une part que la bulle du frigo et celle de l'accueil disent au mot près (§ 4.4, § 8). */

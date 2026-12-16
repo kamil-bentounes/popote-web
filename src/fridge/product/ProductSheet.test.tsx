@@ -315,7 +315,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
       await opens(user)
       await user.click(button(texts.product.finish))
 
-      await waitFor(() => expect(said()).toContain('Café : fini.'))
+      await waitFor(() => expect(said()).toContain('Café : c’est fini.'))
       expect(received.finishes).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)])
       await waitFor(() => expect(shelf('pantry')).not.toContain('Café'))
       expect(button(texts.gestures.undo)).toBeInTheDocument()
@@ -331,6 +331,37 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     }
   })
 
+  it('un produit au pluriel : « Fini », « Annuler » et la liste de courses se disent sans accord faux ni majuscule au milieu', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const eggs = coffee({ label: 'Œufs', quantity: 6, unit: 'pièce' })
+      answers({
+        detail: eggs,
+        finish: () => HttpResponse.json({ ...finished(), shopping_offer: { product_id: COFFEE_ID, label: 'Œufs', food_id: null } }, { status: 201 }),
+        cancel: () => saved(eggs),
+      })
+      const eggsSheet = () => screen.getByRole('dialog', { name: 'Œufs' })
+      const eggsSaid = () => within(eggsSheet()).queryAllByRole('status').map((region) => plain(region.textContent))
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      mount()
+      await user.click(await screen.findByRole('tab', { name: texts.place.pantry }))
+      await user.click(await within(document.getElementById(panelId('pantry'))!).findByRole('button', { name: /^Œufs/ }))
+      await user.click(await within(eggsSheet()).findByRole('button', { name: texts.product.finish }))
+      await waitFor(() => expect(eggsSaid()).toContain('Œufs : c’est fini.'))
+
+      await user.click(within(eggsSheet()).getByRole('button', { name: texts.gestures.undo }))
+      await waitFor(() => expect(eggsSaid()).toContain('Annulé. Œufs : de retour.'))
+
+      await user.click(within(eggsSheet()).getByRole('button', { name: texts.product.finish }))
+      await waitFor(() => expect(eggsSaid()).toContain('Œufs : c’est fini.'))
+      act(() => void vi.advanceTimersByTime(6_100))
+      const offer = await within(eggsSheet()).findByText('Plus d’œufs.')
+      expect(plain(offer.closest('p')!.textContent)).toBe('Plus d’œufs. Sur la liste de courses ?')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('« Fini » puis « Annuler » : le produit revient au frigo, et sa feuille à jour', async () => {
     const received = answers()
     const user = userEvent.setup()
@@ -338,7 +369,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await user.click(button(texts.product.finish))
     await user.click(await within(sheet()).findByRole('button', { name: texts.gestures.undo }))
 
-    await waitFor(() => expect(said()).toContain('Annulé. Café est de retour.'))
+    await waitFor(() => expect(said()).toContain('Annulé. Café : de retour.'))
     expect(received.cancellations).toEqual([finished().finish_id])
     await waitFor(() => expect(shelf('pantry')).toContain('Café 500 g'))
     expect(quantity()).toHaveValue('500')
@@ -358,7 +389,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     const phrase = within(sheet()).getByRole('status')
     expect(phrase).toHaveFocus()
     act(() => onlineManager.setOnline(true))
-    await waitFor(() => expect(said()).toContain('Annulé. Café est de retour.'))
+    await waitFor(() => expect(said()).toContain('Annulé. Café : de retour.'))
     expect(received.cancellations).toEqual([finished().finish_id])
     expect(phrase).toHaveFocus()
   })
@@ -406,7 +437,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await waitFor(() => expect(said()).toContain(texts.gestures.write.uncertain))
     expect(received.finishes).toHaveLength(1)
     await user.click(button(texts.gestures.write.retry))
-    await waitFor(() => expect(said()).toContain('Café : fini.'))
+    await waitFor(() => expect(said()).toContain('Café : c’est fini.'))
     expect(received.finishes[1]).toBe(received.finishes[0])
     expect(received.keys[1]).toBe(received.keys[0])
   })
@@ -416,7 +447,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     const user = userEvent.setup()
     await opens(user)
     await user.click(button(texts.product.finish))
-    await waitFor(() => expect(said()).toContain('Café : fini.'))
+    await waitFor(() => expect(said()).toContain('Café : c’est fini.'))
     await user.click(button(texts.product.close))
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Café' })).toBeNull())
@@ -430,7 +461,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     mount()
     await user.click(await within(await screen.findByRole('region', { name: texts.place.pantry })).findByRole('button', { name: /^Café/ }))
     await user.click(await within(sheet()).findByRole('button', { name: texts.product.finish }))
-    await waitFor(() => expect(said()).toContain('Café : fini.'))
+    await waitFor(() => expect(said()).toContain('Café : c’est fini.'))
     await user.click(button(texts.product.close))
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Café' })).toBeNull())
