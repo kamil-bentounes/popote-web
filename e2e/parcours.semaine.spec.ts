@@ -1089,7 +1089,8 @@ test.describe('mercredi 18, midi, manger en plus', () => {
     page,
     world,
   }) => {
-    world.stock('curry', 2, 'freezer', '2027-02-13')
+    // Cuisiné jeudi 12 : dimanche 15, il est déjà au congélateur.
+    world.stock('curry', 2, 'freezer', '2027-02-13', world.day(-6))
     await page.goto(`/semaine/jour/${world.day(0)}`)
     let sheet = await eatMoreFrom(page, 'Midi', 'Ce midi')
     await expect(sheet.getByRole('list', { name: 'Au congélateur' })).toContainText('à décongeler')
