@@ -199,6 +199,20 @@ describe('brancher le compte joint : le départ', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Caisse d’Épargne' })).toHaveFocus())
   })
 
+  it('aller et retour entre la banque et sa caisse : un seul titre d’étape à la fois', async () => {
+    const user = userEvent.setup()
+    await opens()
+    const stepTitles = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    for (let round = 0; round < 2; round++) {
+      await user.click(await screen.findByRole('button', { name: 'Caisse d’Épargne' }))
+      await screen.findByRole('searchbox', { name: 'Ta région, ta ville' })
+      expect(stepTitles()).toEqual(['Ta caisse'])
+      await user.click(screen.getByRole('button', { name: 'Étape d’avant' }))
+      await screen.findByRole('searchbox', { name: 'Cherche ta banque' })
+      expect(stepTitles()).toEqual(['Ta banque'])
+    }
+  })
+
   it('« Étape d’avant » depuis les promesses rend le focus à la banque choisie, ou au titre si elle n’est plus dans la liste', async () => {
     const user = userEvent.setup()
     await opens()
