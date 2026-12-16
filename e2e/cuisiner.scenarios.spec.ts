@@ -138,7 +138,7 @@ test('le menu proposé à 390 px : un long titre tient en deux lignes, les parts
   await page.getByRole('button', { name: 'Propose-moi' }).click()
 
   const card = proposed(page).first()
-  await expect(card).toContainText('Avec ce qui reste : Huile ou graisse de coco (coprah), raffinée')
+  await expect(card).toContainText('Avec ce qui reste : huile ou graisse de coco (coprah), raffinée')
   expect(await linesOf(card.getByRole('link', { name: long.title })), 'le titre').toBeLessThanOrEqual(2)
   expect(await linesOf(card.getByText('4 parts', { exact: true })), 'les parts').toBe(1)
   expect(await linesOf(card.getByText(/^Avec ce qui reste/)), 'la raison').toBeLessThanOrEqual(2)
@@ -645,7 +645,7 @@ test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et le
   expect(estimated).toHaveLength(6)
 
   await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
-  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1180')
+  await lasagna.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('1180')
   await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(bubbleSaying(page, 'Pesé !')).toHaveText('Pesé ! Les poids sont justes maintenant.')
   await expect(lasagna.getByRole('paragraph').first()).toContainText('pesé')

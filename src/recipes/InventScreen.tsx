@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { WISH_MAX, type Scope } from '../api/ressources/recipe-drafts'
 import { Choices } from '../budget/setup/Choices'
 import { invention as texts, type Said } from '../textes/recipe-drafts'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -30,6 +31,7 @@ export function InventScreen() {
   const [scope, setScope] = useState<Scope>('fridge')
   const [wish, setWish] = useState('')
   const [error, setError] = useState<string>()
+  const resting = usePopoteResting(true)
   const invention = useInvention(
     (id, memory) =>
       void navigate({ to: '/recettes/brouillon/$id', params: { id }, state: (previous) => ({ ...previous, invention: memory }) }),
@@ -37,12 +39,14 @@ export function InventScreen() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (resting) return
     const cleaned = cleanSaying(wish)
     const refusal = sayingRefusal(cleaned, texts.wishRefused)
     if (refusal === null) invention.invent({ wish: cleaned, scope, titles: [] })
     else setError(refusal)
   }
-  const popote: Said | string = invention.busy ? texts.inventing : (invention.failure ?? texts.hello)
+  const popote: Said | string = invention.busy ? texts.inventing : resting ? texts.resting : (invention.failure ?? texts.hello)
+  const pot = invention.busy ? 'reflexion' : resting ? 'sommeil' : invention.failure === null ? 'parole' : 'inquiet'
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -59,7 +63,7 @@ export function InventScreen() {
           <h1 className="titre text-titre-l">{texts.heading}</h1>
         </header>
         <div className="flex items-center gap-2">
-          <Pot etat={invention.busy ? 'reflexion' : invention.failure === null ? 'parole' : 'inquiet'} className="size-24 shrink-0" />
+          <Pot etat={pot} className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
             {typeof popote === 'string' ? (
               popote
@@ -81,13 +85,14 @@ export function InventScreen() {
             maxLength={WISH_MAX * 2}
             aide={texts.wishHelp}
             erreur={error}
+            disabled={resting}
             value={wish}
             onChange={(event) => {
               setWish(event.target.value)
               setError(undefined)
             }}
           />
-          <Button type="submit" busy={invention.busy}>
+          <Button type="submit" busy={invention.busy} disabled={resting}>
             {texts.invent}
           </Button>
         </form>

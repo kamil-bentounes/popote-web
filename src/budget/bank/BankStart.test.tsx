@@ -190,11 +190,30 @@ describe('brancher le compte joint : le départ', () => {
     await waitFor(() => expect(banks()).toEqual(['CECaisse d’Épargne Bretagne Pays de Loire']))
     await user.click(screen.getByRole('button', { name: 'Caisse d’Épargne Bretagne Pays de Loire' }))
     expect(await screen.findByRole('button', { name: 'Aller chez ma banque' })).toBeTruthy()
-    // « Étape d'avant » revient à la caisse, puis à la banque.
+    // « Étape d'avant » revient à la caisse, puis à la banque ; le focus va à ce qui avait ouvert l'étape quittée (§ 18).
     await user.click(screen.getByRole('button', { name: 'Étape d’avant' }))
     expect(await screen.findByRole('searchbox', { name: 'Ta région, ta ville' })).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Caisse d’Épargne Bretagne Pays de Loire' })).toHaveFocus())
     await user.click(screen.getByRole('button', { name: 'Étape d’avant' }))
     expect(await screen.findByRole('searchbox', { name: 'Cherche ta banque' })).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Caisse d’Épargne' })).toHaveFocus())
+  })
+
+  it('« Étape d’avant » depuis les promesses rend le focus à la banque choisie, ou au titre si elle n’est plus dans la liste', async () => {
+    const user = userEvent.setup()
+    await opens()
+    await goesToPromises(user)
+    await user.click(screen.getByRole('button', { name: 'Étape d’avant' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'La Banque Postale' })).toHaveFocus())
+
+    // Choisie dans « Toutes les banques » : la liste revient sur les plus courantes, sans elle.
+    await user.click(screen.getByRole('button', { name: 'Toutes les banques' }))
+    await user.click(await screen.findByRole('button', { name: 'Boursorama' }))
+    await screen.findByRole('button', { name: 'Aller chez ma banque' })
+    await user.click(screen.getByRole('button', { name: 'Étape d’avant' }))
+    await screen.findByRole('button', { name: 'Crédit Mutuel' })
+    expect(screen.queryByRole('button', { name: 'Boursorama' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Ta banque' }))
   })
 
   it('part chez la banque, à l’adresse en https rendue par l’API, avec une demande rejouable', async () => {
