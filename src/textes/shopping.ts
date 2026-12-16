@@ -160,6 +160,8 @@ export const shopping = {
     proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`}\u202f: ça marche pareil.`,
     accept: 'D’accord',
     noProposal: 'Je n’ai pas de remplaçant sûr.',
+    /** Proposé : la question au modèle n'a pas abouti (réseau, refus) ; rien n'a été écrit. */
+    searchFailed: { strong: 'Je n’ai pas réussi à chercher.', after: ' Réessaie.' } satisfies Phrase,
     allergiesUnknown,
   },
 
