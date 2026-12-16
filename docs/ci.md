@@ -134,8 +134,21 @@ PR fusionnée seule, hors train, n'a joué que sa sélection ; le run de `main` 
 | les autres (sans `deploie-essai`, sur `main` seulement) | 0,8 | 1,0 |
 | run (avant : somme des médianes) | **58,3** | **32,9** |
 
-Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris. Ce qui reste
-d'une PR ordinaire, c'est surtout le banc sous Chromium (25 minutes-jobs), que la décision garde.
+Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris.
+
+**Le téléphone seul** (17/12/2026). Même mesure, même fichier changé (PR d'essai #999, empilée sur #998, un commentaire dans
+`src/shopping/details.ts`) : seule la part du téléphone joue ; celles du PC et de l'iPhone réussissent après « Choisir ».
+
+| Minutes-jobs, PR ordinaire prête | Avant (#962, PC et téléphone) | Après (#999, téléphone seul) |
+|---|---|---|
+| `front` | 6,6 | 6,5 |
+| parts du banc (téléphone, PC, iPhone 1/2, iPhone 2/2) | 12,3 ; 12,8 ; 0,1 ; 0,1 | 14,6 ; 0,3 ; 0,2 ; 0,1 |
+| les autres | 1,0 | 0,7 |
+| run | **32,9** | **22,4** |
+
+Par rapport à l'origine (58,3 avant le choix des essais liés) : de 58,3 à 22,4 minutes-jobs, ÷2,6. La durée de la part du téléphone
+varie d'un runner à l'autre (12,3 min en médiane, 14,6 min ici) : sur un seul run, l'écart se mêle au bruit. Ce qui reste d'une PR
+ordinaire est le banc sous Chromium au format téléphone (14 minutes-jobs), que la décision garde.
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
