@@ -429,7 +429,7 @@ export const draftQuestions = {
   bounds: {
     servings: 'Un nombre entier de parts, de 1 à 20.',
     grams: 'Plus de 0 g, et 5 000 g au plus.',
-    minutes: 'Un nombre entier de minutes, de 1 à 2\u202f880 (48 heures)\u202f: 90 pour 1 h 30.',
+    minutes: 'Un nombre entier de minutes, de 1 à 2\u202f880 (48 heures)\u202f: 90 pour 1\u00a0h\u00a030.',
     quantity: 'Plus de 0, et 100 000 au plus.',
   },
 } as const
