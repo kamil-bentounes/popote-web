@@ -28,6 +28,7 @@ const mise = (state: 'drafting' | 'posed') => ({
   step: state === 'drafting' ? 'incomes' : null,
   theme: null,
   share_rule: state === 'drafting' ? null : 'income',
+  month: '2026-11',
   places: [place(SAM, 1, 'Sam', true), place(LEA, 2, 'Léa', false)],
   charges: [],
   forgotten: [],

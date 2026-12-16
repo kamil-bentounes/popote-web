@@ -53,6 +53,8 @@ export const compte = {
   retirerLEmpreinte: (nom: string) => `Retirer ${nom}`,
   utilisee: (quand: string) => `utilisée ${quand}`,
   pasEncoreUtilisee: 'pas encore utilisée',
+  // Pas dans la spec : la retirer ferme la session de cet appareil, la ligne le dit avant. À confirmer.
+  ouvreCetteSession: 'Elle a ouvert ta session ici\u202f: la retirer te déconnecte de cet appareil.',
   estRetiree: (nom: string) => `Empreinte retirée\u202f: ${nom}.`,
   empreinteAjoutee: 'L’empreinte est ajoutée.',
   estRenommee: (nom: string) => `L’empreinte s’appelle maintenant ${nom}.`,

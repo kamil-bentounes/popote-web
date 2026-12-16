@@ -5,4 +5,6 @@ export const session = {
   fermee: 'Cet appareil a été déconnecté. Reconnecte-toi pour continuer.',
   /** La réponse de « Supprimer mon compte » s'est perdue, et l'essai suivant l'apprend (`401 compte_supprime`, revue E8 n° 11). */
   supprime: 'Ce compte a été supprimé.',
+  /** La personne a retiré, dans « Mes empreintes », la clé qui avait ouvert la session de cet appareil (vérification monde-foyer). */
+  retiree: 'Empreinte retirée. Reconnecte-toi avec un code.',
 } as const

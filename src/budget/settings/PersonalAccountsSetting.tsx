@@ -5,7 +5,7 @@ import { budgetOptions } from '../../api/ressources/budget'
 import { bankConnectionsOptions, isInPlace, type BankConnection } from '../../api/ressources/budget-bank'
 import { budgetSettings } from '../../textes/budget-settings'
 import { nameOf } from '../phrases'
-import { Disconnect } from './Disconnect'
+import { ConfirmedAction } from './ConfirmedAction'
 import { ReadFailure } from './ReadFailure'
 import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
@@ -68,8 +68,9 @@ export function PersonalAccountsSetting() {
             </Link>
           </div>
           {mine.map((connection) => (
-            <Disconnect
+            <ConfirmedAction
               key={connection.id}
+              action={budgetSettings.bank.disconnect}
               label={texts.disconnect(maskedAccounts(connection))}
               confirm={texts.confirm(maskedAccounts(connection).length)}
               busy={write.busy && removing === connection.id}

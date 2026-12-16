@@ -1734,7 +1734,7 @@ export interface paths {
         put?: never;
         /**
          * « Fait », « Passer », « Sorti », « + 5 min » ou « Pause »
-         * @description `done` marque faite la carte en cours du cuisinier (`target_id`, l'étape), à l'heure du serveur. `skip` (« Passer ») remet à plus tard une étape à faire du cuisinier, si aucune étape à faire ne l'attend (`passable` de la carte) : elle ne revient plus comme carte, et « Terminer quand même » la nomme. `pause` met la session en pause pour tout le monde, les minuteurs continuent ; une session déjà en pause rend `outcome: already_done`. `out` (« Sorti ») arrête le minuteur `target_id` et, pour le minuteur d'une étape, finit l'étape et le geste de sortie que le plan lui ajoute ; `plus5` le rallonge de 5 minutes après la plus tardive de sa fin et de maintenant. Un minuteur déjà arrêté, ou un repos que son minuteur a fini, rend `outcome: already_done`, sans effet : un autre téléphone l'a devancé. Tout membre du foyer peut dire « Sorti », « + 5 min » ou « Pause ». « Fait » et « Sorti » démarrent les minuteurs des étapes qui se font seules qu'ils libèrent ; si c'était la dernière étape, la session passe à ranger et `finished` porte le bilan (« C'est cuit ! »). `key` est l'identifiant du geste : la même clé rejouée par la même personne rend le même accusé sans rien refaire. L'écran relit ensuite sa cuisine. `409 etape_non_passable` (avec les étapes qui l'attendent, `needed_by`), `409 etape_deja_prise` pour l'étape d'un autre cuisinier, `409 plan_perime` pour une étape qui n'est pas la carte en cours (ou, pour `skip`, plus à faire), avec la cuisine à jour (`kitchen`) ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson, ou après elle pour le minuteur d'une étape ; `409 identifiant_pris` pour une clé d'un autre geste ; `403 geste_d_un_autre_compte` pour la clé d'une autre personne ou un `cook_id` qui n'est pas le sien ; `404 minuteur_introuvable` pour un minuteur qui n'est pas de la session ; `404 session_introuvable` hors du foyer. Hors ligne : le geste porte `sync_token` (celui de la dernière cuisine lue) et `elapsed_ms` (le temps écoulé depuis, mesuré par l'appareil), et s'applique à l'heure de l'appui, avec les mêmes règles ; `422 jeton_de_synchro_invalide` pour un jeton qui n'est pas le sien pour cette session, `422 geste_hors_bornes` pour une heure dans le futur, de plus de 12 h, ou avant le départ, l'étape précédente du cuisinier, sa carte, le minuteur ou la dernière pause.
+         * @description `done` marque faite la carte en cours du cuisinier (`target_id`, l'étape), à l'heure du serveur. `skip` (« Passer ») remet à plus tard une étape à faire du cuisinier, si aucune étape à faire ne l'attend (`passable` de la carte) : elle ne revient plus comme carte, et « Terminer quand même » la nomme. `pause` met la session en pause pour tout le monde, les minuteurs continuent ; une session déjà en pause rend `outcome: already_done`. `out` (« Sorti ») arrête le minuteur `target_id` et, pour le minuteur d'une étape, finit l'étape et le geste de sortie que le plan lui ajoute ; `plus5` le rallonge de 5 minutes après la plus tardive de sa fin et de maintenant. Un minuteur déjà arrêté, un repos que son minuteur a fini, ou un `plus5` d'une autre personne à moins de 10 s d'un `plus5` appliqué au même minuteur, rend `outcome: already_done`, sans effet : un autre téléphone l'a devancé. Tout membre du foyer peut dire « Sorti », « + 5 min » ou « Pause ». « Fait » et « Sorti » démarrent les minuteurs des étapes qui se font seules qu'ils libèrent ; si c'était la dernière étape, la session passe à ranger et `finished` porte le bilan (« C'est cuit ! »). `key` est l'identifiant du geste : la même clé rejouée par la même personne rend le même accusé sans rien refaire. L'écran relit ensuite sa cuisine. `409 etape_non_passable` (avec les étapes qui l'attendent, `needed_by`), `409 etape_deja_prise` pour l'étape d'un autre cuisinier, `409 plan_perime` pour une étape qui n'est pas la carte en cours (ou, pour `skip`, plus à faire), avec la cuisine à jour (`kitchen`) ; `409 cuisinier_absent` pour `done` ou `skip` d'un cuisinier qui n'était pas en cuisine à l'heure de l'appui, avec la cuisine à jour ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson, ou après elle pour le minuteur d'une étape ; `409 identifiant_pris` pour une clé d'un autre geste ; `403 geste_d_un_autre_compte` pour la clé d'une autre personne ou un `cook_id` qui n'est pas le sien ; `404 minuteur_introuvable` pour un minuteur qui n'est pas de la session ; `404 session_introuvable` hors du foyer. Hors ligne : le geste porte `sync_token` (celui de la dernière cuisine lue) et `elapsed_ms` (le temps écoulé depuis, mesuré par l'appareil), et s'applique à l'heure de l'appui, avec les mêmes règles ; `422 jeton_de_synchro_invalide` pour un jeton qui n'est pas le sien pour cette session, `422 geste_hors_bornes` pour une heure dans le futur, de plus de 12 h, ou avant le départ, l'étape précédente du cuisinier, sa carte, le minuteur ou la dernière pause.
          */
         post: operations["post_cooking_gesture"];
         delete?: never;
@@ -1966,7 +1966,7 @@ export interface paths {
         put?: never;
         /**
          * « Reprendre »
-         * @description Ferme la pause et remet la session en cuisine, pour tout le monde ; tout membre du foyer peut reprendre. L'heure de fin prévue recule de la durée de la pause. Si la dernière étape a fini pendant la pause (un repos, à son minuteur), la cuisine finit à l'heure de cette étape : `state: to_store` et `finished` porte le bilan. Une session déjà en cuisine rend `state: cooking` sans rien changer : deux téléphones qui reprennent ensemble ne reprennent qu'une fois. `409 session_etat_incompatible` (avec `state`) pour une session ni en pause ni en cuisine ; `404 session_introuvable` hors du foyer.
+         * @description Ferme la pause et remet la session en cuisine, pour tout le monde ; tout membre du foyer peut reprendre. Si plus personne n'est en cuisine, le cuisinier de la personne qui reprend revient en cuisine ; une personne hors de l'équipage reçoit alors `409 personne_en_cuisine`, rien ne change. L'heure de fin prévue recule de la durée de la pause. Si la dernière étape a fini pendant la pause (un repos, à son minuteur), la cuisine finit à l'heure de cette étape : `state: to_store` et `finished` porte le bilan. Une session déjà en cuisine rend `state: cooking` sans rien changer : deux téléphones qui reprennent ensemble ne reprennent qu'une fois. `409 session_etat_incompatible` (avec `state`) pour une session ni en pause ni en cuisine ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_cooking_resumption"];
         delete?: never;
@@ -7963,7 +7963,7 @@ export interface components {
         CookingKitchen: {
             /**
              * Ahead
-             * @description Ses six étapes suivantes au plus, dans l'ordre du plan.
+             * @description Ses six cartes suivantes au plus, dans l'ordre où elles viendront s'il enchaîne ses « Fait » : une étape qui attend celle d'un autre cuisinier, pas encore faite, n'y est pas, ni ce qui la suit. Vide s'il n'est pas en cuisine.
              */
             ahead: components["schemas"]["CardAhead"][];
             /**
@@ -7971,7 +7971,7 @@ export interface components {
              * @description Les appareils pris en cuisine (« Le four est pris »), le premier pris d'abord, à rendre par `POST …/appliance-returns` ; vide hors de la cuisson et de la pause.
              */
             appliances_out: components["schemas"]["ApplianceOut"][];
-            /** @description La carte en cours ; nulle quand rien n'est prêt pour lui. */
+            /** @description La carte en cours ; nulle quand rien n'est prêt pour lui, ou qu'il n'est pas en cuisine. */
             current: components["schemas"]["CurrentCard"] | null;
             /**
              * Finish At
@@ -19318,6 +19318,11 @@ export interface components {
              * @description Les oublis fréquents sans aucune charge déjà posée dans le foyer, les annuelles d'abord.
              */
             forgotten: components["schemas"]["Oubli"][];
+            /**
+             * Month
+             * @description Le mois courant du foyer, à Paris : la prochaine échéance d'une charge par trimestre ou par an se choisit parmi ce mois-ci et les suivants du cycle (3 ou 12 mois).
+             */
+            month: string;
             /** Places */
             places: components["schemas"]["Place"][];
             /**
@@ -20325,6 +20330,11 @@ export interface components {
              */
             id: string;
             /**
+             * Month
+             * @description Le mois courant du foyer, à Paris : la prochaine échéance d'une charge par trimestre ou par an se choisit parmi ce mois-ci et les suivants du cycle (3 ou 12 mois).
+             */
+            month: string;
+            /**
              * Operation Id
              * Format: uuid
              */
@@ -20747,7 +20757,7 @@ export interface components {
         TimerExtended: {
             /**
              * Ends At
-             * @description La nouvelle fin du minuteur ; nulle sans effet.
+             * @description La fin du minuteur : la nouvelle, ou celle de l'autre rallongement ; nulle sinon.
              */
             ends_at: string | null;
             /**
@@ -20757,7 +20767,7 @@ export interface components {
             kind: "plus5";
             /**
              * Outcome
-             * @description `already_done` : le minuteur était déjà arrêté ou son étape finie, rien n'est rallongé.
+             * @description `already_done` : le minuteur était déjà arrêté ou son étape finie, ou une autre personne vient de le rallonger (moins de 10 s avant ou après) ; rien n'est rallongé.
              * @enum {string}
              */
             outcome: "applied" | "already_done";

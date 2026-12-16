@@ -182,6 +182,8 @@ export const budgetSetup = {
   line: {
     amount: 'Combien\u202f?',
     invalid: 'Un montant de 0,01 à 99 999 €.',
+    /** « 78.40 » : le point n'est pas lu (« 2.600 » se lirait de deux façons), la virgule l'est. */
+    decimalComma: (fixed: string) => `Écris les centimes après une virgule\u202f: ${fixed}.`,
     period: 'Tous les combien\u202f?',
     periods: { month: 'Par mois', quarter: 'Par trimestre', year: 'Par an' },
     due: 'Elle tombe quand, la prochaine fois\u202f?',
