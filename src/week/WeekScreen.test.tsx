@@ -36,6 +36,8 @@ function answers(...states: Week[]) {
 
 const dayRegion = (name: string) => screen.getByRole('region', { name })
 const strip = () => screen.getByRole('navigation', { name: texts.strip })
+/** Les points d'une pastille, midi puis soir : pleins ou creux. */
+const dotFills = (pill: HTMLElement) => [...pill.querySelectorAll('.rounded-full')].map((dot) => dot.classList.contains('bg-encre'))
 /** Ce qu'un lecteur d'écran lit des repas d'un jour, ligne à ligne. */
 const spoken = (region: HTMLElement) => within(region).getAllByRole('listitem').map((item) => plain(item.querySelector('.sr-seul')?.textContent ?? null))
 
@@ -181,10 +183,14 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     const today = within(strip()).getByRole('button', { name: 'dimanche 15, midi\u202f: noté, soir\u202f: prévu' })
     expect(today.getAttribute('aria-current')).toBe('date')
     expect(within(strip()).getAllByRole('button')).toHaveLength(14)
-    // Un repas noté par l'un, sans rien de prévu pour l'autre, est noté ; un repas passé sans note le dit, comme la liste.
-    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: noté, soir\u202f: pas noté' })).toBeTruthy()
+    // Un repas passé qui attend la note d'un membre montré le dit, comme la liste, même noté par l'autre ; le point reste plein.
+    const saturday = within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: pas noté, soir\u202f: pas noté' })
+    expect(dotFills(saturday)).toEqual([true, false])
     expect(within(strip()).getByRole('button', { name: 'mercredi 18, midi\u202f: rien de prévu, soir\u202f: rien de prévu' })).toBeTruthy()
     expect(within(strip()).getByRole('button', { name: 'samedi 21, midi\u202f: rien de prévu, soir\u202f: rien de prévu' }).getAttribute('aria-current')).toBeNull()
+    // Moi seul montré, le midi de samedi est noté.
+    await userEvent.click(screen.getByRole('button', { name: texts.onlyMe }))
+    expect(dotFills(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: noté, soir\u202f: pas noté' }))).toEqual([true, false])
   })
 
   it('montre aujourd’hui et les six jours à venir ; les sept jours d’avant s’ouvrent au-dessus', async () => {

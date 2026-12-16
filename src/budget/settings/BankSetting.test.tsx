@@ -5,10 +5,10 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { BankConnection } from '../../api/ressources/budget-bank'
 import { verifieAxe } from '../../test/axe'
-import { budgetState } from '../../test/budget'
-import { CONNECTION } from '../../test/budget-bank'
+import { budgetState, partnerSeat } from '../../test/budget'
+import { COMMON_BANKS, CONNECTION } from '../../test/budget-bank'
 import { API, mount, plain, SAM } from '../../test/budget-setup'
-import { type fakeBank, fakeSettings, jointBank, jointConnection, PERSONAL_CONNECTION, personalConnection } from '../../test/budget-settings'
+import { type fakeBank, fakeSettings, jointBank, jointConnection, PERSONAL_CONNECTION, personalConnection, posedSetup } from '../../test/budget-settings'
 
 // La carte « Banque » et la ligne « Comptes perso » des réglages (spec du monde Budget, § 11.2, § 11.4, § 11.6 et § 12) sur le vrai arbre de
 // routes : seul le réseau est simulé, par une fausse API qui tient les consentements du foyer et leurs versions.
@@ -29,8 +29,8 @@ const openAccounts = async (user: ReturnType<typeof userEvent.setup>) =>
 
 const SAM_S_BANK = 'Caisse d’Épargne Bretagne Pays de Loire. Compte joint, branché par toi. Léa peut le reprendre. Accès donné jusqu’au 12 mai 2027.'
 
-async function opens(bank: Parameters<typeof fakeBank>[1] = {}) {
-  const api = fakeSettings(serveur, { bank }).bank
+async function opens(bank: Parameters<typeof fakeBank>[1] = {}, setup = posedSetup()) {
+  const api = fakeSettings(serveur, { bank, setup }).bank
   const user = userEvent.setup()
   const rendu = mount({ at: '/budget/reglages' })
   await screen.findByRole('list', { name: 'Les réglages' }, { timeout: 4000 })
@@ -48,7 +48,7 @@ describe('La carte « Banque »', () => {
     const { container } = await opens()
     await waitFor(() => expect(bankText()).toContain(SAM_S_BANK))
     expect(await within(bank()).findByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
-    expect(within(bank()).getByRole('link', { name: 'Changer de banque' })).toHaveAttribute('href', '/budget/banque/changer')
+    expect(within(bank()).getByRole('button', { name: 'Changer de banque' })).toBeInTheDocument()
     expect(within(bank()).getByRole('button', { name: 'Débrancher' })).toBeInTheDocument()
     expect(within(bank()).queryByRole('link', { name: 'Reprendre' })).not.toBeInTheDocument()
     await verifieAxe(container)
@@ -59,7 +59,7 @@ describe('La carte « Banque »', () => {
     await waitFor(() => expect(bankText()).toContain('Caisse d’Épargne Bretagne Pays de Loire. Compte joint, branché par Sam. Tu peux le reprendre. Accès donné jusqu’au 12 mai 2027.'))
     expect(within(bank()).getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
     expect(within(bank()).queryByRole('link', { name: 'Renouveler' })).not.toBeInTheDocument()
-    expect(within(bank()).queryByRole('link', { name: 'Changer de banque' })).not.toBeInTheDocument()
+    expect(within(bank()).queryByRole('button', { name: 'Changer de banque' })).not.toBeInTheDocument()
     expect(within(bank()).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument()
   })
 
@@ -87,12 +87,37 @@ describe('La carte « Banque »', () => {
   })
 })
 
+// Le changement de banque efface, comme le débranchement, ce que l'ancienne banque a donné et qui n'est pas validé (§ 11.2, § 11.4) :
+// la personne le lit avant de partir.
+describe('Changer de banque', () => {
+  it('dit d’abord ce qui sera effacé ; « Annuler » ne mène nulle part et rend le focus à « Changer de banque »', async () => {
+    const { user } = await opens()
+    await user.click(await within(bank()).findByRole('button', { name: 'Changer de banque' }))
+    expect(plain(confirmation(bank()).textContent)).toContain(
+      'Changer de banque ? Une fois la nouvelle branchée, je ne lis plus l’ancienne, et j’efface ce qu’elle m’a donné et qui n’est pas validé. Ce qui est validé reste.',
+    )
+    await user.click(within(confirmation(bank())).getByRole('button', { name: 'Annuler' }))
+    expect(within(bank()).queryByRole('group')).not.toBeInTheDocument()
+    expect(within(bank()).getByRole('button', { name: 'Changer de banque' })).toHaveFocus()
+    expect(screen.getByRole('list', { name: 'Les réglages' })).toBeInTheDocument()
+  })
+
+  it('confirmé, ouvre le parcours de la nouvelle banque', async () => {
+    const { user } = await opens()
+    serveur.use(http.get(`${API}/budget/banks`, () => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null })))
+    await user.click(await within(bank()).findByRole('button', { name: 'Changer de banque' }))
+    await user.click(within(confirmation(bank())).getByRole('button', { name: 'Changer de banque' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Changer de banque' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'La Banque Postale' })).toBeInTheDocument()
+  })
+})
+
 describe('Débrancher le compte joint', () => {
   it('demande confirmation ; « Annuler » ne débranche rien et rend le focus à « Débrancher »', async () => {
     const { api, user } = await opens()
     await user.click(await within(bank()).findByRole('button', { name: 'Débrancher' }))
     expect(plain(confirmation(bank()).textContent)).toContain(
-      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas validé. Ce qui est validé reste.',
     )
     await user.click(within(confirmation(bank())).getByRole('button', { name: 'Annuler' }))
     expect(within(bank()).queryByRole('group')).not.toBeInTheDocument()
@@ -208,6 +233,26 @@ describe('La ligne « Comptes perso »', () => {
     // Ni renouveler ni débrancher celui de Léa : seulement brancher le sien.
     await waitFor(() => expect(settingText('Comptes perso')).toBe('Comptes persoCompte perso de LéaBrancher un compte perso'))
     expect(within(setting('Comptes perso')).getAllByRole('link').map((link) => link.textContent)).toEqual(['Brancher un compte perso'])
+  })
+
+  it('en pause (§ 11.5), ne mène ni à brancher ni à renouveler, que l’API refuse, et le dit ; le sien se débranche encore', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false, income: null })] }
+    const { user } = await opens(withMine(), paused)
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Ton compte perso : •••• 1234.'))
+    await openAccounts(user)
+    expect(settingText('Comptes perso')).toContain('En pause, jusqu’à ce que vous soyez deux.')
+    expect(within(setting('Comptes perso')).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(setting('Comptes perso')).getByRole('button', { name: 'Débrancher •••• 1234' })).toBeInTheDocument()
+  })
+
+  it('en pause, sans compte à soi : rien à ouvrir, la ligne le dit', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false, income: null })] }
+    await opens({}, paused)
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Aucun compte perso branché.'))
+    expect(settingText('Comptes perso')).toContain('En pause, jusqu’à ce que vous soyez deux.')
+    expect(within(setting('Comptes perso')).queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('le débranche après confirmation : toutes ses opérations partent, la ligne relue n’en a plus, le focus sur elle', async () => {

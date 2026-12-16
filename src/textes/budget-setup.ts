@@ -182,6 +182,8 @@ export const budgetSetup = {
   line: {
     amount: 'Combien\u202f?',
     invalid: 'Un montant de 0,01 à 99 999 €.',
+    /** « 78.40 » : le point n'est pas lu (« 2.600 » se lirait de deux façons), la virgule l'est. */
+    decimalComma: (fixed: string) => `Écris les centimes après une virgule\u202f: ${fixed}.`,
     period: 'Tous les combien\u202f?',
     periods: { month: 'Par mois', quarter: 'Par trimestre', year: 'Par an' },
     due: 'Elle tombe quand, la prochaine fois\u202f?',
@@ -194,6 +196,10 @@ export const budgetSetup = {
     shared: 'À deux',
     mine: 'À moi',
     theirs: (name: string) => `À ${name}`,
+    /** Rouverte, la charge de l'autre : « À moi » ne la double pas, il la lui reprend. */
+    takesBack: (name: string) => `C’est celle de ${name} : « À moi » la lui reprend.`,
+    /** Une charge de la même pastille, pour qui n'en a pas encore : une Essence chacun. */
+    another: 'En ajouter une autre',
     remove: 'Retirer',
   },
 

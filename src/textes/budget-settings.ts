@@ -26,10 +26,15 @@ export const budgetSettings = {
     renew: budget.renew,
     takeOver: budget.takeOver,
     changeBank: 'Changer de banque',
+    // « Validé », pas « rangé » : une opération rangée sans être validée part avec l'ancienne banque (§ 11.4, B5).
+    changeBankConfirm: {
+      strong: 'Changer de banque\u202f?',
+      after: ' Une fois la nouvelle branchée, je ne lis plus l’ancienne, et j’efface ce qu’elle m’a donné et qui n’est pas validé. Ce qui est validé reste.',
+    } satisfies Phrase,
     disconnect: 'Débrancher',
     confirm: {
       strong: 'Débrancher ta banque\u202f?',
-      after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+      after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas validé. Ce qui est validé reste.',
     } satisfies Phrase,
     cancel: 'Annuler',
   },
@@ -149,6 +154,8 @@ export const budgetSettings = {
   /** Ce qui touche aux virements, tant qu'une proposition attend (§ 12.1) : une seule à la fois. */
   waitingFor: (name: string) => `En attente de ${name}`,
   waitingForMe: 'En attente de ta réponse',
+  // Hors spec : ce que dit une ligne dont le plan porte déjà le changement proposé (0166), le dernier budget accepté valant encore.
+  proposed: (summary: string) => `Proposé\u202f: ${summary}`,
   // Hors spec : ce que dit une ligne qui touche aux virements quand le budget est en pause (§ 11.5, « rien n'est à poser à un seul »).
   paused: 'En pause, jusqu’à ce que vous soyez deux.',
 

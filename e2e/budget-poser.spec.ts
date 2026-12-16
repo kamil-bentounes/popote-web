@@ -48,9 +48,10 @@ test('les charges d’un thème : pastilles et ligne ouverte tiennent dans l’�
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
-  // La ligne la plus haute : par trimestre, avec ses douze mois.
+  // La ligne la plus haute : par an, avec ses douze mois.
   await carte.getByRole('button', { name: 'Copropriété' }).click()
-  await expect(carte.getByRole('group', { name: 'Elle tombe quand, la prochaine fois ?' })).toBeVisible()
+  await carte.getByText('Par an', { exact: true }).click()
+  await expect(carte.getByRole('group', { name: 'Elle tombe quand, la prochaine fois ?' }).getByRole('radio')).toHaveCount(12)
   await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])

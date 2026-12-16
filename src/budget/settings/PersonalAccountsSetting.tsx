@@ -5,7 +5,7 @@ import { budgetOptions } from '../../api/ressources/budget'
 import { bankConnectionsOptions, isInPlace, type BankConnection } from '../../api/ressources/budget-bank'
 import { budgetSettings } from '../../textes/budget-settings'
 import { nameOf } from '../phrases'
-import { Disconnect } from './Disconnect'
+import { ConfirmedAction } from './ConfirmedAction'
 import { ReadFailure } from './ReadFailure'
 import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
@@ -18,9 +18,10 @@ const maskedAccounts = (connection: BankConnection) => connection.accounts.filte
 /**
  * La ligne « Comptes perso » des réglages (spec du monde Budget, § 11.6 et § 12) : les siens, par leurs quatre derniers chiffres et
  * jusqu'à quand, que son titulaire seul renouvelle et débranche ; de ceux de l'autre, seulement qu'il en a. On en branche autant
- * qu'on veut ; brancher et renouveler passent par l'écran de la banque.
+ * qu'on veut ; brancher et renouveler passent par l'écran de la banque. En pause (`paused`, § 11.5), l'API refuse de brancher comme de
+ * renouveler (`409 plan_en_pause`) : la ligne le dit, et ne garde que « Débrancher ».
  */
-export function PersonalAccountsSetting() {
+export function PersonalAccountsSetting({ paused }: { paused: boolean }) {
   const { data: state, isError, refetch } = useQuery(budgetOptions)
   const { data: connections } = useQuery(bankConnectionsOptions)
   const [open, setOpen] = useState(false)
@@ -54,22 +55,25 @@ export function PersonalAccountsSetting() {
           {line}
         </span>
       ))}
-      disclosure={{ open, onToggle: () => setOpen(!open) }}
+      disclosure={paused && mine.length === 0 ? undefined : { open, onToggle: () => setOpen(!open) }}
       panel={
         <>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {mine.map((connection) => (
-              <Link key={connection.id} to="/budget/banque/renouveler" search={{ compte: connection.id }} className="lien">
-                {texts.renew(maskedAccounts(connection))}
+          {!paused && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {mine.map((connection) => (
+                <Link key={connection.id} to="/budget/banque/renouveler" search={{ compte: connection.id }} className="lien">
+                  {texts.renew(maskedAccounts(connection))}
+                </Link>
+              ))}
+              <Link to="/budget/banque/perso" className="lien">
+                {texts.connect}
               </Link>
-            ))}
-            <Link to="/budget/banque/perso" className="lien">
-              {texts.connect}
-            </Link>
-          </div>
+            </div>
+          )}
           {mine.map((connection) => (
-            <Disconnect
+            <ConfirmedAction
               key={connection.id}
+              action={budgetSettings.bank.disconnect}
               label={texts.disconnect(maskedAccounts(connection))}
               confirm={texts.confirm(maskedAccounts(connection).length)}
               busy={write.busy && removing === connection.id}
@@ -80,6 +84,7 @@ export function PersonalAccountsSetting() {
         </>
       }
     >
+      {paused && <p className="text-note">{budgetSettings.paused}</p>}
       <SettingsWriteLine write={write} onRetry={remove} />
     </SettingRow>
   )

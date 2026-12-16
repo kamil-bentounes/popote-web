@@ -1,6 +1,6 @@
 import { Link, Navigate } from '@tanstack/react-router'
 import { useId, useRef, type Ref } from 'react'
-import { useProposal, type CurrentProposal } from '../../api/ressources/budget-proposals'
+import { useProposal, type CurrentProposal, type Proposal } from '../../api/ressources/budget-proposals'
 import { useSetup, type Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
 import { budgetSettings as texts } from '../../textes/budget-settings'
@@ -72,16 +72,17 @@ function Settings({ setup, current, partner, ref }: { setup: Setup; current: Cur
   // rien n'est à poser à un seul : les deux le reposeront au retour d'un membre.
   const waiting =
     setup.state === 'paused' ? texts.paused : current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
+  const proposed = proposedIn(setup, current.proposal)
   return (
     <>
       <BankCard />
       <Block className="px-3.5 py-0.5">
         <ul ref={ref} tabIndex={-1} aria-label={texts.list} className="flex flex-col divide-y-[length:var(--trait-fin)] divide-filet focus-visible:outline-none">
-          <PersonalAccountsSetting />
+          <PersonalAccountsSetting paused={setup.state === 'paused'} />
           <LeftoverSetting partner={partner} paused={setup.state === 'paused'} />
-          <ShareSetting setup={setup} waiting={waiting} />
-          <IncomeSetting setup={setup} waiting={waiting} />
-          <SharedChargesSetting setup={setup} waiting={waiting} />
+          <ShareSetting setup={setup} waiting={waiting} proposed={proposed.share} />
+          <IncomeSetting setup={setup} waiting={waiting} proposed={proposed.incomes} />
+          <SharedChargesSetting setup={setup} waiting={waiting} proposed={proposed.charges} />
           <PersonalChargesSetting setup={setup} />
           <AdvancesSetting />
           <LearnedSetting />
@@ -90,6 +91,20 @@ function Settings({ setup, current, partner, ref }: { setup: Setup; current: Cur
       </Block>
     </>
   )
+}
+
+/**
+ * Ce que le plan lu porte déjà de la proposition ouverte : l'API y écrit le changement avant l'accord (0166), alors que le dernier
+ * budget accepté vaut encore (§ 12.1). Les parts « Selon les revenus » suivent les revenus proposés.
+ */
+function proposedIn(setup: Setup, proposal: Proposal | null) {
+  const types = new Set(proposal?.changes.map((change) => change.type))
+  const incomes = types.has('income')
+  return {
+    incomes,
+    share: types.has('share_rule') || (incomes && setup.share_rule === 'income'),
+    charges: types.has('charge_added') || types.has('charge_changed') || types.has('charge_removed'),
+  }
 }
 
 /** La banque du compte joint garde sa carte, ses boutons en vue (capture 49) : c'est d'elle que tout le budget se lit. */

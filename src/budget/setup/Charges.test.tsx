@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Setup } from '../../api/ressources/budget-setup'
+import type { Charge, Setup } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
 import { catalog, charge, chargesDraft, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, tonesIn } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, SAM, type Sent } from '../../test/budget-setup'
@@ -46,6 +46,9 @@ const amount = (name: string) => within(line(name)).getByRole('textbox', { name:
 const totals = () => plain(screen.getByRole('region', { name: 'Les compteurs' }).textContent)
 const rail = () => within(screen.getByRole('list', { name: 'Les thèmes' })).getAllByRole('listitem').map((item) => plain(item.textContent))
 const charges = (api: { sent: Sent[] }) => api.sent.filter((sent) => sent.path.startsWith('/budget/charges'))
+const dueGroup = (name: string) => within(line(name)).getByRole('group', { name: 'Elle tombe quand, la prochaine fois\u202f?' })
+const dueMonths = (name: string) => within(dueGroup(name)).getAllByRole('radio').map((radio) => radio.parentElement?.textContent)
+const dueChosen = (name: string) => within(dueGroup(name)).queryByRole('radio', { checked: true })?.parentElement?.textContent ?? null
 
 async function opens(draft: Setup = chargesDraft()) {
   const api = fakeDraft(serveur, draft)
@@ -182,6 +185,13 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     expect(charges(api)).toEqual([])
   })
 
+  it('un montant aux centimes après un point (78.40) : le champ dit d’écrire la virgule, et rien ne part', async () => {
+    const { api, user } = await opens()
+    await says(user, 'Électricité', '78.40', 'À deux')
+    expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('Écris les centimes après une virgule\u202f: 78,40.')
+    expect(charges(api)).toEqual([])
+  })
+
   it('accepte 0,01 € et 99 999 €', async () => {
     const { api, user } = await opens()
     await says(user, 'Électricité', '0,01', 'À deux')
@@ -211,8 +221,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await user.click(pill('Copropriété'))
     const period = within(line('Copropriété')).getByRole('group', { name: 'Tous les combien\u202f?' })
     expect((within(period).getByRole('radio', { name: 'Par trimestre' }) as HTMLInputElement).checked).toBe(true)
-    const due = within(line('Copropriété')).getByRole('group', { name: 'Elle tombe quand, la prochaine fois\u202f?' })
-    expect(within(due).getAllByRole('radio')).toHaveLength(12)
+    const due = dueGroup('Copropriété')
     await user.type(amount('Copropriété'), '241')
     await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
     expect((await within(line('Copropriété')).findByRole('alert')).textContent).toBe('Le mois, d’abord.')
@@ -236,6 +245,50 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       { code: 'condo', amount: euros(24_100), period: 'quarter', due_month: 1 },
       { code: 'electricity', amount: euros(72_000), period: 'year', due_month: 10, scope: 'seat', owner_seat_id: SAM_SEAT },
     ])
+  })
+
+  // Le brouillon est en décembre : la prochaine d'une charge par trimestre tombe ce mois-ci ou l'un des deux suivants, jamais plus
+  // loin (« avr. » choisi en décembre se lirait janvier : la même place dans le trimestre).
+  it('par trimestre, la prochaine se choisit parmi le mois du foyer (l’API) et les deux suivants ; par an, les douze à partir de lui', async () => {
+    const { user } = await opens()
+    await user.click(pill('Copropriété'))
+    expect(dueMonths('Copropriété')).toEqual(['déc.', 'janv.', 'févr.'])
+    await user.click(within(line('Copropriété')).getByRole('radio', { name: 'Par an' }))
+    expect(dueMonths('Copropriété')).toEqual(['déc.', 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.'])
+  })
+
+  it('les mois proposés partent du mois que rend l’API, pas de l’horloge de l’appareil', async () => {
+    const { user } = await opens(chargesDraft({ month: '2027-05' }))
+    await user.click(pill('Copropriété'))
+    expect(dueMonths('Copropriété')).toEqual(['mai', 'juin', 'juil.'])
+  })
+
+  it('rouverte, une charge par trimestre montre sa prochaine dans les trois mois, et ne réécrit pas son mois si rien ne change', async () => {
+    const condo = charge({ label: 'Copropriété', code: 'condo', amount: euros(24_100), period: 'quarter', due_month: 4 })
+    const { api, user } = await opens(chargesDraft({ charges: [condo] }))
+    await user.click(pill('Copropriété 80,34 €, à deux, cochée'))
+    expect(dueChosen('Copropriété')).toBe('janv.')
+    await user.type(amount('Copropriété'), '{Enter}')
+    await waitFor(() => expect(within(card()).queryByRole('group', { name: 'Copropriété' })).toBeNull())
+    expect(charges(api)).toEqual([])
+
+    await user.click(pill('Copropriété 80,34 €, à deux, cochée'))
+    await user.click(within(dueGroup('Copropriété')).getByRole('radio', { name: 'févr.' }))
+    await user.type(amount('Copropriété'), '{Enter}')
+    await waitFor(() => expect(charges(api)).toHaveLength(1))
+    expect(charges(api)[0]?.body).toEqual({ due_month: 2 })
+  })
+
+  it('passée de par an à par trimestre, la prochaine reste à sa place dans le trimestre, et le mois part avec la périodicité', async () => {
+    const insurance = charge({ label: 'Copropriété', code: 'condo', amount: euros(72_000), period: 'year', due_month: 7 })
+    const { api, user } = await opens(chargesDraft({ charges: [insurance] }))
+    await user.click(pill('Copropriété 60 €, à deux, cochée'))
+    expect(dueChosen('Copropriété')).toBe('juil.')
+    await user.click(within(line('Copropriété')).getByRole('radio', { name: 'Par trimestre' }))
+    expect(dueChosen('Copropriété')).toBe('janv.')
+    await user.type(amount('Copropriété'), '{Enter}')
+    await waitFor(() => expect(charges(api)).toHaveLength(1))
+    expect(charges(api)[0]?.body).toEqual({ period: 'quarter', due_month: 1 })
   })
 
   it('une charge « à Léa » porte son initiale et ne compte pas dans « À toi, par mois »', async () => {
@@ -338,6 +391,52 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       ['DELETE', `/budget/charges/${charge().id}`, null],
     ])
     await waitFor(() => expect(totals()).toBe('À deux, par mois 0 € À toi, par mois 60 €'))
+  })
+
+  describe('une pastille déjà dite par l’autre', () => {
+    const fuel = (overrides: Partial<Charge>) => charge({ label: 'Essence', code: 'fuel', theme: 3, nature: 'post', ...overrides })
+    const LEA_FUEL = fuel({ id: '00000000-0000-4000-8000-0000000000f1', scope: 'seat', owner_seat_id: LEA_SEAT, amount: euros(12_000) })
+
+    it('rouverte, la charge de Léa dit qu’« À moi » la lui reprend ; « En ajouter une autre » en pose une à soi, à côté de la sienne', async () => {
+      const { api, user } = await opens(chargesDraft({ theme: 3, charges: [LEA_FUEL] }))
+      await user.click(pill('Essence 120 €, à Léa, cochée'))
+      expect(within(line('Essence')).getByText(/la lui reprend/).textContent).toBe('C’est celle de Léa\u202f: «\u202fÀ moi\u202f» la lui reprend.')
+      await user.click(within(line('Essence')).getByRole('button', { name: 'En ajouter une autre' }))
+      // Léa a déjà la sienne : la ligne neuve ne la lui propose pas, l'API y reconnaîtrait la même.
+      expect(within(line('Essence')).getAllByRole('button', { name: /^À / }).map((button) => button.textContent)).toEqual(['À deux', 'À moi'])
+      expect(document.activeElement).toBe(amount('Essence'))
+      await user.type(amount('Essence'), '40')
+      await user.click(within(line('Essence')).getByRole('button', { name: 'À moi' }))
+      await within(card()).findByRole('button', { name: named('Essence 40 €, à toi, cochée') })
+      expect(pills().filter((name) => name.startsWith('Essence'))).toEqual(['Essence 120 €, à Léa, cochée', 'Essence 40 €, à toi, cochée'])
+      expect(charges(api).map(({ method, body }) => [method, body])).toEqual([
+        ['POST', expect.objectContaining({ code: 'fuel', theme: 3, scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(4_000) })],
+      ])
+    })
+
+    it('dite à deux, à soi et à Léa : plus rien à ajouter, et la sienne ne dit pas qu’elle se reprend', async () => {
+      const { user } = await opens(
+        chargesDraft({
+          theme: 3,
+          charges: [fuel({ amount: euros(9_000) }), fuel({ id: '00000000-0000-4000-8000-0000000000f2', scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(3_000) }), LEA_FUEL],
+        }),
+      )
+      await user.click(pill('Essence 30 €, à toi, cochée'))
+      expect(within(line('Essence')).queryByRole('button', { name: 'En ajouter une autre' })).toBeNull()
+      expect(within(line('Essence')).queryByText(/la lui reprend/)).toBeNull()
+    })
+  })
+
+  it('« Loyer ou crédit » ouvert : le focus va d’abord à « Loyer, ou crédit ? », puis à la première réponse qui manque', async () => {
+    const { user } = await opens()
+    await user.click(pill('Loyer ou crédit'))
+    const kind = within(line('Loyer ou crédit')).getByRole('group', { name: 'Loyer, ou crédit\u202f?' })
+    expect(document.activeElement).toBe(within(kind).getByRole('radio', { name: 'Loyer' }))
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    expect(document.activeElement).toBe(within(kind).getByRole('radio', { name: 'Loyer' }))
+    await user.click(within(kind).getByRole('radio', { name: 'Crédit' }))
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    expect(document.activeElement).toBe(amount('Loyer ou crédit'))
   })
 
   it('deux « Assurance auto » de montants différents restent deux charges, et chacune se corrige seule', async () => {
