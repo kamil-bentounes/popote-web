@@ -1150,6 +1150,7 @@ export class MonthWorld {
       received: euros(receivedOn === null ? 0 : cents),
       received_on: receivedOn,
       shortfalls: [],
+      reminded_today: false,
     }
   }
 

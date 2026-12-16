@@ -366,6 +366,7 @@ export class ReviewWorld {
         received: euros(TRANSFERS[index]!),
         received_on: '2026-11-30',
         shortfalls: [],
+        reminded_today: false,
       }))
       .sort((first, second) => Number(second.person.is_me) - Number(first.person.is_me))
     return {
