@@ -36,8 +36,13 @@ export function mountWeek({ reducedMotion, at = '/semaine', staleTime = 0 }: { r
 
 export const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 
-// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
-export const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)?.textContent ?? null)
+// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`. Tant que la route n'est pas
+// montée, il n'y a pas de bulle : la lecture échoue, et un `waitFor` qui l'attend réessaie au lieu de passer sur un texte vide.
+export const bubbleText = () => {
+  const bubble = screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)
+  if (bubble === undefined) throw new Error('Aucune bulle à l’écran.')
+  return plain(bubble.textContent)
+}
 
 type SentTurn = { text: string; target: unknown }
 

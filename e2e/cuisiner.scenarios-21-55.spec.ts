@@ -598,7 +598,7 @@ test('48. des objectifs différents : le dressage montre les parts de chacun en 
   const lasagna = dressingCard(page, 1)
   const shares = lasagna.getByRole('paragraph').first()
   await expect(shares).toContainText(/Sam\s: 3 × \d+\sg/)
-  await expect(shares).toContainText(/Léa\s: \d+\sg/)
+  await expect(shares).toContainText(/Léa\s: \d+ × \d+\sg/)
   const [sam, lea] = await containerWeights(lasagna).then((weights) => [weights[0]!, weights[5]!])
   expect(sam).toBeGreaterThan(lea)
 

@@ -157,6 +157,13 @@ const cuisine = () => {
   }
 }
 
+/** La cuisine de Léa (`cook_id` c2), que l'écran partagé lit pour sa carte : le riz. */
+const cuisineDeLea = (mienne: ReturnType<typeof cuisine>) => ({
+  ...mienne,
+  current: { ...mienne.current, step_id: `${CURRY}:3`, text: 'Rince le riz.', appliance: null, recipe_ids: [CURRY] },
+  others: [],
+})
+
 const DRESSAGE = {
   version: 7,
   recipes: RECETTES.map(({ recipe_id, title }) => ({
@@ -198,7 +205,10 @@ async function simuleLApi(page: Page, state: string, { crew = EQUIPAGE, plan = P
     if (pathname === '/api/v1/recipes') return route.fulfill({ json: { items: TITRES.map((_, rang) => recette(rang)), next_cursor: null } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: crew })
     if (pathname === `/api/v1/cooking-sessions/${ID}/plans/current`) return route.fulfill({ json: plan, headers: { ETag: '"plan-1"' } })
-    if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) return route.fulfill({ json: cuisine(), headers: { ETag: '"k1"' } })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) {
+      const json = searchParams.get('cook_id') === 'c2' ? cuisineDeLea(cuisine()) : cuisine()
+      return route.fulfill({ json, headers: { ETag: '"k1"' } })
+    }
     if (pathname === `/api/v1/cooking-sessions/${ID}/dressing`) return route.fulfill({ json: DRESSAGE, headers: { ETag: '"v7"' } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/storage-preview`) {
       return route.fulfill({ json: apercu(searchParams.get('cooked_on') ?? new Date().toISOString().slice(0, 10)) })
@@ -405,7 +415,8 @@ test('la cuisine : toute la largeur, une colonne par cuisinier, les minuteurs à
   const moi = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2, name: 'Émince les oignons.' }) })
   const elle = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2, name: 'Rince le riz.' }) })
   await expect(elle).toBeVisible()
-  await expect(page.getByText('Léa : Rince le riz.')).toHaveCount(0)
+  // Sa carte, et pas la ligne du téléphone (« À Léa : Rince le riz. », lu au lecteur d'écran, est de la carte).
+  await expect(page.getByText('Léa : Rince le riz.', { exact: true })).toHaveCount(0)
   await verifieLaPage(page)
 
   const maCarte = await boite(moi)

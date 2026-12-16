@@ -10,7 +10,7 @@ import { Pot } from '../ui/Pot'
 import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { ringAlarm, unlockAlarmSound } from './alarmSound'
-import { alarmPhrase, timerName } from './kitchenPhrases'
+import { alarmAnswer, alarmPhrase, timerName } from './kitchenPhrases'
 import { isExtendable, isRinging, type ShownTimer } from './shownTimers'
 import { useServerClock } from './useServerClock'
 
@@ -39,10 +39,10 @@ interface Alarm {
 
 /**
  * L'alarme des minuteurs à zéro (§ 11.3) : plein écran jaune, la marmite qui secoue sa cloche, le plus ancien en haut. Un `<dialog>`
- * modal qu'Échap ne ferme pas : seuls « Sorti » et « + 5 min » répondent, et le geste la fait partir sans attendre l'API ; un repos ou
- * un préchauffage, que l'API ne rallonge plus, n'a que « Sorti ». En partant, elle rend le focus là où il était. Elle suit
- * l'heure du serveur sur l'horloge monotone : elle sonne à l'heure sans réseau, même si l'heure du téléphone change (§ 19). Elle
- * resonne chaque minute pendant 10 minutes, puis reste affichée en rouge clair et dit depuis quand le plat attend.
+ * modal qu'Échap ne ferme pas : seuls « Sorti » (« Vu » quand rien n'est à sortir) et « + 5 min » répondent, et le geste la fait partir
+ * sans attendre l'API ; un repos ou un préchauffage, que l'API ne rallonge plus, n'a que le premier. En partant, elle rend le focus là
+ * où il était. Elle suit l'heure du serveur sur l'horloge monotone : elle sonne à l'heure sans réseau, même si l'heure du téléphone
+ * change (§ 19). Elle resonne chaque minute pendant 10 minutes, puis reste affichée en rouge clair et dit depuis quand le plat attend.
  *
  * Le dialogue reste monté : `showModal()` et `close()` le suivent, et sa région `alert` existe avant d'être remplie, ce qui la fait
  * annoncer, une fois par alarme. Un navigateur ne joue un son qu'après un geste : le moindre appui sur l'écran débloque le son.
@@ -152,10 +152,10 @@ export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlu
                     <div className="flex flex-wrap gap-2.5">
                       <Button
                         ref={index === 0 ? firstOut : undefined}
-                        aria-label={texts.alarm.of(texts.alarm.out, name)}
+                        aria-label={texts.alarm.of(alarmAnswer(timer), name)}
                         onClick={() => onOut(timer.id)}
                       >
-                        {texts.alarm.out}
+                        {alarmAnswer(timer)}
                       </Button>
                       {isExtendable(timer) && (
                         <Button variant="blanc" aria-label={texts.alarm.of(texts.alarm.plus5, name)} onClick={() => onPlus5(timer.id)}>
