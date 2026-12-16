@@ -62,11 +62,11 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     await user.type(income('Sam'), '2 600')
     await user.tab()
     await waitFor(() => expect(plain((income('Sam') as HTMLInputElement).value)).toBe('2 600 €'))
-    await user.type(income('Léa'), '1400,50{Enter}')
+    await user.type(income('Léa'), '1400{Enter}')
     await waitFor(() => expect(stepNamed('Charges').getAttribute('aria-current')).toBe('step'))
     expect(api.sent).toEqual([
       { method: 'PUT', path: `/budget/seats/${SAM_SEAT}/income`, ifMatch: '"v3"', key: null, body: { amount: euros(260_000) } },
-      { method: 'PUT', path: `/budget/seats/${LEA_SEAT}/income`, ifMatch: '"v4"', key: null, body: { amount: euros(140_050) } },
+      { method: 'PUT', path: `/budget/seats/${LEA_SEAT}/income`, ifMatch: '"v4"', key: null, body: { amount: euros(140_000) } },
       { method: 'PATCH', path: '/budget/plan', ifMatch: '"v5"', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { step: 'charges', theme: 1 } },
     ])
     expect(bubbleText()).toBe('Noté ! Les charges, maintenant : un thème à la fois.')
@@ -127,11 +127,11 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect(api.sent[0]?.body).toEqual({ amount: euros(0) })
   })
 
-  it.each(['-5', '100000', 'deux mille', '12,345'])('refuse « %s » sans rien envoyer, et dit pourquoi', async (typed) => {
+  it.each(['-5', '100000', 'deux mille', '12,345', '2 600,50'])('refuse « %s » sans rien envoyer, et dit pourquoi', async (typed) => {
     const { api, user } = await opens()
     await user.type(income('Sam'), `${typed}{Enter}`)
     expect(income('Sam').getAttribute('aria-invalid')).toBe('true')
-    expect(screen.getByRole('alert').textContent).toBe('Un montant de 0 à 99 999 €.')
+    expect(screen.getByRole('alert').textContent).toBe('Un montant en euros entiers, de 0 à 99 999 €.')
     await user.tab()
     expect(api.sent).toEqual([])
     await user.clear(income('Sam'))
