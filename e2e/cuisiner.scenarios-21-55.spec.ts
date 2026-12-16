@@ -167,7 +167,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   const unexpected: string[] = []
   const api = inKitchen()
   const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.spices] })
-  const onions = { food_id: '00000000-0000-4000-b000-000000000001', label: 'Oignons', measure: 'count', before: 5, after: 2 } as const
+  const onions = { food_id: '00000000-0000-4000-b000-000000000001', label: 'Oignons', measure: 'count', volume: false, before: 5, after: 2 } as const
   const stop = stopping(
     api,
     sessionId(1),

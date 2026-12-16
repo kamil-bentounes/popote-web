@@ -53,7 +53,7 @@ const MORE =
  * L'écran de cuisine (spec du monde Cuisiner, § 11.1), lu de loin, les mains prises : en haut l'avancement, la fin prévue et ce que
  * font les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes
  * les 3 s et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre
- * une pour chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). « … » dit aussi « Je m'en vais »,
+ * une pour chacun, chacune avec son « Fait » (lue de la cuisine de son cuisinier). « … » dit aussi « Je m'en vais »,
  * qu'un autre cuisinier s'en va ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille
  * ouverte ; et lance un minuteur à la demande (§ 11.3). Parti, « Je suis là ! », sous l'avancement, remet qui tient le téléphone en
  * cuisine, sans reprendre une pause. « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la
@@ -99,8 +99,7 @@ export function KitchenScreen() {
     if (session !== undefined && kitchen.session_state !== session.state) void rereadCooking(queryClient, id)
   }, [kitchen.session_state, session, queryClient, id])
 
-  const guests = kitchen.others.filter(isMyGuest)
-  const shownAsCards = shared ? kitchen.others.filter((cook) => !isMyGuest(cook)) : []
+  const shownAsCards = shared ? kitchen.others : kitchen.others.filter(isMyGuest)
   const shownAsLines = shared ? [] : kitchen.others.filter((cook) => !isMyGuest(cook))
   // L'offre retirée entre-temps (une étape a repris ailleurs) ferme sa feuille : elle ne se rouvrira pas seule.
   if (finishing && kitchen.forced_finish === null) setFinishing(false)
@@ -114,7 +113,7 @@ export function KitchenScreen() {
   return (
     <div className={`flex flex-col gap-5 ${TALK_BAR_CLEARANCE}`}>
       <div className="flex items-center gap-3.5">
-        <ProgressRing done={kitchen.progress.done} total={kitchen.progress.total} />
+        <ProgressRing {...gestures.progress} />
         <div className="flex min-w-0 flex-auto flex-col gap-1.5">
           {kitchen.finish_at !== null && <p className="titre text-repere leading-none">{texts.finish(formatTime(kitchen.finish_at))}</p>}
           {shownAsLines.map((cook) => (
@@ -132,7 +131,7 @@ export function KitchenScreen() {
           comme sur « Aujourd'hui », et collée en haut quand on défile : sous « Pendant ce temps », un téléphone ne la montrait pas. */}
       <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'bulle-collee text-texte'}>
         {notice !== null && notice.kind !== 'back_in_pause' && (
-          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} nameOf={nameOf} titleOf={titleOf} />
+          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} replanning={kitchen.replanning} nameOf={nameOf} titleOf={titleOf} />
         )}
       </Bubble>
 
@@ -189,11 +188,8 @@ export function KitchenScreen() {
                   </div>
                 )}
               </div>
-              {guests.map((cook) => (
-                <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
-              ))}
               {shownAsCards.map((cook) => (
-                <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
+                <OtherCookSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
               ))}
             </>
           )}
@@ -475,8 +471,11 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
   )
 }
 
-/** Un cuisinier sans compte ajouté sur ce téléphone : son écran se relit comme le nôtre ; tant qu'il ne se lit pas, sa carte vient des autres. */
-function GuestSlot({
+/**
+ * Un autre cuisinier à l'écran : un cuisinier sans compte ajouté sur ce téléphone, ou un autre membre sur l'écran partagé. Sa cuisine se
+ * relit comme la nôtre ; tant qu'elle ne se lit pas (ou que l'API la refuse), sa carte vient des autres, sans « Fait ».
+ */
+function OtherCookSlot({
   id,
   cook,
   name,
@@ -540,15 +539,18 @@ interface NoticeSaidProps {
   notice: SaidNotice
   /** La fin prévue de l'écran lu, qui suit le recalcul parti après le geste. */
   finishAt: string | null
+  /** Le recalcul tourne encore : la fin lue est celle du plan d'avant. */
+  replanning: boolean
   nameOf: (cook: OtherCook) => string
   titleOf: (recipeId: string) => string
 }
 
 /**
  * Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. La fin
- * est celle de l'écran, pas celle de la réponse au geste : le recalcul la décale parfois juste après, et l'en-tête la redit.
+ * est celle de l'écran, pas celle de la réponse au geste : le recalcul la décale parfois juste après, et l'en-tête la redit. Tant qu'il
+ * tourne, elle n'est pas dite : ce serait l'heure du plan d'avant.
  */
-function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
+function NoticeSaid({ notice, finishAt, replanning, nameOf, titleOf }: NoticeSaidProps) {
   const replanned = 'finishAt' in notice
   return (
     <>
@@ -560,21 +562,25 @@ function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
             <span className="block">{gestureOf(step)}</span>
           </Fragment>
         ))}
-      {replanned && finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
+      {replanned && !replanning && finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
     </>
   )
 }
 
-/** Les minutes d'un minuteur à la demande : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles. */
+/**
+ * Les minutes d'un minuteur à la demande : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles, et qu'il
+ * faut un entier quand on a tapé une décimale (« 2,5 » n'est pas hors bornes).
+ */
 function CustomTimerForm({ start }: { start: (minutes: number) => void }) {
   const [minutes, setMinutes] = useState('')
-  const [invalid, setInvalid] = useState(false)
+  const [error, setError] = useState<string>()
   const { min, max } = CUSTOM_TIMER_MINUTES
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const typed = minutes.trim()
+    if (/^\d+[.,]\d*$/.test(typed)) return setError(texts.customTimer.wholeMinutes(min, max))
     const value = Number(typed)
-    if (!/^\d+$/.test(typed) || value < min || value > max) return setInvalid(true)
+    if (!/^\d+$/.test(typed) || value < min || value > max) return setError(texts.customTimer.bounds(min, max))
     start(value)
   }
   return (
@@ -584,7 +590,7 @@ function CustomTimerForm({ start }: { start: (minutes: number) => void }) {
         autoComplete="off"
         inputMode="numeric"
         value={minutes}
-        erreur={invalid ? texts.customTimer.bounds(min, max) : undefined}
+        erreur={error}
         onChange={(event) => setMinutes(event.target.value)}
       />
       <Button type="submit">{texts.customTimer.start}</Button>
@@ -617,6 +623,12 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
   switch (notice.kind) {
     case 'stale':
       return texts.notices.stale
+    case 'lost':
+      return texts.notices.lost(notice.gesture)
+    case 'away':
+      return notice.cookId === null ? texts.notices.away : texts.notices.otherAway
+    case 'nobody_in':
+      return texts.notices.nobodyIn
     case 'taken':
       return notice.holder === null ? texts.notices.takenUnknown : texts.notices.taken(nameOf(notice.holder))
     case 'undone':
@@ -637,6 +649,8 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
       return texts.notices.dropped(notice.recipeIds.map(titleOf))
     case 'left':
       return texts.notices.left(nameOf(notice.cook), notice.alone)
+    case 'arrived':
+      return texts.notices.arrived(nameOf(notice.cook), notice.cook.current === null ? null : gestureOf(notice.cook.current))
     case 'gone':
       return texts.notices.gone
     case 'back':

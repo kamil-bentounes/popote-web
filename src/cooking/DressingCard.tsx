@@ -52,10 +52,11 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
     return member === undefined ? planTexts.timeline.someone : memberName(member)
   }
   const shares = recipe.shares.flatMap(({ person_id, grams: weights }) =>
-    isFilled(weights) ? [texts.share(nameOf(person_id), weightsOf(weights))] : [],
+    weights.length > 0 ? [texts.share(nameOf(person_id), weightsOf(weights))] : [],
   )
-  // Des valeurs inconnues ont leur propre ligne (`valuesUnknown`) : elles ne disent pas « parts égales » deux fois.
-  const basis = recipe.by_goals ? [texts.byGoals] : recipe.values_unknown ? [] : [texts.equalShares]
+  // Des valeurs inconnues ont leur propre ligne (`valuesUnknown`) : elles ne disent pas « parts égales » deux fois. Un partage posé à la
+  // main non plus : « parts égales » se lirait comme le partage, que les comptes de chacun disent déjà.
+  const basis = recipe.by_goals ? [texts.byGoals] : recipe.values_unknown || recipe.split !== null ? [] : [texts.equalShares]
   const labels = [...basis, recipe.weighed_g === null ? texts.estimated : texts.weighed]
 
   return (
@@ -131,13 +132,11 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
   )
 }
 
-const isFilled = (weights: readonly number[]): weights is readonly [number, ...number[]] => weights.length > 0
-
-/** « 2 × 310 g », « 255 g » ; « 266 g + 268 g » quand le gramme de reste rend deux barquettes inégales. */
-function weightsOf([first, ...others]: readonly [number, ...number[]]): string {
-  return others.every((weight) => weight === first)
-    ? texts.same(others.length + 1, grams(first))
-    : [first, ...others].map(grams).join(' + ')
+/** « 2 × 310 g », « 255 g » ; « 266 g + 268 g », « 10 × 36 g + 29 × 35 g » quand le gramme de reste rend des barquettes inégales. */
+function weightsOf(weights: readonly number[]): string {
+  const counts = new Map<number, number>()
+  for (const weight of weights) counts.set(weight, (counts.get(weight) ?? 0) + 1)
+  return [...counts].map(([weight, count]) => texts.same(count, grams(weight))).join(' + ')
 }
 
 interface DishWeighingProps {

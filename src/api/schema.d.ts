@@ -1589,7 +1589,7 @@ export interface paths {
         get: operations["get_cooking_crew"];
         /**
          * Poser qui cuisine, avec quoi
-         * @description Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: "v<version>"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue.
+         * @description Avant la cuisine (menu, courses ou prête) : un à quatre cuisiniers, un membre du foyer (`person_id`) ou un prénom (`name`), et les appareils du catalogue avec leurs places. L'équipage posé remplace le précédent et oublie le plan. `If-Match: "v<version>"` porte la version lue ; version périmée : `412`. Reposer l'équipage déjà posé rend `200` quelle que soit la version. `Idempotency-Key` obligatoire. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée ; `409 cuisinier_hors_du_foyer` pour une personne qui n'est pas du foyer ; `422 equipage_invalide` pour une personne deux fois, un prénom blanc ou un appareil hors catalogue ; `422 prenom_deja_la` pour un invité qui porte le prénom d'un autre cuisinier de l'équipage, membre ou invité (sans casse ni accents).
          */
         put: operations["set_cooking_crew"];
         post?: never;
@@ -3431,7 +3431,7 @@ export interface paths {
         put?: never;
         /**
          * Inviter une personne dans mon foyer par mail
-         * @description L'hôte saisit le prénom et l'adresse de l'invité : le lien part par mail APRÈS la réponse (`mail.state` vaut `queued`, le front relit la liste). Le jeton n'est dans aucune réponse. Un rejeu (même `Idempotency-Key`) rend la même réponse sans le prénom ni l'adresse (`null`) et n'envoie rien. Dix invitations par 24 h glissantes pour le foyer, révoquées comprises (`429 quota_invitations` avec `Retry-After`). Un seul lien en attente par adresse (`409 invitation_deja_en_attente`). Aucune vérification qu'un compte existe pour cette adresse.
+         * @description L'hôte saisit le prénom et l'adresse de l'invité : le lien part par mail APRÈS la réponse (`mail.state` vaut `queued`, le front relit la liste). Le jeton n'est dans aucune réponse. Un rejeu (même `Idempotency-Key`) rend la même réponse sans le prénom ni l'adresse (`null`) et n'envoie rien. Dix invitations par 24 h glissantes pour le foyer, révoquées comprises (`429 quota_invitations` avec `Retry-After`). Un seul lien en attente par adresse (`409 invitation_deja_en_attente`). L'adresse de l'hôte est refusée (`422 invitation_a_soi_meme`) : il ne peut pas rejoindre son propre foyer. Aucune vérification qu'un compte existe pour une autre adresse.
          */
         post: operations["create_my_invitation"];
         delete?: never;
@@ -4459,7 +4459,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue. Une ligne sans `quantity` ni `unit`, `food_id` donné ou non, prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -5156,7 +5156,10 @@ export interface components {
              * @enum {string}
              */
             mode: "finish" | "on_account" | "whole_month" | "not_started";
-            /** Note */
+            /**
+             * Note
+             * @description Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.
+             */
             note: ("awaiting_both_transfers" | "missing_other_transfer" | "other_paid_missing_mine" | "both_received_covered") | null;
             /**
              * Partial
@@ -7938,6 +7941,11 @@ export interface components {
              */
             others_todo: components["schemas"]["OtherTodo"][];
             progress: components["schemas"]["Progress"];
+            /**
+             * Replanning
+             * @description Vrai tant qu'un recalcul du plan attend ou tourne : `finish_at` et les étapes sont alors celles du plan d'avant, la nouvelle fin arrive à une lecture suivante.
+             */
+            replanning: boolean;
             /**
              * Server Now
              * Format: date-time
@@ -13475,7 +13483,7 @@ export interface components {
             id: string;
             /**
              * Name
-             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
+             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés, avec une majuscule s'il n'en porte aucune : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
              */
             name: string;
             /** @description Sans quantité dite, la ligne n'en porte pas (« du sopalin »). */
@@ -13688,11 +13696,6 @@ export interface components {
              * @constant
              */
             kind: "not_freezable";
-            /**
-             * Known
-             * @description `true` : la recette ne se congèle pas ; `false` : on ne sait pas si elle se congèle.
-             */
-            known: boolean;
             /**
              * Recipe Id
              * Format: uuid
@@ -15102,6 +15105,11 @@ export interface components {
              * @description En degrés Celsius.
              */
             temperature: number | null;
+            /**
+             * Text
+             * @description Le geste écrit dans la recette, celui de sa première étape d'origine pour une étape fusionnée ; nul pour une étape que le plan ajoute, ou dont l'étape de recette n'est plus.
+             */
+            text: string | null;
         };
         /** PlanTimeline */
         PlanTimeline: {
@@ -16725,6 +16733,11 @@ export interface components {
              * @enum {string}
              */
             kind: "plan" | "review" | "leftover" | "leftover_rule";
+            /**
+             * New Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.
+             */
+            new_shortfalls: components["schemas"]["ManqueDEcheance"][];
             /**
              * New Transfers
              * @description Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).
@@ -21314,6 +21327,11 @@ export interface components {
             received: components["schemas"]["Montant"];
             /** Received On */
             received_on: string | null;
+            /**
+             * Reminded Today
+             * @description Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.
+             */
+            reminded_today: boolean;
             /**
              * Seat Id
              * Format: uuid

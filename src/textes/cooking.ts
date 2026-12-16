@@ -125,6 +125,8 @@ export const cooking = {
   stage: { menu: 'Menu', shopping: 'Courses', cooking: 'Cuisine', storing: 'Rangement' } satisfies Record<Stage, string>,
   stageStatus: { done: 'faite', current: 'en cours', upcoming: 'à venir' },
   backToWorld: 'Retour à Cuisiner',
+  /** L'adresse d'une session que l'API ne trouve pas. */
+  gone: { title: 'Session introuvable', help: 'Cette session n’existe plus.' },
   /** Une étape dont l'écran n'est pas encore construit. */
   stepSoon: 'Cet écran arrive bientôt.',
   /** Le nom de la session dans la cuisine rouverte sans réseau, avant que la session se lise. */

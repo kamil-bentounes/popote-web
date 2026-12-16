@@ -51,6 +51,7 @@ export const planStep = (step_id: string, overrides: Partial<TimelineStep> = {})
   recipe_ids: [],
   start_min: 0,
   temperature: null,
+  text: null,
   ...overrides,
 })
 
