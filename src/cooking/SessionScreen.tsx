@@ -43,9 +43,10 @@ export function SessionScreen() {
   // Lue par la route avant l'écran, sauf dans la cuisine rouverte sans réseau.
   const session = useQuery(sessionOptions(id)).data
   const reopened = route.useRouteContext({
-    select: ({ reopenedKitchen }) => (reopenedKitchen?.session === id ? reopenedKitchen.kitchen : null),
+    select: ({ reopenedKitchen }) => (reopenedKitchen?.session === id ? reopenedKitchen : null),
   })
-  const state = session?.state ?? reopened?.session_state ?? 'cancelled'
+  const state = session?.state ?? reopened?.kitchen.session_state ?? 'cancelled'
+  const labels = session ?? reopened?.labels
   const page = useChildMatches({ select: (matches) => PAGE_OF_ROUTE[matches[0]?.routeId ?? ''] ?? null })
 
   if (!isStaged(state) || page === null || !pageShows(page, state)) return <GoTo id={id} destination={destinationOf(state)} />
@@ -56,7 +57,7 @@ export function SessionScreen() {
         <Link to="/cuisiner" aria-label={texts.backToWorld} className={BACK}>
           <Fleche className="size-5 rotate-180" />
         </Link>
-        <h1 className="sr-seul">{session === undefined ? texts.kitchenOffline : sessionName(session)}</h1>
+        <h1 className="sr-seul">{labels == null ? texts.kitchenOffline : sessionName(labels)}</h1>
         <SessionStages id={id} state={state} />
       </header>
       <Outlet />

@@ -25,10 +25,15 @@ export const kitchen = {
   },
   finish: (time: string) => `Fin vers ${time}`,
   /** Ce que fait l'autre : « Léa : rince le riz ». Proposé : quand il n'a pas de carte. */
-  other: (name: string, gesture: string) => `${name}\u202f: ${gesture}`,
-  otherWaiting: (name: string) => `${name}\u202f: rien pour l’instant`,
-  /** Un autre cuisinier, dans la cuisine rouverte sans réseau : aucun prénom n'est gardé sur l'appareil (§ 19). */
-  otherCook: 'L’autre cuisinier',
+  other: (name: string, gesture: string) => `${capitalized(name)}\u202f: ${gesture}`,
+  otherWaiting: (name: string) => `${capitalized(name)}\u202f: rien pour l’instant`,
+  /**
+   * Un autre cuisinier, dans la cuisine rouverte sans réseau : aucun prénom n'est gardé sur l'appareil (§ 19). Sans majuscule, comme
+   * « quelqu’un » : « À l’autre cuisinier » ; une phrase qui commence par un nom le capitalise.
+   */
+  otherCook: 'l’autre cuisinier',
+  /** Un cuisinier d'un autre compte, qui n'est plus du foyer. */
+  someone: 'quelqu’un',
 
   yours: 'À toi',
   /** Proposé : la carte d'un autre cuisinier, sur cet écran. */
@@ -39,7 +44,7 @@ export const kitchen = {
   /** Proposé : une étape de recette sans texte (la recette n'en écrit pas). */
   untitledStep: 'Une étape sans texte',
   /** La région `status` : ce qu'un lecteur d'écran entend quand la carte change. */
-  announced: (owner: string, gesture: string) => `${owner}\u202f: ${gesture}`,
+  announced: (owner: string, gesture: string) => `${capitalized(owner)}\u202f: ${gesture}`,
 
   /** Le dos de la carte (proposé : le nom du bouton et ses titres) ; une carte d'un autre se nomme par lui. */
   flip: (name: string | null) => (name === null ? 'Retourner la carte' : `Retourner la carte de ${name}`),
@@ -57,7 +62,7 @@ export const kitchen = {
   waiting: {
     timer: (title: string, minutes: string): Phrase => ({ strong: NOTHING, after: ` Encore ${minutes} pour ${quoted(title)}.` }),
     ringing: (title: string): Phrase => ({ strong: NOTHING, after: ` Le minuteur de ${quoted(title)} sonne.` }),
-    cook: (name: string): Phrase => ({ strong: NOTHING, after: ` ${name} s’en occupe.` }),
+    cook: (name: string): Phrase => ({ strong: NOTHING, after: ` ${capitalized(name)} s’en occupe.` }),
     alone: { strong: NOTHING } satisfies Phrase,
     /** Proposé : hors de l'équipage, ou parti (« Je m'en vais »). */
     away: { strong: 'Tu n’es pas en cuisine.' } satisfies Phrase,
@@ -147,7 +152,7 @@ export const kitchen = {
   leave: 'Je m’en vais',
   /** Hors de « … » : parti, qui tient le téléphone revient. */
   arrive: ARRIVE,
-  leaves: (name: string) => `${name} s’en va`,
+  leaves: (name: string) => `${capitalized(name)} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
     return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'pris')}`
@@ -171,7 +176,7 @@ export const kitchen = {
       strong: 'Personne n’est en cuisine\u202f:',
       after: ` un cuisinier dit d’abord ${quoted(ARRIVE)}.`,
     } satisfies Phrase,
-    taken: (name: string): Phrase => ({ strong: `${name} l’a déjà prise.` }),
+    taken: (name: string): Phrase => ({ strong: `${capitalized(name)} l’a déjà prise.` }),
     /** Proposé : l'étape n'est plus dans ce que l'écran voit des autres. */
     takenUnknown: { strong: 'Elle est déjà prise.' } satisfies Phrase,
     finishMoved: (time: string): Phrase => ({ strong: `Fin vers ${time}`, after: ' maintenant.' }),
@@ -192,7 +197,7 @@ export const kitchen = {
     }),
     /** Proposé : « Je refais le plan. » quand d'autres restent. */
     left: (name: string, alone: boolean): Phrase => ({
-      strong: `${name} s’en va\u202f?`,
+      strong: `${capitalized(name)} s’en va\u202f?`,
       after: alone ? ' Je refais le plan pour toi seul.' : ' Je refais le plan.',
     }),
     /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
@@ -419,7 +424,7 @@ export const kitchen = {
     refused: { strong: 'Le micro est refusé.', after: ' Autorise-le dans les réglages du navigateur, ou fais-le au doigt.' } satisfies Phrase,
     failed: { strong: 'Je n’ai pas pu écouter.', after: ' Réessaie, ou fais-le au doigt.' } satisfies Phrase,
     /** Un seul appareil écoute par session (§ 11.5, critère 52) : la phrase de la spec, et sa variante proposée quand c'est le mien. */
-    taken: (name: string): Phrase => ({ strong: `${name} écoute déjà sur son téléphone.` }),
+    taken: (name: string): Phrase => ({ strong: `${capitalized(name)} écoute déjà sur son téléphone.` }),
     takenByMe: { strong: 'Tu écoutes déjà sur un autre appareil.' } satisfies Phrase,
     /** Une fiche sans parts donne sa quantité écrite, sans échelle. */
     quantity: (quantity: string, servings: number | null): Phrase => ({

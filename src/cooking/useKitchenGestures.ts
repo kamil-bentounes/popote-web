@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { sessionOptions } from '../api/ressources/cooking'
 import { resumeSession } from '../api/ressources/cooking-end'
 import {
   cancelDone,
@@ -201,7 +202,9 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     const mine = queryClient.getQueryData(kitchenOptions(id, null).queryKey)
     if (owner === null || mine === undefined) return
     const now = Date.now()
-    const gestures = keptGestures()
+    const before = queryClient.getQueryData(keptKitchenOptions(id).queryKey)
+    const gestures = gesturesOf(before)
+    const session = queryClient.getQueryData(sessionOptions(id).queryKey)
     const kept: KeptKitchen = {
       ...owner,
       session: id,
@@ -209,6 +212,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       readOn: now - (performance.now() - mine.readAt),
       ...gestures,
       ...change(gestures),
+      // Rouverte sans réseau, la session ne se lit pas : ses noms restent ceux de la dernière fois.
+      labels: session ?? (before != null && sameOwner(before, owner) ? (before.labels ?? null) : null),
       savedOn: now,
     }
     queryClient.setQueryData(keptKitchenOptions(id).queryKey, kept)
