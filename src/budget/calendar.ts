@@ -77,6 +77,9 @@ export function nextMonth(month: string): string {
 
 export const dayOfMonth = (day: string): number => civilDay(day).getUTCDate()
 
+/** Le numéro d'un mois de l'API, de 1 à 12 : `2026-12` → 12. */
+export const monthNumber = (month: string): number => civilMonth(month).getUTCMonth() + 1
+
 /** « 1er décembre », « 15 décembre » */
 export function formatFirstDay(day: string): string {
   const number = dayOfMonth(day)
