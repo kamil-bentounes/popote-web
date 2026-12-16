@@ -22,6 +22,7 @@ afterAll(() => serveur.close())
 
 const KEY = expect.stringMatching(/^"[0-9a-f-]{36}"$/)
 const ELECTRICITY = '00000000-0000-4000-8000-0000000000e2'
+const CONDO = '00000000-0000-4000-8000-0000000000e3'
 const MOBILE = '00000000-0000-4000-8000-0000000000e4'
 const HEALTH = '00000000-0000-4000-8000-0000000000e5'
 
@@ -116,7 +117,8 @@ describe('Les charges à deux dans les réglages', () => {
     await changes(user, 'Logement', 'Électricité 60 €, à deux, cochée', 'Électricité', '65')
     await waitFor(() => expect(plain(note().textContent)).toContain('C’est proposé à Léa.'))
     expect(charges(api)).toEqual([{ method: 'PATCH', path: `/budget/charges/${ELECTRICITY}`, ifMatch: '"v1"', key: KEY, body: { amount: euros(6_500) } }])
-    await waitFor(() => expect(settingText('Charges à deux')).toContain('3 charges, 1 075 € par mois'))
+    // Tant que Léa n'a rien dit, le dernier budget accepté vaut (§ 12.1) : le total relu est celui qui est proposé.
+    await waitFor(() => expect(settingText('Charges à deux')).toContain('Proposé : 3 charges, 1 075 € par mois'))
     expect(settingText('Charges à deux')).toContain('En attente de Léa')
     expect(within(setting('Charges à deux')).queryByRole('region')).not.toBeInTheDocument()
     expect(within(setting('Charges à deux')).queryByRole('button', { name: 'Charges à deux' })).not.toBeInTheDocument()
@@ -161,6 +163,7 @@ describe('Les charges à deux dans les réglages', () => {
     await changes(user, 'Logement', 'Électricité 60 €, à deux, cochée', 'Électricité', '65')
     await waitFor(() => expect(pill('Logement', 'Électricité 65 €, à deux, cochée')).toHaveFocus())
     await waitFor(() => expect(settingText('Charges à deux')).toContain('3 charges, 1 075 € par mois'))
+    expect(settingText('Charges à deux')).not.toContain('Proposé')
     expect(api.current.proposal).toBeNull()
     noNote()
   })
@@ -194,6 +197,34 @@ describe('Les charges à deux dans les réglages', () => {
     expect(settingText('Charges à deux')).toContain('3 charges, 1 070 € par mois')
     expect(api.setup.charges.find((said) => said.id === ELECTRICITY)?.amount).toEqual(euros(6_000))
   })
+  it('proposée par Léa, la ligne dit le total proposé, pas un total qui vaudrait déjà', async () => {
+    const setup = posedSetup()
+    const charges = setup.charges.map((said) => (said.id === ELECTRICITY ? { ...said, amount: euros(6_500), monthly: euros(6_500), version: 2 } : said))
+    const changed = { ...setup, charges, totals: { ...setup.totals, shared: euros(107_500) } }
+    await opens({ setup: changed, current: { proposal: proposal({ author_seat_id: LEA_SEAT, author_name: 'Léa', i_am_author: false, changes: [{ type: 'charge_changed', charge_id: ELECTRICITY }] }), last_answered: null } })
+    expect(settingText('Charges à deux')).toContain('Proposé : 3 charges, 1 075 € par mois')
+    expect(settingText('Charges à deux')).toContain('En attente de ta réponse')
+  })
+
+  it('une proposition qui ne touche pas aux charges laisse leur total tel quel', async () => {
+    await opens({ current: { proposal: proposal({ author_seat_id: LEA_SEAT, author_name: 'Léa', i_am_author: false }), last_answered: null } })
+    expect(settingText('Charges à deux')).toContain('3 charges, 1 070 € par mois')
+    expect(settingText('Charges à deux')).not.toContain('Proposé')
+  })
+
+  it('proposée depuis un autre onglet (409 proposition_en_cours) : la ligne relit les charges et dit le total proposé', async () => {
+    const { api, user } = await opens()
+    await opensShared(user)
+    // Dans un autre onglet, Sam vient de proposer la copropriété à 110 € par trimestre : le plan la porte déjà.
+    const charges = api.setup.charges.map((said) => (said.id === CONDO ? { ...said, amount: euros(11_000), monthly: euros(3_667), version: 2 } : said))
+    api.setup = { ...api.setup, charges, plan_version: 8, totals: { ...api.setup.totals, shared: euros(104_667) } }
+    api.current = { proposal: proposal({ changes: [{ type: 'charge_changed', charge_id: CONDO }] }), last_answered: null }
+    await changes(user, 'Logement', 'Électricité 60 €, à deux, cochée', 'Électricité', '65')
+    await waitFor(() => expect(settingText('Charges à deux')).toContain('Proposé : 3 charges, 1 046,67 € par mois'))
+    expect(settingText('Charges à deux')).toContain('En attente de Léa')
+    expect(api.setup.charges.find((said) => said.id === ELECTRICITY)?.amount).toEqual(euros(6_000))
+  })
+
   it('Léa a changé la charge juste avant (412) : Popote le dit, sa proposition se montre et la ligne attend', async () => {
     const { api, user } = await opens()
     await opensShared(user)

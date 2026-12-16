@@ -86,8 +86,14 @@ export function ThemeCard({
     }
     const pill = open && checked.find((other) => other.charge.id === open.id)
     if (!pill) return undefined
-    // Dite dans un autre thème, la charge y reste : rouverte ici, elle ne redemande pas « loyer, ou crédit ? ».
-    return { kind: 'edit', charge: pill.charge, credit: pill.pastille === null || pill.elsewhere ? null : loanOf(catalog, pill.pastille) }
+    // Dite dans un autre thème, la charge y reste : rouverte ici, elle ne redemande pas « loyer, ou crédit ? », et une autre se pose là-bas.
+    const here = pill.pastille === null || pill.elsewhere ? null : pill.pastille
+    return {
+      kind: 'edit',
+      charge: pill.charge,
+      credit: here === null ? null : loanOf(catalog, here),
+      pastille: here !== null && pastilles.some((placed) => placed.pastille.code === here.code) ? here : null,
+    }
   })()
   // Notée plus tard, une écriture ne ferme que sa ligne : si l'on en a ouvert une autre entre-temps, elle reste ouverte.
   const openNow = useRef(open)
@@ -150,6 +156,9 @@ export function ThemeCard({
             setup={setup}
             writes={writes}
             onDone={done(open as OpenKey, opened.kind === 'new' ? `pill:${opened.pastille.code}` : emptyPill(opened.charge))}
+            onAnother={() => {
+              if (opened.kind === 'edit' && opened.pastille) setOpen({ kind: 'new', code: opened.pastille.code })
+            }}
           />
         </div>
       )}

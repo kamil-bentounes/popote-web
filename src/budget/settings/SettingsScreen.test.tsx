@@ -255,6 +255,18 @@ describe('Une proposition ouverte', () => {
     return { ...setup, places: [seat({ ...setup.places[0], income: euros(280_000) }), setup.places[1]!] }
   }
 
+  it('les lignes que le plan porte déjà proposées le disent : le revenu, et les parts qui en suivent ; pas les charges', async () => {
+    const { unmount } = await opens({ setup: proposed(), current: mine() })
+    expect(settingText('Revenus')).toContain('Proposé : 2 800 € et 1 400 € nets par mois')
+    await waitFor(() => expect(settingText('Partage')).toMatch(/Proposé : Selon les revenus : Sam \d+ %, Léa \d+ %/))
+    expect(settingText('Charges à deux')).not.toContain('Proposé')
+    unmount()
+    // Moitié-moitié ne suit pas les revenus : les parts restent celles qui valent.
+    await opens({ setup: { ...proposed(), share_rule: 'half' }, current: mine() })
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
+    expect(settingText('Partage')).not.toContain('Proposé')
+  })
+
   it('« Retirer ma proposition » la retire, avec une clé : le dernier budget accepté revient, le focus sur la liste, et le revenu se change à nouveau', async () => {
     const { api, user, container } = await opens({ setup: proposed(), current: mine() })
     expect(settingText('Revenus')).toContain('En attente de Léa')
@@ -649,6 +661,14 @@ describe('Le partage', () => {
     await confirm(user)
     await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
     noNote()
+  })
+
+  it('une règle proposée se dit proposée, et laisse les revenus tels quels', async () => {
+    const change: ProposedChange = { type: 'share_rule', before: { rule: 'income', custom_bps: null }, after: { rule: 'half', custom_bps: null } }
+    await opens({ setup: posedSetup({ share_rule: 'half' }), current: { proposal: proposal({ changes: [change] }), last_answered: null } })
+    await waitFor(() => expect(settingText('Partage')).toContain('Proposé : Moitié-moitié : Sam 50 %, Léa 50 %'))
+    expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
+    expect(settingText('Revenus')).not.toContain('Proposé')
   })
 
   it('attend tant qu’une proposition est ouverte', async () => {

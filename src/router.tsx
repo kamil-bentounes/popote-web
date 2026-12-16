@@ -50,6 +50,8 @@ declare module '@tanstack/history' {
     fromFridge?: boolean
     /** Le détail d'un jour s'est ouvert depuis la semaine : sur PC, refermer son panneau revient en arrière. */
     fromWeek?: boolean
+    /** « Inventer une recette » s'est ouvert depuis la liste des recettes : son retour y revient, recherche et filtres compris. */
+    fromRecipes?: boolean
     /** « Oui, place-les » vient d'être dit à la fin du rangement : la semaine propose le placement sans reposer la question. */
     placePortions?: boolean
     /** Ce que l'invention, puis chaque ajustement, ont dit de la recette du brouillon : sa demande (« Autre idée »), quoi acheter. */

@@ -1,9 +1,11 @@
+import type { Ref } from 'react'
 import { classes } from '../../ui/classes'
 
 /**
  * Un choix parmi quelques-uns (la périodicité, le mois, la règle du partage, le thème) : des boutons radio, dessinés comme des
  * pastilles, en une ligne, en colonnes (`columns`, les mois) ou sur plusieurs lignes (`wrap`, des noms longs). La légende se cache
- * (`hiddenLegend`) quand la carte dit déjà la question : un lecteur d'écran l'entend quand même.
+ * (`hiddenLegend`) quand la carte dit déjà la question : un lecteur d'écran l'entend quand même. `ref` tient le bouton par où le
+ * focus entre dans le groupe : celui choisi, sinon le premier.
  */
 export function Choices<Value extends string | number>({
   legend,
@@ -15,6 +17,7 @@ export function Choices<Value extends string | number>({
   columns = false,
   wrap = false,
   hiddenLegend = false,
+  ref,
 }: {
   legend: string
   name: string
@@ -25,7 +28,9 @@ export function Choices<Value extends string | number>({
   columns?: boolean
   wrap?: boolean
   hiddenLegend?: boolean
+  ref?: Ref<HTMLInputElement>
 }) {
+  const entry = options.some((option) => option.value === value) ? value : options[0]?.value
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className={hiddenLegend ? 'sr-seul' : 'mb-1 text-libelle font-extrabold'}>{legend}</legend>
@@ -38,7 +43,7 @@ export function Choices<Value extends string | number>({
               option.value === value ? 'bg-jaune' : 'bg-papier',
             )}
           >
-            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-seul" />
+            <input ref={option.value === entry ? ref : undefined} type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-seul" />
             {option.text}
           </label>
         ))}
