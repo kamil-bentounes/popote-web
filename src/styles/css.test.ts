@@ -208,6 +208,9 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     // Le dépassement de l'objectif (« Aujourd'hui », § 4.4) : la jauge pleine se hachure de rouge, comme `.rail i.trop` du prototype.
     '.jauge--trop > i { background-image: repeating-linear-gradient(-55deg, var(--color-erreur) 0 10px, var(--color-tomate) 10px 20px) }',
     // Le suivi (F13) : le remplissage d'une étape est un élément, et une étape faite montre une coche (jamais la couleur seule).
+    // L'étape manquée du suivi (une invitation échue) : le système n'a que des étapes faites ou à venir.
+    '.suivi > li[data-manquee] { color: var(--color-erreur) }',
+    '.suivi > li[data-manquee] i { background-image: repeating-linear-gradient(-55deg, var(--color-tomate-pale) 0 6px, var(--color-papier) 6px 12px) }',
     '.suivi .suivi-remplit { display: block; height: 100%; background: var(--color-menthe) }',
     '.suivi .icone { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px }',
     // Les signes SVG (F13), qui remplacent les glyphes ✕ ✓ → : couleur et taille viennent du contexte.
