@@ -28,6 +28,7 @@ export function transfer(overrides: Partial<BudgetTransfer> = {}): BudgetTransfe
     announced_source: null,
     received: euros(69_100),
     received_on: '2026-11-02',
+    reminded_today: false,
     shortfalls: [],
     ...overrides,
   }

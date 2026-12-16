@@ -2106,7 +2106,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -3431,7 +3431,7 @@ export interface paths {
         put?: never;
         /**
          * Inviter une personne dans mon foyer par mail
-         * @description L'hôte saisit le prénom et l'adresse de l'invité : le lien part par mail APRÈS la réponse (`mail.state` vaut `queued`, le front relit la liste). Le jeton n'est dans aucune réponse. Un rejeu (même `Idempotency-Key`) rend la même réponse sans le prénom ni l'adresse (`null`) et n'envoie rien. Dix invitations par 24 h glissantes pour le foyer, révoquées comprises (`429 quota_invitations` avec `Retry-After`). Un seul lien en attente par adresse (`409 invitation_deja_en_attente`). Aucune vérification qu'un compte existe pour cette adresse.
+         * @description L'hôte saisit le prénom et l'adresse de l'invité : le lien part par mail APRÈS la réponse (`mail.state` vaut `queued`, le front relit la liste). Le jeton n'est dans aucune réponse. Un rejeu (même `Idempotency-Key`) rend la même réponse sans le prénom ni l'adresse (`null`) et n'envoie rien. Dix invitations par 24 h glissantes pour le foyer, révoquées comprises (`429 quota_invitations` avec `Retry-After`). Un seul lien en attente par adresse (`409 invitation_deja_en_attente`). L'adresse de l'hôte est refusée (`422 invitation_a_soi_meme`) : il ne peut pas rejoindre son propre foyer. Aucune vérification qu'un compte existe pour une autre adresse.
          */
         post: operations["create_my_invitation"];
         delete?: never;
@@ -4459,7 +4459,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue. Une ligne sans `quantity` ni `unit`, `food_id` donné ou non, prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Une étape neuve ou réécrite se lit comme une étape lue : ce que son texte dit (durée, nature, appareil, température) remplit ce qui est laissé vide ou tel que lu. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -4598,7 +4598,7 @@ export interface paths {
         };
         /**
          * Les recettes du foyer
-         * @description Le catalogue (sauf ce que le foyer a remplacé) et les recettes du foyer ; « Plus jamais » en sort, sauf avec `mine`. `q` cherche chaque mot, sans accent ni casse, dans le titre ou les ingrédients : l'ordre est alors le nombre de mots trouvés dans le titre, puis le titre. Sans `q` : les aimées, puis les jamais essayées, puis le reste ; par temps actif (inconnu à la fin), puis titre. Les filtres se cumulent. Dix recettes par page au plus.
+         * @description Le catalogue (sauf ce que le foyer a remplacé) et les recettes du foyer ; « Plus jamais » en sort, sauf avec `mine`, qui la garde même venue du catalogue. `q` cherche chaque mot, sans accent ni casse, dans le titre ou les ingrédients, et au singulier un mot qui finit par s ou x (« oeufs » trouve « 1 oeuf ») ; l'ordre est alors le nombre de mots trouvés dans le titre, puis le titre. Sans `q` : les aimées, puis les jamais essayées, puis le reste ; par temps actif (inconnu à la fin), puis titre. Les filtres se cumulent. Dix recettes par page au plus.
          */
         get: operations["list_recipes"];
         put?: never;
@@ -5156,7 +5156,10 @@ export interface components {
              * @enum {string}
              */
             mode: "finish" | "on_account" | "whole_month" | "not_started";
-            /** Note */
+            /**
+             * Note
+             * @description Du 1er au 5 avec une banque, les virements reçus ; en mode `finish`, le virement du mois qui manque encore. Nulle sinon.
+             */
             note: ("awaiting_both_transfers" | "missing_other_transfer" | "other_paid_missing_mine" | "both_received_covered") | null;
             /**
              * Partial
@@ -13475,7 +13478,7 @@ export interface components {
             id: string;
             /**
              * Name
-             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
+             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés, avec une majuscule s'il n'en porte aucune : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
              */
             name: string;
             /** @description Sans quantité dite, la ligne n'en porte pas (« du sopalin »). */
@@ -14256,6 +14259,11 @@ export interface components {
              * @enum {string}
              */
             measure: "mass" | "count";
+            /**
+             * Volume
+             * @description Tout ce qui est compté au placard l'est en volume : `before`, `after` et la correction sont alors des millilitres (la liste compte un millilitre pour un gramme).
+             */
+            volume: boolean;
         };
         /** PantryLine */
         PantryLine: {
@@ -15092,6 +15100,11 @@ export interface components {
              * @description En degrés Celsius.
              */
             temperature: number | null;
+            /**
+             * Text
+             * @description Le geste écrit dans la recette, celui de sa première étape d'origine pour une étape fusionnée ; nul pour une étape que le plan ajoute, ou dont l'étape de recette n'est plus.
+             */
+            text: string | null;
         };
         /** PlanTimeline */
         PlanTimeline: {
@@ -16715,6 +16728,11 @@ export interface components {
              * @enum {string}
              */
             kind: "plan" | "review" | "leftover" | "leftover_rule";
+            /**
+             * New Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux `new_transfers` de ce mois-là ; vide avec eux.
+             */
+            new_shortfalls: components["schemas"]["ManqueDEcheance"][];
             /**
              * New Transfers
              * @description Ceux que la proposition donnerait ; vide une fois répondue, et pour une hausse du point (`shortfall` : ses `shares` s'ajoutent au virement visé).
@@ -21304,6 +21322,11 @@ export interface components {
             received: components["schemas"]["Montant"];
             /** Received On */
             received_on: string | null;
+            /**
+             * Reminded Today
+             * @description Vrai si « Lui rappeler » est déjà parti aujourd'hui (jour de Paris) pour ce virement : un seul rappel par jour, le suivant est refusé (`429 rappel_deja_envoye`). Faux pour une prévision.
+             */
+            reminded_today: boolean;
             /**
              * Seat Id
              * Format: uuid

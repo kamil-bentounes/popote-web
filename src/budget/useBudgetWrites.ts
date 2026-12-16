@@ -42,7 +42,7 @@ const STALE_CODES: ReadonlySet<string> = new Set(['virement_perime', 'plan_perim
 
 const transferOf = (state: BudgetState, id: string) => [...state.transfers, ...state.next_transfers].find((transfer) => transfer.id === id)
 
-/** Vrai si le budget relu porte déjà ce que l'écriture voulait. Un rappel ne laisse aucune trace dans B1 : il ne se vérifie pas. */
+/** Vrai si le budget relu porte déjà ce que l'écriture voulait. */
 export function holds(state: BudgetState, write: BudgetWrite): boolean {
   switch (write.kind) {
     case 'declare': {
@@ -67,7 +67,7 @@ export function holds(state: BudgetState, write: BudgetWrite): boolean {
     case 'acknowledge':
       return state.bubble?.situation !== 'proposal_refused' || state.bubble.proposal_id !== write.proposalId
     case 'remind':
-      return false
+      return transferOf(state, write.transferId)?.reminded_today === true
   }
 }
 
@@ -86,14 +86,8 @@ async function send(write: BudgetWrite): Promise<void> {
       await retractTransfer(write.transferId, write.transferVersion, write.key)
       return
     case 'remind':
-      try {
-        await remindTransfer(write.transferId, write.key)
-        return
-      } catch (error) {
-        // Un rappel est déjà parti aujourd'hui : il n'y en a qu'un par jour, celui-là suffit.
-        if (error instanceof ErreurApi && error.code === 'rappel_deja_envoye') return
-        throw error
-      }
+      await remindTransfer(write.transferId, write.key)
+      return
     case 'claim':
       await attributeTransfer(write.operationId, write.seatId, write.key)
       return
@@ -128,7 +122,7 @@ export function useBudgetWrites() {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [failure, setFailure] = useState<Failure | null>(null)
-  // Ce que B1 ne dit pas : le rappel parti aujourd'hui.
+  // Les rappels partis de cet écran : la bulle dit « Rappel parti. » ; B1 ne dit que le rappel du jour (`reminded_today`), d'où qu'il parte.
   const [reminded, setReminded] = useState<ReadonlySet<string>>(new Set())
   const [focus, setFocus] = useState<FocusTarget | null>(null)
 
@@ -165,6 +159,13 @@ export function useBudgetWrites() {
     setFocus(focusAfter(write))
   }
 
+  // Un rappel est parti d'ailleurs depuis la lecture (une autre page, un autre appareil) : celui-ci n'est pas parti, et il n'y en a
+  // qu'un par jour. Le budget relu porte le rappel du jour, que la bulle dit.
+  const alreadyReminded = async (write: BudgetWrite) => {
+    await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
+    setFocus(focusAfter(write))
+  }
+
   const mutation = useMutation<void, Error, BudgetWrite>({
     scope: { id: SCOPE },
     retry: reessaie,
@@ -174,6 +175,7 @@ export function useBudgetWrites() {
       if (error instanceof ErreurReseau) return check(write)
       if (error instanceof ErreurApi && STALE_CODES.has(error.code ?? '')) return stale(write)
       if (write.kind === 'answer' && estRefus(error, 409, 'proposition_close')) return closed(write)
+      if (write.kind === 'remind' && estRefus(error, 429, 'rappel_deja_envoye')) return alreadyReminded(write)
       setFailure({ status: 'refused', write })
       // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.
       // « Réessayer » rejoue, lui, la demande refusée.
