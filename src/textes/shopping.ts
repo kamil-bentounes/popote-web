@@ -89,8 +89,9 @@ export const shopping = {
     taken: (quantity: string) => `${quantity} pris`,
     /** « curry + gratin » */
     recipes: (titles: string[]) => titles.join(' + '),
-    /** La spec dit « ajouté par Léa » : la liste ne nomme pas qui l'a ajouté (question posée). */
-    manual: 'ajouté à la main',
+    /** « ajouté par Léa », « ajouté par toi » (§ 9.1) ; sans nom connu, « ajouté à la main ». */
+    addedBy: (name: string | null) => (name === null ? 'ajouté à la main' : `ajouté par ${name}`),
+    addedByMe: 'ajouté par toi',
     atHome: (quantity: string) => `tu en as ${quantity}`,
     atHomeUnknown: 'tu en as, quantité inconnue',
     toResume: 'à reprendre',
@@ -135,6 +136,8 @@ export const shopping = {
     noName: 'Dis-moi quoi acheter.',
     badQuantity: 'Une quantité en chiffres, plus grande que zéro, ou rien.',
     wholePieces: 'Un nombre entier de pièces.',
+    /** « Au plus 100 000 g. » : le plafond de l'API, pour une unité. */
+    tooMuch: (limit: string) => `Au plus ${limit}.`,
   },
 
   /** § 9.3, § 9.4 : le « … » d'une ligne. « Changer de rayon », « Ne plus le remettre » et le titre du choix du rayon sont proposés. */
