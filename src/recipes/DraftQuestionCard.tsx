@@ -63,7 +63,7 @@ function shape(
   switch (question.kind) {
     case 'servings':
       return {
-        said: texts.servings,
+        said: draft.source === 'manual' ? texts.servingsToWrite : texts.servings,
         choices: question.choices.map((value) => ({
           label: String(value),
           answer: SERVINGS_ENTRY.answer(value),

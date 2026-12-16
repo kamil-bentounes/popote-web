@@ -190,8 +190,14 @@ describe('La ligne « Comptes perso »', () => {
       { id: '00000000-0000-4000-8000-0000000000b4', last4: '5678', kind: 'CACC', chosen: true },
       { id: '00000000-0000-4000-8000-0000000000b5', last4: '9999', kind: 'CACC', chosen: false },
     ] satisfies BankConnection['accounts']
-    await opens(withMine([jointConnection(), personalConnection({ accounts, state: 'expired' })]))
+    const { user } = await opens(withMine([jointConnection(), personalConnection({ accounts, state: 'expired' })]))
     await waitFor(() => expect(settingText('Comptes perso')).toContain('Tes comptes perso : •••• 1234, •••• 5678. L’accès s’est arrêté.'))
+    // Les deux comptes du passage se débranchent ensemble : la confirmation le dit au pluriel.
+    await openAccounts(user)
+    await user.click(await within(setting('Comptes perso')).findByRole('button', { name: 'Débrancher •••• 1234, •••• 5678' }))
+    expect(plain(confirmation(setting('Comptes perso')).textContent)).toContain(
+      'Débrancher ces comptes ? Je ne lis plus rien, et j’efface toutes leurs opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',
+    )
   })
 
   it('celui de Léa : « Compte perso de Léa », et rien d’autre', async () => {

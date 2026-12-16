@@ -115,7 +115,7 @@ function TasteSwitch({ name, label, hint, me }: { name: TasteKey; label: string;
 }
 
 type AllergiesStep = 'unknown' | 'consent' | 'pick'
-type FocusTarget = 'tell' | 'accept' | 'pick' | 'withdraw'
+type FocusTarget = 'tell' | 'accept' | 'pick' | 'withdraw' | 'keep'
 
 /**
  * « Mes allergies », une donnée de santé : rien ne se choisit avant l'accord explicite de la personne, qui part avec chaque
@@ -137,10 +137,13 @@ function AllergiesCard({ me }: { me: MemberFood }) {
   const card = useRef<HTMLElement>(null)
   const focusNext = useRef<FocusTarget | null>(null)
 
-  // Après chaque rendu : l'élément à atteindre n'existe qu'une fois l'étape suivante dessinée.
+  // Après chaque rendu : l'élément à atteindre n'existe qu'une fois l'étape suivante dessinée. Après « Retirer », elle attend la relecture
+  // de l'accord : la cible reste demandée jusqu'à ce qu'elle paraisse.
   useEffect(() => {
     if (focusNext.current === null) return
-    card.current?.querySelector<HTMLElement>(`[data-focus="${focusNext.current}"]`)?.focus()
+    const target = card.current?.querySelector<HTMLElement>(`[data-focus="${focusNext.current}"]`)
+    if (!target) return
+    target.focus()
     focusNext.current = null
   })
 
@@ -251,6 +254,7 @@ function AllergiesCard({ me }: { me: MemberFood }) {
                   <Button
                     variant="blanc"
                     size="petit"
+                    data-focus="keep"
                     onClick={() => {
                       focusNext.current = 'withdraw'
                       if (!withdraw.isPending) withdraw.reset()
@@ -267,6 +271,7 @@ function AllergiesCard({ me }: { me: MemberFood }) {
                 data-focus="withdraw"
                 className="lien lien--danger self-start"
                 onClick={() => {
+                  focusNext.current = 'keep'
                   setSpoken('')
                   setConfirming(true)
                 }}
@@ -299,7 +304,7 @@ function OtherCard({ member }: { member: MemberFood }) {
       <ul>
         {member.vegetarian && <li>{textes.other.vegetarian}</li>}
         {member.more_protein && <li>{textes.other.moreProtein}</li>}
-        <li>{!consented ? textes.other.unknownAllergies : named.length === 0 ? textes.other.noAllergy : textes.other.allergies(named.join(', '))}</li>
+        <li>{!consented ? textes.other.unknownAllergies : named.length === 0 ? textes.other.noAllergy : textes.other.allergies(named)}</li>
       </ul>
     </section>
   )

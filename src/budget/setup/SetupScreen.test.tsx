@@ -98,6 +98,13 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect(api.sent).toEqual([])
   })
 
+  it('le revenu que l’autre a déjà dit se lit sans redire que c’est à lui de le dire', async () => {
+    await opens(setupDraft({ places: [seat(), partnerSeat({ income_editable: false, income: euros(278_540) })] }))
+    expect(plain((income('Léa') as HTMLInputElement).value)).toBe('2 785,40 €')
+    expect(income('Léa')).toHaveAttribute('readonly')
+    expect(income('Léa')).not.toHaveAccessibleDescription()
+  })
+
   it('le revenu que l’autre a confirmé se montre tel qu’il l’a dit', async () => {
     await opens(setupDraft({ places: [seat(), partnerSeat({ income: euros(140_000), income_confirmed: true, income_editable: false })] }))
     expect(plain((income('Léa') as HTMLInputElement).value)).toBe('1 400 €')
