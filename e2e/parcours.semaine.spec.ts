@@ -109,14 +109,60 @@ async function center(element: Locator) {
 }
 
 /**
+ * Le prochain appui ou lâcher de la souris ne passe à l'appli que s'il tombe dans `element` ; tombé à côté, il est arrêté avant elle,
+ * avec ce qui le suit (le clic, le geste qui le défait), jusqu'à `lift`. Sur iPhone, WebKit fait défiler la page après coup (il
+ * révèle ce qui a pris le focus, rend le défilement qu'axe a emprunté) : entre la mesure et le geste, la page a pu bouger.
+ */
+const guardNextButton = (element: Locator) =>
+  element.evaluateHandle((expected) => {
+    const types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']
+    let verdict: 'hit' | 'miss' | null = null
+    const judge = (event: Event) => {
+      verdict ??= event.target instanceof Node && expected.contains(event.target) ? 'hit' : 'miss'
+      if (verdict === 'hit') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    for (const type of types) window.addEventListener(type, judge, true)
+    return {
+      verdict: () => verdict,
+      lift: () => {
+        for (const type of types) window.removeEventListener(type, judge, true)
+      },
+    }
+  })
+
+const GESTURE_ATTEMPTS = 5
+
+/**
+ * Appuie (`down`) ou lâche (`up`) la souris au centre de `element`, et seulement là : le geste tombé à côté est défait sans que l'appli
+ * n'en voie rien, puis rejoué. `beforeGesture` se joue la souris au-dessus de l'élément. Rend le point du geste.
+ */
+async function gestureOn(page: Page, element: Locator, button: 'down' | 'up', beforeGesture: () => Promise<void> = async () => {}) {
+  for (let attempt = 1; attempt <= GESTURE_ATTEMPTS; attempt++) {
+    const point = await center(element)
+    await page.mouse.move(point.x, point.y)
+    await beforeGesture()
+    const guard = await guardNextButton(element)
+    await page.mouse[button]()
+    await expect.poll(() => guard.evaluate((judged) => judged.verdict())).not.toBeNull()
+    const hit = (await guard.evaluate((judged) => judged.verdict())) === 'hit'
+    // Le geste inverse, arrêté lui aussi, rend la souris dans l'état où l'appli la croit encore.
+    if (!hit) await (button === 'down' ? page.mouse.up() : page.mouse.down())
+    await guard.evaluate((judged) => judged.lift())
+    await guard.dispose()
+    if (hit) return point
+  }
+  throw new Error(`la souris tombe à côté de la cible, ${GESTURE_ATTEMPTS} fois de suite`)
+}
+
+/**
  * Glisse une carte à la souris sur une cible (qui paraît à la prise de la carte) ; `whileCarried` se joue avant de la lâcher. Carte
  * en main, la page défile jusqu'à la cible, comme sous la molette : au bord de l'écran, elle serait sous la barre du bas.
  */
 async function drag(page: Page, card: Locator, target: Locator, whileCarried: () => Promise<void> = async () => {}) {
   await card.scrollIntoViewIfNeeded()
-  const start = await center(card)
-  await page.mouse.move(start.x, start.y)
-  await page.mouse.down()
+  const start = await gestureOn(page, card, 'down')
   await page.mouse.move(start.x, start.y + 20)
   await expect(target).toBeVisible()
   await target.evaluate((element) => element.scrollIntoView({ block: 'center' }))
@@ -125,10 +171,7 @@ async function drag(page: Page, card: Locator, target: Locator, whileCarried: ()
   await expect(target).toHaveAttribute('data-over')
   await whileCarried()
   // Une capture de la page entière la redimensionne et peut la faire défiler : la carte se lâche là où la cible est alors.
-  const drop = await center(target)
-  await page.mouse.move(drop.x, drop.y)
-  await expect(target).toHaveAttribute('data-over')
-  await page.mouse.up()
+  await gestureOn(page, target, 'up', () => expect(target).toHaveAttribute('data-over'))
 }
 
 test.describe('dimanche 15, 17 h 30', () => {
