@@ -9,6 +9,7 @@ import { fakeDressing, recipe } from '../test/dressing'
 import { foyerDe, LEA, LEA_ID, SAM, SAM_ID } from '../test/foyer'
 import { bubbleText as said, plain } from '../test/home'
 import { CURRY, LASAGNES } from '../test/kitchen'
+import { proposal } from '../test/placement'
 import { fakeStoring, TODAY } from '../test/storing'
 import { week } from '../test/week'
 import { shiftDay } from '../week/days'
@@ -438,13 +439,32 @@ describe('La fin (§ 12.3, § 12.5)', () => {
     return opened
   }
 
-  it('« Oui, place-les » mène à la semaine', async () => {
+  it('« Oui, place-les » mène à la semaine, qui place les parts sans reposer la question', async () => {
     const { routeur, user } = await stored()
-    server.use(http.get(`${API}/me/week`, () => HttpResponse.json(week())))
+    let proposals = 0
+    server.use(
+      http.get(`${API}/me/week`, () => HttpResponse.json(week({ bubble: { kind: 'fresh_portions', count: 10 }, fresh: { count: 10, cursor: 'c' } }))),
+      http.get(`${API}/me/placement-proposal`, () => {
+        proposals += 1
+        return HttpResponse.json(proposal())
+      }),
+    )
 
     await user.click(screen.getByRole('button', { name: 'Oui, place-les' }))
 
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/semaine'))
+    await waitFor(() => expect(proposals).toBe(1))
+  })
+
+  it('les parts rangées changent la semaine : celle qu’on avait lue avant se relit', async () => {
+    const { queryClient, user } = open()
+    queryClient.setQueryData(['week'], week())
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    await user.click(storeButton())
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(queryClient.getQueryState(['week'])?.isInvalidated).toBe(true)
   })
 
   it('« Plus tard » ramène au monde Cuisiner', async () => {

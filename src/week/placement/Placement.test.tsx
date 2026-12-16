@@ -141,6 +141,26 @@ describe('Popote place les parts (§ 5.1)', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
+  it('venue du rangement (« Oui, place-les » déjà dit), la semaine propose le placement sans reposer la question, une fois', async () => {
+    const api = placementApi()
+    const { router } = mountWeek()
+    void router.navigate({ to: '/semaine', state: { placePortions: true } })
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(api.reads).toHaveLength(1)
+    expect(router.state.location.state.placePortions).toBeUndefined()
+  })
+
+  it('venue du rangement quand plus rien n’est à placer, la semaine dit sa bulle et ne propose rien', async () => {
+    const api = placementApi({ weeks: [week({ bubble: { kind: 'all_set', next: null, covered_until: null } })] })
+    const { router } = mountWeek()
+    void router.navigate({ to: '/semaine', state: { placePortions: true } })
+
+    await waitFor(() => expect(router.state.location.state.placePortions).toBeUndefined())
+    expect(bubbleText()).not.toBe(RECAP)
+    expect(api.reads).toEqual([])
+  })
+
   it('« Ça me va » écrit la proposition telle quelle, fête la semaine prête et mène au premier jour rempli', async () => {
     const api = placementApi()
     const { user, container } = await opens({ reducedMotion: false })

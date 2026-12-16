@@ -1,6 +1,6 @@
 import type { Phrase } from './budget'
 import { formatDuration } from '../recipes/format'
-import { applianceName, capitalized, listed } from './plan'
+import { agreedWith, applianceName, capitalized, listed } from './plan'
 
 const quoted = (title: string) => `«\u00a0${title}\u00a0»`
 const ARRIVE = 'Je suis là\u202f!'
@@ -76,6 +76,8 @@ export const kitchen = {
     label: 'Un minuteur sonne',
     dring: DRING,
     out: 'Sorti',
+    /** Rien n'est à sortir d'un four qui chauffe ni d'un minuteur sans appareil : on dit qu'on a entendu. */
+    seen: 'Vu',
     plus5: '+ 5 min',
     /** « Sorti, Four · Lasagnes » : le nom commence par le mot affiché (WCAG 2.5.3). */
     of: (action: string, timer: string) => `${action}, ${timer}`,
@@ -84,7 +86,7 @@ export const kitchen = {
     takeOut: (titles: readonly string[], code: string) => `Sors ${quotedList(titles)} ${fromThe(applianceName(code).the)}.`,
     hot: (code: string) => {
       const { the, plural } = applianceName(code)
-      return `${capitalized(the)} ${plural ? 'sont chaudes' : 'est chaud'}.`
+      return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'chaud')}.`
     },
     applianceDone: (code: string) => {
       const { the, plural } = applianceName(code)
@@ -146,7 +148,7 @@ export const kitchen = {
   leaves: (name: string) => `${name} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
-    return `${capitalized(the)} ${plural ? 'sont prises' : 'est pris'}`
+    return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'pris')}`
   },
 
   /** La bulle de Popote, région `status` (proposé : son nom). */
@@ -213,7 +215,7 @@ export const kitchen = {
       leave: { strong: 'Ce départ n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       arrive: { strong: 'Ton retour n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
-      out: { strong: `${quoted('Sorti')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      out: { strong: 'L’alarme n’est pas arrêtée.', after: ' Réessaie.' } satisfies Phrase,
       plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       timer: { strong: 'Ton minuteur n’est pas lancé.', after: ' Réessaie.' } satisfies Phrase,
       pause: { strong: 'La pause n’est pas partie.', after: ' Réessaie.' } satisfies Phrase,
