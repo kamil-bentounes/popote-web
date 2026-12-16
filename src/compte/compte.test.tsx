@@ -430,6 +430,7 @@ describe('retirer une empreinte', () => {
     apiDuCompte({ empreintes: [CLE_D_ICI, CLE_PC] })
     navigateurAvecCles()
     retiensLaCle()
+    retiensLaSession()
     await keepKitchen(keptKitchen('s1'))
     let lecturesDesAppareils = 0
     serveur.use(
@@ -449,6 +450,7 @@ describe('retirer une empreinte', () => {
     expect(screen.getByRole('textbox', { name: entrer.email })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: entrer.recevoirUnCodeParMail })).toBeNull()
     expect(cleConnueIci()).toBe(false)
+    expect(sessionVueIci()).toBe(false)
     // La session est fermée : rien n'est relu avec elle, et ce qui a été lu s'en va.
     expect(lecturesDesAppareils).toBe(1)
     await waitFor(() => expect(queryClient.getQueryData(['moi'])).toBeUndefined())

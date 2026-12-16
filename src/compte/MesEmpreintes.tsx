@@ -20,6 +20,7 @@ import {
 import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { retiensLaCle } from '../entrer/empreinte'
 import { phraseDErreur } from '../etats/phrase-erreur'
+import { oublieLaSession } from '../etats/session-vue'
 import { useAnnonce } from '../etats/useAnnonce'
 import { compte as textes } from '../textes/compte'
 import { Block } from '../ui/Block'
@@ -102,6 +103,7 @@ export function MesEmpreintes() {
       }
       if (empreinte.opened_this_session) {
         await forgetEveryKitchen()
+        oublieLaSession()
         await navigate({ to: '/entrer', search: { raison: 'retiree', retour: '/compte' }, replace: true })
         queryClient.clear()
         return
