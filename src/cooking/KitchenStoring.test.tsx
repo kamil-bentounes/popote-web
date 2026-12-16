@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionOptions } from '../api/ressources/cooking'
+import { DRESSING_POLL_MS } from '../api/ressources/cooking-dressing'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { fakeDressing, recipe } from '../test/dressing'
@@ -343,7 +344,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
   })
 
-  it('sur deux téléphones : l’autre a déjà tout rangé, celui-ci montre ce qui est rangé', async () => {
+  it('sur deux téléphones : l’autre a déjà tout rangé, ce « Tout ranger » ne range rien et l’écran dit ce qui est rangé', async () => {
     const { storing, user } = open()
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
     storing.storeElsewhere()
@@ -351,8 +352,43 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
 
     await user.click(storeButton())
 
-    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    await screen.findByText(phrase('Léa a déjà tout rangé : 10 parts, cuites aujourd’hui. Je les place dans votre semaine ?'))
+    expect(screen.queryByText(/pas été pris/)).not.toBeInTheDocument()
     expect(storing.stored()).toBe(before)
+  })
+
+  it('l’autre range pendant que celui-ci choisit « Cuit le » et corrige le placard : l’écran passe à « rangé » et dit ce qui est perdu', async () => {
+    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }], uncountable: 0 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    const card = await places()
+    await within(card).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    await user.click(within(card).getByRole('radio', { name: 'Hier' }))
+    await within(card).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant mercredi pour le frigo.'))
+    const pantryCard = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(pantryCard).getByRole('button', { name: 'Voir' }))
+    await user.click(within(pantryCard).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
+    await user.clear(within(pantryCard).getByLabelText('Oignons : il en reste combien, en pièces ?'))
+    await user.type(within(pantryCard).getByLabelText('Oignons : il en reste combien, en pièces ?'), '3')
+    await user.click(within(pantryCard).getByRole('button', { name: 'Garder' }))
+
+    storing.storeElsewhere()
+    await act(() => vi.advanceTimersByTimeAsync(DRESSING_POLL_MS))
+
+    await screen.findByText(phrase('Léa a déjà tout rangé : 4 parts, cuites aujourd’hui. Je les place dans votre semaine ?'))
+    expect(screen.getByText(phrase('Ce que tu avais choisi ici (« Cuit le », placard) n’a pas été pris.'))).toBeInTheDocument()
+    expect(storages(storing)).toEqual([])
+  })
+
+  it('rangé d’un autre appareil, rien choisi ici : l’écran passe à « rangé » et dit le jour de cuisson rangé', async () => {
+    const { storing } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    storing.storeElsewhere({ by: null, cookedOn: shiftDay(TODAY, -1) })
+    await act(() => vi.advanceTimersByTimeAsync(DRESSING_POLL_MS))
+
+    await screen.findByText(phrase('Déjà tout rangé : 10 parts, cuites hier. Je les place dans votre semaine ?'))
+    expect(screen.queryByText(/pas été pris/)).not.toBeInTheDocument()
+    expect(storages(storing)).toEqual([])
   })
 
   it('l’autre change le dressage pendant « Tout ranger » : la bulle le nomme', async () => {

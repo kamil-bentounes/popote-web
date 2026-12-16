@@ -42,6 +42,7 @@ function line(overrides: Partial<DayLine> & Pick<DayLine, 'line_id' | 'label'>):
     kcal: 100,
     protein_g: 5,
     estimated: false,
+    values_unknown: false,
     entry_id: '00000000-0000-4000-8000-0000000000b1',
     line_version: 1,
     editable: true,

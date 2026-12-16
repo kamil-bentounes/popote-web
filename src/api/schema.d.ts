@@ -1426,9 +1426,29 @@ export interface paths {
         put?: never;
         /**
          * « Le four est pris »
-         * @description Rend indisponible un appareil de la session : le plan ne l'utilise plus. Un appareil déjà indisponible rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         * @description Rend indisponible un appareil de la session : le plan ne l'utilise plus, et la cuisine le dit pris (`appliances_out`) jusqu'à son retour (`POST …/appliance-returns`). La session suivante, qui s'ouvre sur les choix de celle-ci, le rallume. Un appareil déjà indisponible rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_appliance_outage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cooking-sessions/{id}/appliance-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * « Le four est libre »
+         * @description Rend à la cuisine un appareil pris (`POST …/appliance-outages`) : le plan peut de nouveau l'utiliser, et se refait. Un appareil déjà là rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas, ou éteint au plan ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         */
+        post: operations["post_appliance_return"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1756,7 +1776,7 @@ export interface paths {
         };
         /**
          * La cuisine d'un cuisinier : sa carte, la suite, les autres, les minuteurs
-         * @description Le cuisinier lu est celui de la personne, ou `cook_id`, un cuisinier sans compte qu'elle a ajouté (« On partage cet écran »). Sa carte en cours est sa première étape à faire dont tout ce qu'elle attend est fini ; sans elle, `waiting_for` dit ce qui manque. Le prénom d'un cuisinier sans compte n'est rendu qu'à qui l'a ajouté. Une personne du foyer hors de l'équipage lit la session sans carte. Chaque carte porte au dos ses lignes d'ingrédients aux parts de la session. Une fois la dernière étape finie, `finished` porte le bilan. La lecture lance le recalcul du plan qui attend. À relire toutes les 3 s avec `If-None-Match`. `403 geste_d_un_autre_compte` pour un autre `cook_id`, `404 session_introuvable` hors du foyer.
+         * @description Le cuisinier lu est celui de la personne, ou `cook_id`, un cuisinier sans compte qu'elle a ajouté (« On partage cet écran »). Sa carte en cours est sa première étape à faire dont tout ce qu'elle attend est fini ; sans elle, `waiting_for` dit ce qui manque. Le prénom d'un cuisinier sans compte n'est rendu qu'à qui l'a ajouté. Une personne du foyer hors de l'équipage lit la session sans carte. `appliances_out` dit à chaque téléphone les appareils pris et ce qui les attend. Chaque carte porte au dos ses lignes d'ingrédients aux parts de la session. Une fois la dernière étape finie, `finished` porte le bilan. La lecture lance le recalcul du plan qui attend. À relire toutes les 3 s avec `If-None-Match`. `403 geste_d_un_autre_compte` pour un autre `cook_id`, `404 session_introuvable` hors du foyer.
          */
         get: operations["get_cooking_kitchen"];
         put?: never;
@@ -2046,7 +2066,7 @@ export interface paths {
         put?: never;
         /**
          * Arrêter la session
-         * @description En cuisine ou en pause. `cooked` répond pour chaque recette de `recipes` (`stop-preview`) : les cuites vont au rangement avec les recettes finies, les autres ne sont pas dressées ; sans recette cuite, la session est arrêtée, sans bilan, et une nouvelle session est possible. Ce que les recettes commencées et pas cuites ont pris est retiré du placard : `pantry_corrections` dit ce qu'il reste d'un aliment de leur carte, `touch_pantry: false` n'y touche pas. La pause ouverte se ferme et les minuteurs s'arrêtent. `409 recettes_a_revoir` (avec `recipes`, à jour) quand les réponses ne sont pas celles des recettes à demander, ou qu'une recette a commencé depuis la lecture : rien n'est arrêté ; `422 correction_hors_carte` ; `409 session_etat_incompatible` (avec `state`) hors de la cuisine et de la pause, comme pour un second arrêt ; `404 session_introuvable` hors du foyer.
+         * @description En cuisine ou en pause. `cooked` répond pour chaque recette de `recipes` (`stop-preview`) : les cuites vont au rangement avec les recettes finies, les autres ne sont pas dressées ; sans recette cuite, la session est arrêtée, sans bilan, et une nouvelle session est possible. Ce que les recettes commencées et pas cuites ont pris est retiré du placard : `pantry_corrections` dit ce qu'il reste d'un aliment de leur carte, `touch_pantry: false` n'y touche pas. La pause ouverte se ferme et les minuteurs s'arrêtent. `409 recettes_a_revoir` (avec `recipes`, à jour) quand les réponses ne sont pas celles des recettes à demander, ou qu'une recette a commencé depuis la lecture : rien n'est arrêté ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `409 session_etat_incompatible` (avec `state`) hors de la cuisine et de la pause, comme pour un second arrêt ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_cooking_stop"];
         delete?: never;
@@ -2106,7 +2126,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même `key` rend les mêmes `portion_ids`. `409 session_deja_rangee` (avec `stored`, ce qui est rangé et par qui) quand un autre « Tout ranger » l'a rangée : rien de celui-ci ne se range. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -2226,7 +2246,7 @@ export interface paths {
         put?: never;
         /**
          * Corriger le jour de cuisson ou la personne de parts
-         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger. `for_person_id` hors du foyer : `422 donnees_invalides`.
+         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger ; une date rapprochée vide les repas prévus de la part à partir de ce jour-là (`released_meals`). `for_person_id` hors du foyer : `422 donnees_invalides`.
          */
         post: operations["correct_portions"];
         delete?: never;
@@ -2434,7 +2454,7 @@ export interface paths {
         put?: never;
         /**
          * Annuler un geste de la fiche
-         * @description « Annuler » après « Jeter », « Je les sors » ou « Congeler », jusqu'à son `undo_until` (30 s à l'heure de la base) : chaque part que le geste a changée et que rien n'a touchée depuis retrouve son état et sa date d'avant (`restored`) ; les autres restent telles quelles (`not_restored`). Les repas que le geste a vidés ne sont pas rattachés : la part revient libre. Rejouée : la même réponse. Au-delà de la fenêtre : `409 annulation_trop_tard`. Le geste d'un autre foyer : `404 reglement_introuvable`.
+         * @description « Annuler » après « Jeter », « Je les sors » ou « Congeler », jusqu'à son `undo_until` (30 s à l'heure de la base) : chaque part que le geste a changée et que rien n'a touchée depuis retrouve son état et sa date d'avant (`restored`) ; les autres restent telles quelles (`not_restored`). Une part rendue reprend les repas prévus que le geste a vidés s'ils sont encore libres ; ceux qui ont pris autre chose depuis sont les `lost_meals`, et la part revient libre. Rejouée : la même réponse. Au-delà de la fenêtre : `409 annulation_trop_tard`. Le geste d'un autre foyer : `404 reglement_introuvable`.
          */
         post: operations["cancel_gesture"];
         delete?: never;
@@ -5709,6 +5729,17 @@ export interface components {
              */
             owned: boolean;
         };
+        /** ApplianceBack */
+        ApplianceBack: {
+            /** Appliance */
+            appliance: string;
+            /**
+             * Outcome
+             * @description `already_done` : l'appareil était déjà là ; rien n'a changé.
+             * @enum {string}
+             */
+            outcome: "applied" | "already_done";
+        };
         /** ApplianceChange */
         ApplianceChange: {
             /**
@@ -5747,6 +5778,22 @@ export interface components {
              * @enum {string}
              */
             outcome: "applied" | "already_done";
+        };
+        /** ApplianceOut */
+        ApplianceOut: {
+            /** Appliance */
+            appliance: string;
+            /**
+             * Out Since
+             * Format: date-time
+             * @description L'heure de « Le four est pris ».
+             */
+            out_since: string;
+            /**
+             * Waiting Recipes
+             * @description Les recettes dont une étape à faire l'attend, dans l'ordre du menu : « Sans le four, le poulet attend. » Un plat déjà dans l'appareil n'y est pas.
+             */
+            waiting_recipes: components["schemas"]["WaitingRecipe"][];
         };
         /** ApplianceOutage */
         ApplianceOutage: {
@@ -7919,6 +7966,11 @@ export interface components {
              * @description Ses six étapes suivantes au plus, dans l'ordre du plan.
              */
             ahead: components["schemas"]["CardAhead"][];
+            /**
+             * Appliances Out
+             * @description Les appareils pris en cuisine (« Le four est pris »), le premier pris d'abord, à rendre par `POST …/appliance-returns` ; vide hors de la cuisson et de la pause.
+             */
+            appliances_out: components["schemas"]["ApplianceOut"][];
             /** @description La carte en cours ; nulle quand rien n'est prêt pour lui. */
             current: components["schemas"]["CurrentCard"] | null;
             /**
@@ -8094,6 +8146,11 @@ export interface components {
         CorrectionDone: {
             /** @description La fiche relue ; nulle si le plat n'a plus aucune part vivante. */
             dish: components["schemas"]["DishDetail"] | null;
+            /**
+             * Released Meals
+             * @description Les repas prévus le jour où une part corrigée devient à jeter, ou après : vidés.
+             */
+            released_meals: components["schemas"]["ReleasedMeal"][];
             /** @description La semaine relue après la correction. */
             week_patch: components["schemas"]["WeekPatch"];
         };
@@ -8557,6 +8614,11 @@ export interface components {
             provenance: "portion" | "known_food" | "estimate";
             /** @description Nulle pour une part, ou si rien n'a été dit. */
             quantity: components["schemas"]["LineQuantity-Output"] | null;
+            /**
+             * Values Unknown
+             * @description Une part d'une recette sans valeurs au dressage : `kcal` et `protein_g` valent 0, faute de les savoir.
+             */
+            values_unknown: boolean;
         };
         /** DayMarked */
         DayMarked: {
@@ -9202,6 +9264,8 @@ export interface components {
              * @description Les recettes cuites, dans l'ordre du menu.
              */
             recipes: components["schemas"]["DressedRecipe"][];
+            /** @description Rangée (« Tout ranger », d'un téléphone ou de l'autre) : ce qui l'est ; nul avant. */
+            stored: components["schemas"]["DressingStored"] | null;
             /**
              * Version
              * @description La version du dressage, à rendre dans `If-Match: "v<version>"`.
@@ -9269,6 +9333,25 @@ export interface components {
              * Format: uuid
              */
             person_id: string;
+        };
+        /** DressingStored */
+        DressingStored: {
+            /**
+             * Cooked On
+             * Format: date
+             * @description « Cuit le » : le jour que le rangement leur a donné.
+             */
+            cooked_on: string;
+            /**
+             * Portions
+             * @description Le nombre de barquettes rangées.
+             */
+            portions: number;
+            /**
+             * Stored By
+             * @description Le prénom de qui a tout rangé ; nul si c'est l'appelant, ou s'il est inconnu.
+             */
+            stored_by: string | null;
         };
         /** DurationDecision */
         DurationDecision: {
@@ -10500,7 +10583,7 @@ export interface components {
             to_discard: number;
             /**
              * Urgency
-             * @description Celle de la part la plus pressée.
+             * @description Celle de la plus pressée des parts bonnes ; « à jeter » seulement quand toutes le sont.
              */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
         };
@@ -13714,6 +13797,11 @@ export interface components {
              */
             kind: "not_freezable";
             /**
+             * Known
+             * @description `true` : la recette ne se congèle pas ; `false` : on ne sait pas si elle se congèle.
+             */
+            known: boolean;
+            /**
              * Recipe Id
              * Format: uuid
              */
@@ -13778,6 +13866,11 @@ export interface components {
             provenance: "portion" | "known_food" | "estimate";
             /** @description Nulle pour une part, ou si rien n'a été dit. */
             quantity: components["schemas"]["LineQuantity-Output"] | null;
+            /**
+             * Values Unknown
+             * @description Une part d'une recette sans valeurs au dressage : `kcal` et `protein_g` valent 0, faute de les savoir.
+             */
+            values_unknown: boolean;
         };
         /**
          * NothingBubble
@@ -21421,6 +21514,19 @@ export interface components {
              */
             turn_id: string;
         };
+        /** WaitingRecipe */
+        WaitingRecipe: {
+            /**
+             * Recipe Id
+             * Format: uuid
+             */
+            recipe_id: string;
+            /**
+             * Removable
+             * @description Vrai si aucune de ses étapes n'est commencée : « Je l'enlève » la retire (`DELETE …/recipes/{recipe_id}`) ; sinon, seul le retour de l'appareil la débloque.
+             */
+            removable: boolean;
+        };
         /** Week */
         Week: {
             /**
@@ -21687,13 +21793,18 @@ export interface components {
             /** @description La fiche relue ; nulle si le plat n'a plus aucune part vivante. */
             dish: components["schemas"]["DishDetail"] | null;
             /**
+             * Lost Meals
+             * @description Les repas que le geste avait vidés et qui ont pris autre chose depuis : leur part revient libre.
+             */
+            lost_meals: components["schemas"]["ReleasedMeal"][];
+            /**
              * Not Restored
              * @description Les parts changées depuis le geste, laissées telles quelles.
              */
             not_restored: string[];
             /**
              * Restored
-             * @description Les parts revenues à leur état et à leur date d'avant, sans repas.
+             * @description Les parts revenues à leur état et à leur date d'avant, et à leurs repas prévus encore libres.
              */
             restored: string[];
         };
@@ -33223,6 +33334,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplianceDown"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    post_appliance_return: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplianceOutage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplianceBack"];
                 };
             };
             /** @description Requête mal formée */
