@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { useSession } from '../api/ressources/cooking'
 import { SERVINGS_MAX } from '../api/ressources/recipes'
@@ -42,6 +42,8 @@ const COLUMN = 'flex flex-col gap-4 min-[900px]:mx-auto min-[900px]:w-full min-[
 // « − » et « + » : carrés, comme au menu choisi.
 const STEP = 'w-11.5 px-0'
 
+const focusLost = () => document.activeElement === null || document.activeElement === document.body
+
 /**
  * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : une carte par recette, ses parts avec « − » et « + » et sa raison, le
  * résumé à trois chiffres, « Ça me va », « Autre menu » et « Changer » ; ce qu'on en dit, écrit ou au micro, dans sa barre
@@ -51,6 +53,34 @@ export function ProposedMenu({ id }: { id: string }) {
   const session = useSession(id)
   const menu = useProposedMenu(session)
   const { shown, outcome } = menu
+
+  // « Changer » remplace la carte par une autre, rangée ailleurs ; « − » à une part la retire : le bouton touché part avec elle. Le
+  // focus, perdu avec lui, va au « Changer » de la remplaçante, ou au « − » de la voisine (son « Changer » si « − » ne s'offre
+  // plus) ; posé ailleurs entre-temps, il y reste.
+  const fewerButtons = useRef(new Map<string, HTMLButtonElement>())
+  const changeButtons = useRef(new Map<string, HTMLButtonElement>())
+  const leaving = useRef<{ card: string; row: number; before: ReadonlySet<string> } | null>(null)
+  const cards = shown.data?.proposal.menu
+  useEffect(() => {
+    const left = leaving.current
+    if (left === null || cards === undefined || cards.some((item) => item.recipe_id === left.card)) return
+    leaving.current = null
+    if (!focusLost()) return
+    const arrived = cards.find((item) => !left.before.has(item.recipe_id))
+    if (arrived !== undefined) return changeButtons.current.get(arrived.recipe_id)?.focus()
+    const neighbour = cards[left.row] ?? cards[left.row - 1]
+    if (neighbour === undefined) return
+    const fewer = fewerButtons.current.get(neighbour.recipe_id)
+    ;(fewer === undefined || fewer.disabled ? changeButtons.current.get(neighbour.recipe_id) : fewer)?.focus()
+  }, [cards])
+  const fewerRef = (card: string) => (button: HTMLButtonElement | null) => {
+    if (button === null) fewerButtons.current.delete(card)
+    else fewerButtons.current.set(card, button)
+  }
+  const changeRef = (card: string) => (button: HTMLButtonElement | null) => {
+    if (button === null) changeButtons.current.delete(card)
+    else changeButtons.current.set(card, button)
+  }
 
   if (shown.isPending) {
     return (
@@ -74,6 +104,17 @@ export function ProposedMenu({ id }: { id: string }) {
   let said: ReactNode = <Here proposal={proposal} />
   if (menu.pending?.kind === 'say') said = texts.reading
   else if (outcome !== null) said = <Outcome outcome={outcome} />
+  const leaves = (card: string, row: number) => {
+    leaving.current = { card, row, before: new Set(proposal.menu.map((item) => item.recipe_id)) }
+  }
+  const change = (card: string, row: number) => {
+    leaves(card, row)
+    menu.change(card)
+  }
+  const resize = (card: string, row: number, servings: number) => {
+    if (servings < 1) leaves(card, row)
+    menu.resize(card, servings)
+  }
   // La barre de la coque part avec sa place : le menu réserve la sienne.
   return (
     <div className={classes(COLUMN, TALK_BAR_CLEARANCE)}>
@@ -85,16 +126,18 @@ export function ProposedMenu({ id }: { id: string }) {
         </p>
       )}
       <ul aria-label={texts.list} className="flex flex-col gap-2">
-        {proposal.menu.map((item) => (
+        {proposal.menu.map((item, row) => (
           <Card
             key={item.recipe_id}
             item={item}
             pending={menu.pending}
             alone={proposal.menu.length === 1}
+            fewerRef={fewerRef(item.recipe_id)}
+            changeRef={changeRef(item.recipe_id)}
             edits={
               confirmed
                 ? undefined
-                : { change: () => menu.change(item.recipe_id), resize: (servings) => menu.resize(item.recipe_id, servings) }
+                : { change: () => change(item.recipe_id, row), resize: (servings) => resize(item.recipe_id, row, servings) }
             }
           />
         ))}
@@ -182,13 +225,15 @@ interface CardProps {
   alone: boolean
   /** « Changer », et ses parts à changer ; aucun une fois le menu validé. */
   edits: { change: () => void; resize: (servings: number) => void } | undefined
+  fewerRef: Ref<HTMLButtonElement>
+  changeRef: Ref<HTMLButtonElement>
 }
 
 /**
  * Une carte : la photo et le titre (ils ouvrent la fiche), ses parts, sa raison ; tant que le menu n'est pas validé, une part de moins
  * (à 0 la carte s'en va), une de plus (20 au plus) et « Changer ».
  */
-function Card({ item, pending, alone, edits }: CardProps) {
+function Card({ item, pending, alone, edits, fewerRef, changeRef }: CardProps) {
   const title = item.title ?? recipeTexts.untitled
   const reason = reasonOf(item.reason)
   const pendingHere = pending !== null && 'card' in pending && pending.card === item.recipe_id ? pending.kind : null
@@ -216,6 +261,7 @@ function Card({ item, pending, alone, edits }: CardProps) {
           <Button
             size="petit"
             variant="blanc"
+            ref={fewerRef}
             className={classes(STEP, 'relative z-10')}
             aria-label={cooking.menu.fewer(title)}
             busy={resizing}
@@ -242,6 +288,7 @@ function Card({ item, pending, alone, edits }: CardProps) {
             <Button
               size="petit"
               variant="blanc"
+              ref={changeRef}
               className="relative z-10 ml-auto"
               aria-label={texts.changeLabel(title)}
               busy={pendingHere === 'change'}
