@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, Navigate, Outlet, useChildMatches } from '@tanstack/react-router'
 import { sessionOptions } from '../api/ressources/cooking'
+import { parisToday } from '../budget/calendar'
 import { cooking as texts } from '../textes/cooking'
 import { Block } from '../ui/Block'
 import { classes } from '../ui/classes'
@@ -56,7 +57,7 @@ export function SessionScreen() {
         <Link to="/cuisiner" aria-label={texts.backToWorld} className={BACK}>
           <Fleche className="size-5 rotate-180" />
         </Link>
-        <h1 className="sr-seul">{session === undefined ? texts.kitchenOffline : sessionName(session)}</h1>
+        <h1 className="sr-seul">{session === undefined ? texts.kitchenOffline : sessionName(session, parisToday())}</h1>
         <SessionStages id={id} state={state} />
       </header>
       <Outlet />

@@ -133,6 +133,17 @@ test('une session ouverte ne s’arrête pas à la porte : « /entrer » rouvert
   await expect(page.getByLabel('Ton e-mail')).toBeHidden()
 })
 
+test('sur l’écran du code, l’adresse ne se coupe pas au milieu : elle passe entière à la ligne', async ({ page }) => {
+  // Sans tiret ni espace, aucune coupure permise dans l'adresse : seule la règle de l'écran pourrait la casser.
+  const adresse = 'sam.et.lea.du.foyer@exemple.fr'
+  await page.goto('/entrer')
+  await page.getByLabel('Ton e-mail').fill(adresse)
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  await page.getByRole('heading', { name: 'Regarde tes mails' }).waitFor()
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+  expect(await page.getByText(adresse, { exact: true }).evaluate((element) => element.getClientRects().length)).toBe(1)
+})
+
 test('toute zone touchable de la porte et du code fait 44 px au moins', async ({ page }) => {
   await page.goto('/entrer')
   await page.getByLabel('Ton e-mail').fill('sam@exemple.fr')

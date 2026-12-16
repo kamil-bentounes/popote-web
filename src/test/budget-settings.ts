@@ -135,9 +135,11 @@ export function recurringAdvance(overrides: Partial<AdvanceEntry> = {}): Advance
 
 /**
  * Le résumé des réglages que rend `GET /budget/settings`, tiré du plan : par place, les charges à deux qu'elle paie chaque mois par
- * une avance répétée, une par avance de `recurringAdvances` dont elle est le payeur (aucune par défaut).
+ * une avance répétée, une par avance de `recurringAdvances` dont elle est le payeur (aucune par défaut). Sous « Autre », la part de
+ * chacune vient de `customBps`, celle de la première place ; sous les autres règles, le faux ne la calcule pas.
  */
-export function budgetSettings(setup: Setup, recurringAdvances: readonly AdvanceEntry[] = []): BudgetSettings {
+export function budgetSettings(setup: Setup, recurringAdvances: readonly AdvanceEntry[] = [], customBps: number | null = null): BudgetSettings {
+  const firstSlot = Math.min(...setup.places.map((place) => place.slot))
   const counted = (charges: Charge[]) => ({ count: charges.length, monthly: euros(charges.reduce((sum, item) => sum + item.monthly.amount_cents, 0)) })
   return {
     bank: null,
@@ -155,7 +157,7 @@ export function budgetSettings(setup: Setup, recurringAdvances: readonly Advance
       income_editable: place.is_me,
       personal_charges: counted(setup.charges.filter((item) => item.scope === 'seat' && item.owner_seat_id === place.id)),
       recurring_advance_charges: recurringAdvances.filter((advance) => advance.payer.is_me === place.is_me).length,
-      share_bps: null,
+      share_bps: setup.share_rule === 'custom' && customBps !== null ? (place.slot === firstSlot ? customBps : 10_000 - customBps) : null,
     })),
     share_rule: setup.share_rule,
     shared_charges: counted(setup.charges.filter((item) => item.scope === 'shared')),
@@ -172,6 +174,7 @@ export function fakeSettings(
     bank = {} as Parameters<typeof fakeBank>[1],
     leftover = currentLeftover(),
     recurringAdvances = [] as AdvanceEntry[],
+    customBps = null as number | null,
   } = {},
 ) {
   const api = {
@@ -180,6 +183,7 @@ export function fakeSettings(
     labelRules: structuredClone(labelRules),
     leftover: structuredClone(leftover),
     recurringAdvances: structuredClone(recurringAdvances),
+    customBps,
     sent: [] as Sent[],
   }
   // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte (un revenu ou la règle).
@@ -259,8 +263,9 @@ export function fakeSettings(
       if (request.headers.get('If-Match') !== `"v${api.setup.plan_version}"`) return problem(409, 'plan_perime', { draft: api.setup })
       if (api.current.proposal) return problem(409, 'proposition_en_cours')
       const { rule, custom_bps = null } = (await request.json()) as { rule: ShareRule; custom_bps?: number }
-      const change = { type: 'share_rule' as const, before: { rule: api.setup.share_rule, custom_bps: null }, after: { rule, custom_bps } }
+      const change = { type: 'share_rule' as const, before: { rule: api.setup.share_rule, custom_bps: api.customBps }, after: { rule, custom_bps } }
       const asked = propose({ places: api.setup.places, share_rule: rule, charges: api.setup.charges }, change, custom_bps)
+      api.customBps = custom_bps
       return HttpResponse.json({ share_rule: rule, plan_version: api.setup.plan_version, proposal_id: asked ? PROPOSAL : null, auto_accepted: !asked })
     }),
     http.post(`${API}/budget/charges`, async ({ request }) => {
@@ -304,7 +309,7 @@ export function fakeSettings(
       return new HttpResponse(null, { status: 204 })
     }),
     http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(api.leftover)),
-    http.get(`${API}/budget/settings`, () => HttpResponse.json(budgetSettings(api.setup, api.recurringAdvances))),
+    http.get(`${API}/budget/settings`, () => HttpResponse.json(budgetSettings(api.setup, api.recurringAdvances, api.customBps))),
     http.get(`${API}/budget/advances`, ({ request }) =>
       HttpResponse.json({ advances: new URL(request.url).searchParams.get('recurring') === 'true' ? api.recurringAdvances : [] }),
     ),

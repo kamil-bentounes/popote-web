@@ -105,6 +105,15 @@ export function postMealEntry(entry: NewMealEntry, key: CleIdempotence): Promise
   return lit(client.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then(throwingConflicts(MealConflict)))
 }
 
+/** Note une saisie sur le repas d'un membre du foyer, comme `postMealEntry` : la saisie est la sienne, notée par moi. */
+export function postMemberMealEntry(personId: string, entry: NewMealEntry, key: CleIdempotence): Promise<MealEntryNoted> {
+  return lit(
+    client
+      .POST('/api/v1/members/{person_id}/meal-entries', { params: { path: { person_id: personId }, header: { 'Idempotency-Key': key } }, body: entry })
+      .then(throwingConflicts(MealConflict)),
+  )
+}
+
 /**
  * Annule la saisie que la ligne montre, à la version lue. Déjà annulée, d'ici ou d'ailleurs, elle rend la même réponse, sans
  * erreur ; n'étant plus la dernière du repas, elle est refusée avec l'état à jour.

@@ -138,7 +138,7 @@ test('le menu proposé à 390 px : un long titre tient en deux lignes, les parts
   await page.getByRole('button', { name: 'Propose-moi' }).click()
 
   const card = proposed(page).first()
-  await expect(card).toContainText('Avec ce qui reste : Huile ou graisse de coco (coprah), raffinée')
+  await expect(card).toContainText('Avec ce qui reste : huile ou graisse de coco (coprah), raffinée')
   expect(await linesOf(card.getByRole('link', { name: long.title })), 'le titre').toBeLessThanOrEqual(2)
   expect(await linesOf(card.getByText('4 parts', { exact: true })), 'les parts').toBe(1)
   expect(await linesOf(card.getByText(/^Avec ce qui reste/)), 'la raison').toBeLessThanOrEqual(2)
