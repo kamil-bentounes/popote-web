@@ -194,6 +194,10 @@ export const budgetSetup = {
     shared: 'À deux',
     mine: 'À moi',
     theirs: (name: string) => `À ${name}`,
+    /** Rouverte, la charge de l'autre : « À moi » ne la double pas, il la lui reprend. */
+    takesBack: (name: string) => `C’est celle de ${name} : « À moi » la lui reprend.`,
+    /** Une charge de la même pastille, pour qui n'en a pas encore : une Essence chacun. */
+    another: 'En ajouter une autre',
     remove: 'Retirer',
   },
 

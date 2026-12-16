@@ -8,6 +8,7 @@ import { classes } from '../../ui/classes'
 import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
 import { Choices } from './Choices'
+import { isOf } from './pills'
 import { parseCharge } from './typedAmount'
 import type { DraftWrite } from './useDraftWrites'
 import { send, type DraftWrites } from './send'
@@ -16,11 +17,12 @@ import { WriteLine } from './WriteLine'
 /**
  * Ce que la ligne ouverte dit : une pastille encore vide, et le thème où sa charge se range, ou une charge déjà cochée, à corriger.
  * Une pastille qui demande « loyer, ou crédit ? », vide comme cochée, porte le code et le nom de la charge si c'est un crédit, et le
- * code d'un loyer (`credit`) : rouverte, la charge se corrige de l'un en l'autre.
+ * code d'un loyer (`credit`) : rouverte, la charge se corrige de l'un en l'autre. Une charge cochée porte sa pastille du catalogue
+ * quand la carte peut en poser une autre à côté (`pastille`).
  */
 export type Opened =
   | { kind: 'new'; pastille: CatalogPill; theme: number; credit: LoanCodes | null }
-  | { kind: 'edit'; charge: Charge; credit: LoanCodes | null }
+  | { kind: 'edit'; charge: Charge; credit: LoanCodes | null; pastille: CatalogPill | null }
 export type LoanCodes = { code: string; label: string; rent: string }
 
 type Loan = 'rent' | 'credit'
@@ -36,20 +38,24 @@ const ownerOf = (charge: Charge): Owner => (charge.scope === 'shared' ? 'shared'
 /**
  * La ligne ouverte sous les pastilles (spec du monde Budget, § 5.2) : combien, tous les combien, quand tombe la prochaine (par
  * trimestre ou par an), puis à qui. Une charge neuve n'a pas de « à qui » par défaut : le choisir l'envoie. Une charge cochée se
- * rouvre ici pour la corriger (seul ce qui change part, sur sa version), la donner à quelqu'un d'autre, ou la retirer. La ligne
- * reste ouverte tant que son écriture n'est pas notée : elle dit où elle en est, et se ferme une fois notée.
+ * rouvre ici pour la corriger (seul ce qui change part, sur sa version), la donner à quelqu'un d'autre, la retirer, ou en ajouter une
+ * autre de la même pastille pour qui n'en a pas encore. La ligne reste ouverte tant que son écriture n'est pas notée : elle dit où
+ * elle en est, et se ferme une fois notée. Le focus va à la première question sans réponse : en ouvrant la ligne, puis à chaque essai.
  */
 export function ChargeLine({
   opened,
   setup,
   writes,
   onDone,
+  onAnother,
 }: {
   opened: Opened
   setup: Setup
   writes: DraftWrites
   /** Notée (ou rien à noter) : la charge posée ou corrigée, pour y rendre le focus ; rien après un retrait. */
   onDone: (charge: string | undefined) => void
+  /** « En ajouter une autre » : la ligne d'une charge neuve de la même pastille. */
+  onAnother: () => void
 }) {
   const id = useId()
   const charge = opened.kind === 'edit' ? opened.charge : undefined
@@ -65,19 +71,27 @@ export function ChargeLine({
   const [period, setPeriod] = useState<Period>(charge?.period ?? (opened.kind === 'new' ? opened.pastille.period : 'month'))
   const [due, setDue] = useState<number | null>(charge?.due_month ?? null)
   const [errors, setErrors] = useState({ amount: false, due: false, owner: false, loan: false })
+  const loanRef = useRef<HTMLInputElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
-  useEffect(() => amountRef.current?.focus(), [])
+  const dueRef = useRef<HTMLInputElement>(null)
+  const asksLoanFirst = initialLoan === null && credit !== null
+  useEffect(() => (asksLoanFirst ? loanRef : amountRef).current?.focus(), [asksLoanFirst])
 
   const me = setup.places.find((place) => place.is_me)
   const other = setup.places.find((place) => !place.is_me)
   const otherName = other?.display_name ?? budget.partnerWithoutName
   // En pause (§ 11.5), rien ne se pose à un seul : une charge ne passe ni à deux ni à la place partie.
   const paused = setup.state === 'paused'
-  const owners: { owner: Owner; text: string }[] = [
+  const everyOwner: { owner: Owner; text: string }[] = [
     ...(paused ? [] : [{ owner: 'shared', text: texts.line.shared }]),
     ...(me ? [{ owner: me.id, text: texts.line.mine }] : []),
     ...(other && !paused ? [{ owner: other.id, text: texts.line.theirs(otherName) }] : []),
   ]
+  // Qui a déjà la charge d'une pastille ne s'en voit pas poser une autre : l'API y reconnaîtrait la sienne (§ 5, « À deux en même temps »).
+  const freeOwners = (pastille: CatalogPill) =>
+    everyOwner.filter(({ owner }) => !setup.charges.some((said) => isOf(pastille, said) && ownerOf(said) === owner))
+  const owners = opened.kind === 'new' ? freeOwners(opened.pastille) : everyOwner
+  const another = opened.kind === 'edit' && opened.pastille !== null && freeOwners(opened.pastille).length > 0
   const current = charge ? ownerOf(charge) : null
   const failure = (charge && writes.failureOf({ kind: 'charge', id: charge.id })) || writes.failureOf({ kind: 'charge', id: newId })
 
@@ -86,7 +100,11 @@ export function ChargeLine({
     const dueMonth = period === 'month' ? null : due
     const next = { amount: cents === null, due: period !== 'month' && due === null, owner: owner === null, loan: credit !== null && loan === null }
     setErrors(next)
-    if (cents === null || next.due || owner === null || next.loan) return
+    if (cents === null || next.due || owner === null || next.loan) {
+      // « À qui » manquant ne déplace rien : le focus est déjà sur ses boutons.
+      ;(next.loan ? loanRef : next.amount ? amountRef : next.due ? dueRef : null)?.current?.focus()
+      return
+    }
     const said = (): ChargeSaid => ({
       id: newId,
       scope: owner === 'shared' ? 'shared' : 'seat',
@@ -131,6 +149,7 @@ export function ChargeLine({
           legend={texts.line.loan.question}
           name={`${id}-loan`}
           options={LOANS.map((value) => ({ value, text: texts.line.loan[value] }))}
+          ref={loanRef}
           value={loan}
           onChange={setLoan}
           error={errors.loan ? texts.line.loan.missing : undefined}
@@ -154,6 +173,7 @@ export function ChargeLine({
             legend={texts.line.due}
             name={`${id}-due`}
             options={texts.line.months.map((text, index) => ({ value: index + 1, text }))}
+            ref={dueRef}
             value={due}
             onChange={setDue}
             error={errors.due ? texts.line.dueMissing : undefined}
@@ -177,6 +197,12 @@ export function ChargeLine({
           <p role="alert" className="text-note text-erreur">
             {texts.line.whoseMissing(otherName)}
           </p>
+        )}
+        {other !== undefined && current === other.id && <p className="text-note">{texts.line.takesBack(otherName)}</p>}
+        {another && (
+          <Button variant="blanc" size="petit" className="self-start" onClick={onAnother}>
+            {texts.line.another}
+          </Button>
         )}
         {charge && (
           <Button variant="danger" size="petit" className="self-start" onClick={() => send(writes, { kind: 'charge-remove', id: charge.id }, true, onDone)}>
