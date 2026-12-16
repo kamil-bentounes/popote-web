@@ -15092,6 +15092,11 @@ export interface components {
              * @description En degrés Celsius.
              */
             temperature: number | null;
+            /**
+             * Text
+             * @description Le geste écrit dans la recette, celui de sa première étape d'origine pour une étape fusionnée ; nul pour une étape que le plan ajoute, ou dont l'étape de recette n'est plus.
+             */
+            text: string | null;
         };
         /** PlanTimeline */
         PlanTimeline: {

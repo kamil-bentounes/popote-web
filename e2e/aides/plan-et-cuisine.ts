@@ -106,6 +106,7 @@ function timelineOf({ cooks }: CrewChange): PlanTimeline {
     recipe_ids: [recipeId(placed.recipe)],
     start_min: start,
     temperature: placed.temperature,
+    text: placed.text,
   }))
   const leave = Math.max(...steps.map(({ start_min, duration_min }) => start_min + duration_min))
   return {
