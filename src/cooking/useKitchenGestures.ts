@@ -23,7 +23,6 @@ import {
   type NotSkippable,
   type OtherCook,
   type OtherTodo,
-  type Outdated,
   type PendingGesture,
   type StepFailed,
   type StepGesture,
@@ -53,7 +52,11 @@ const DOUBLE_TAP_MS = 500
  * refait après un geste, ou le minuteur à la demande lancé, qui arrive dans « Pendant ce temps » sans s'annoncer.
  */
 export type KitchenNotice =
-  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' }
+  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' | 'nobody_in' }
+  /** Le geste d'un cuisinier noté parti : celui de qui tient le téléphone (`cookId` nul), ou d'un autre, qui ne se lit plus. */
+  | { kind: 'away'; cookId: string | null }
+  /** Un « Fait » ou un « Passer » posé sans réseau, que le plan refait entre-temps refuse au retour : la carte partie revient. */
+  | { kind: 'lost'; gesture: StepGesture['kind'] }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
   | { kind: 'back_in_pause' }
   | { kind: 'timer'; minutes: number }
@@ -71,6 +74,8 @@ export type Recalculated = { finishAt: string | null } & (
   | { kind: 'redo'; steps: readonly StepLeft[] }
   | { kind: 'dropped'; recipeIds: readonly string[] }
   | { kind: 'left'; cook: OtherCook; alone: boolean }
+  /** Un autre cuisinier revenu, dit d'un autre téléphone. */
+  | { kind: 'arrived'; cook: OtherCook }
   /** « Je m'en vais », dit de ce téléphone. */
   | { kind: 'gone' }
   /** « Je suis là ! », dit de ce téléphone. */
@@ -128,11 +133,38 @@ function focusedBy(gesture: Gesture): string | null | undefined {
   }
 }
 
+const sameCooks = (before: readonly OtherCook[], after: readonly OtherCook[]) =>
+  before.length === after.length && before.every((cook, rank) => cook.cook_id === after[rank]?.cook_id)
+
+/** Qui est parti, ou revenu, entre deux lectures ; un départ d'abord, si plusieurs ont changé à la fois. */
+function presenceChange(before: readonly OtherCook[], after: readonly OtherCook[]) {
+  const absentFrom = (cooks: readonly OtherCook[]) => (cook: OtherCook) => !cooks.some((each) => each.cook_id === cook.cook_id)
+  const left = before.find(absentFrom(after))
+  if (left !== undefined) return { kind: 'left', cook: left, alone: after.length === 0 } as const
+  const arrived = after.find(absentFrom(before))
+  return arrived === undefined ? null : ({ kind: 'arrived', cook: arrived } as const)
+}
+
+/** La bulle dit déjà ce départ ou cette arrivée : dit de ce téléphone, ou par le refus d'un geste de ce cuisinier, parti entre-temps. */
+function alreadySaid(notice: KitchenNotice | null, change: NonNullable<ReturnType<typeof presenceChange>>) {
+  if (notice?.kind === 'away') return change.kind === 'left' && notice.cookId === change.cook.cook_id
+  return notice?.kind === change.kind && notice.cook.cook_id === change.cook.cook_id
+}
+
 /** Un « Fait » ou un « Passer » en attente, de ce cuisinier, sur cette étape. */
 const isStepOf =
   (cookId: string | null, stepId: string) =>
   ({ gesture }: PendingGesture) =>
     isStepGesture(gesture) && gesture.cook_id === cookId && gesture.target_id === stepId
+
+/**
+ * Les étapes faites, avec les « Fait » posés sans réseau : l'anneau avance avec la carte (§ 19). En ligne, il attend l'écran relu, comme
+ * la carte.
+ */
+function progressOf({ done, total }: KitchenRead['kitchen']['progress'], pending: readonly PendingGesture[]) {
+  const doneOffline = pending.filter(({ gesture, offline }) => offline && gesture.kind === 'done').length
+  return { done: Math.min(total, done + doneOffline), total }
+}
 
 /**
  * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur et un minuteur à la
@@ -180,6 +212,18 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       setBubble({ notice: { kind: 'finish', at: finishAt }, finish: finishAt })
   }
 
+  // Un départ ou une arrivée dit d'un autre téléphone se lit à la relecture : la bulle le dit comme un geste d'ici (§ 11.4). Le départ
+  // dit d'ici, ou le geste refusé de qui est parti, la bulle l'a déjà, quel que soit l'ordre de la relecture et de la réponse. En
+  // pause, c'est la pause qui parle.
+  const others = read.kitchen.others
+  const [seenOthers, setSeenOthers] = useState(others)
+  if (!sameCooks(seenOthers, others)) {
+    setSeenOthers(others)
+    const change = presenceChange(seenOthers, others)
+    if (change !== null && read.kitchen.session_state === 'cooking')
+      setBubble((current) => (alreadySaid(current.notice, change) ? current : { notice: { ...change, finishAt }, finish: finishAt }))
+  }
+
   /**
    * La file ou le dernier « Fait » change, ou l'écran a été relu : la mémoire de la page d'abord, l'appareil ensuite, tant que la session
    * est en cuisine. Un appareil qui refuse d'écrire (navigation privée, disque plein) ne gêne pas l'écran : seul un rechargement les
@@ -211,9 +255,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   const finishNow = () => reread()?.finish_at ?? null
 
   // Ce que dit la bulle d'un geste refusé ; prise, l'étape est chez qui l'écran relu la voit (`null` : chez personne).
-  const refusal = (answer: Outdated | NotSkippable, stepId: string): KitchenNotice => {
+  const refusal = (answer: Exclude<GestureAnswer, 'written'>, stepId: string, cookId: string | null): KitchenNotice => {
     if (answer === 'taken') return { kind: 'taken', holder: reread()?.others.find((cook) => cook.current?.step_id === stepId) ?? null }
-    return answer === 'stale' ? { kind: 'stale' } : answer
+    if (answer === 'away') return { kind: 'away', cookId }
+    return typeof answer === 'string' ? { kind: answer } : answer
   }
 
   // Le plan refait dit sa nouvelle fin : la bulle la garde comme annoncée, sans la redire une seconde fois. Écrit sans rien changer
@@ -221,7 +266,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   // montre le plan relu : sa fin va avec, sans se dire par-dessus la phrase que le § 11.4 donne à ce refus, quel que soit l'ordre des rendus.
   const say = (notice: KitchenNotice | null) => {
     if (notice === null) return
-    const finish = 'finishAt' in notice ? notice.finishAt : notice.kind === 'stale' ? finishNow() : undefined
+    const finish = 'finishAt' in notice ? notice.finishAt : notice.kind === 'stale' || notice.kind === 'lost' ? finishNow() : undefined
     setBubble((current) => ({ notice, finish: finish === undefined ? current.finish : finish }))
   }
 
@@ -236,7 +281,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     switch (gesture.kind) {
       case 'claim': {
         const answer = await thenReread(claimStep(id, gesture.cookId, gesture.step, gesture.key))
-        return answer === 'written' ? null : refusal(answer, gesture.step.step_id)
+        return answer === 'written' ? null : refusal(answer, gesture.step.step_id, gesture.cookId)
       }
       case 'undo': {
         const answer = await thenReread(cancelDone(id, gesture.done.gestureKey, gesture.key))
@@ -244,7 +289,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       }
       case 'failed': {
         const answer = await thenReread(reportFailure(id, gesture.stepId, gesture.choice, gesture.gestureKey, gesture.key))
-        if (answer === 'stale' || answer === 'taken') return refusal(answer, gesture.stepId)
+        if (answer === 'stale' || answer === 'taken') return refusal(answer, gesture.stepId, gesture.cookId)
         return answer.choice === 'redo'
           ? { kind: 'redo', steps: answer.redo, finishAt: finishNow() }
           : { kind: 'dropped', recipeIds: answer.dropped_recipe_ids, finishAt: finishNow() }
@@ -271,8 +316,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         return answer === 'started' ? { kind: 'timer', minutes: gesture.minutes } : { kind: 'too_many_timers' }
       }
       case 'resume': {
-        await thenReread(resumeSession(id, gesture.key))
-        return null
+        const answer = await thenReread(resumeSession(id, gesture.key))
+        return answer === 'resumed' ? null : { kind: 'nobody_in' }
       }
     }
   }
@@ -288,7 +333,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       await rereadKitchen(queryClient, id)
       return answer
     },
-    onSuccess: (answer, { gesture }) => {
+    onSuccess: (answer, { gesture, offline }) => {
       flushing.current = false
       if (answer === 'not_mine') {
         forgetKitchens((kept) => kept.session === id).catch(() => undefined)
@@ -302,7 +347,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       }))
       if (!isStepGesture(gesture)) return
       if (written) setUndoShown(true)
-      if (answer !== 'written') say(refusal(answer, gesture.target_id))
+      if (answer === 'stale' && offline) say({ kind: 'lost', gesture: gesture.kind })
+      else if (answer !== 'written') say(refusal(answer, gesture.target_id, gesture.cook_id ?? null))
       else if (gesture.kind === 'skip') say({ kind: 'skipped', finishAt: finishNow() })
       setFocus({ cookId: gesture.cook_id ?? null })
     },
@@ -355,6 +401,15 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     mutation.mutate(gesture)
   }
 
+  /** La bulle se tait dès l'appui ; pour un minuteur ou « Pause », l'écran relu dit ce que l'API en a fait. */
+  const queue = (gesture: KitchenGesture) => {
+    setNotice(null)
+    const queued: PendingGesture = online
+      ? { gesture, idempotencyKey: nouvelleCle() }
+      : { gesture: timed(gesture, read), idempotencyKey: nouvelleCle(), offline: true }
+    keep(({ pending: kept }) => ({ pending: [...kept, queued] }))
+  }
+
   const queueStep = (kind: StepGesture['kind'], cookId: string | null, stepId: string) => {
     const now = performance.now()
     if (!online && now - (lastTap.current.get(cookId) ?? -Infinity) < DOUBLE_TAP_MS) return
@@ -364,17 +419,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       if (!flushing.current) setResend((count) => count + 1)
       return
     }
-    setNotice(null)
-    const gesture: StepGesture = { key: crypto.randomUUID(), kind, target_id: stepId, cook_id: cookId }
-    keep(({ pending: queued }) => ({ pending: [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }] }))
+    queue({ key: crypto.randomUUID(), kind, target_id: stepId, cook_id: cookId })
     if (!online) setFocus({ cookId, leaving: stepId })
   }
 
-  /** Un geste sur un minuteur, ou « Pause » : la bulle se tait dès l'appui, et l'écran relu dit ce que l'API en a fait. */
-  const queue = (gesture: KitchenGesture) => {
-    setNotice(null)
-    keep(({ pending: queued }) => ({ pending: [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }] }))
-  }
   const queueTimer = (kind: TimerGesture['kind'], timerId: string) => queue({ key: crypto.randomUUID(), kind, target_id: timerId })
 
   /** En ligne, l'API dit si la carte se passe, et ce qui l'attend ; sans réseau, la carte le dit d'avance. */
@@ -423,6 +471,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     paused: read.kitchen.session_state === 'paused' || pending.some(({ gesture }) => gesture.kind === 'pause'),
     /** Les minuteurs de l'écran, avec ce qu'en font les gestes en file. */
     timers: shownTimers(read.kitchen, pending),
+    progress: progressOf(read.kitchen.progress, pending),
     lastDone,
     /** Le dernier « Fait » s'annule encore : « Annuler » n'est proposé que si l'API l'accepterait. */
     undoable,

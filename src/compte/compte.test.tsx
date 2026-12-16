@@ -11,6 +11,7 @@ import type { Appareil } from '../api/ressources/appareils'
 import type { Empreinte } from '../api/ressources/cles'
 import { keepKitchen, keptKitchenOf } from '../cooking/kitchen-store'
 import { cleConnueIci, oublieLaCle } from '../entrer/empreinte'
+import { oublieLaSession, retiensLaSession, sessionVueIci } from '../etats/session-vue'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
 import { dureeLisible } from '../etats/duree-lisible'
@@ -31,6 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'credentials')
   oublieLaCle()
+  oublieLaSession()
 })
 afterAll(() => serveur.close())
 
@@ -49,8 +51,8 @@ const IL_Y_A = (jours: number) => new Date(Date.now() - jours * 86_400_000).toIS
 const ICI: Appareil = { id: 's-ici', browser: 'chrome', os: 'android', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(0), opened_with: 'cle', current: true }
 const PC: Appareil = { id: 's-pc', browser: 'chrome', os: 'windows', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(1), opened_with: 'code', current: false }
 const IPHONE: Appareil = { id: 's-iphone', browser: 'safari', os: 'ios', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(12), opened_with: 'code', current: false }
-const CLE_TEL: Empreinte = { id: 'k-tel', name: 'Téléphone de Sam', created_at: IL_Y_A(30), last_used_at: IL_Y_A(1), device_type: 'multi_device', backed_up: true, transports: ['internal'] }
-const CLE_PC: Empreinte = { id: 'k-pc', name: 'Clé du 12/11/2026', created_at: IL_Y_A(10), last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['internal'] }
+const CLE_TEL: Empreinte = { id: 'k-tel', name: 'Téléphone de Sam', created_at: IL_Y_A(30), last_used_at: IL_Y_A(1), device_type: 'multi_device', backed_up: true, transports: ['internal'], opened_this_session: false }
+const CLE_PC: Empreinte = { id: 'k-pc', name: 'Clé du 12/11/2026', created_at: IL_Y_A(10), last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['internal'], opened_this_session: false }
 
 const refuse = (statut: number, code: string) => HttpResponse.json({ title: 'x', code }, { status: statut, headers: PROBLEME })
 const ferme = () => new HttpResponse(null, { status: 204 })
@@ -257,8 +259,9 @@ describe('déconnecter un appareil', () => {
 })
 
 describe('me déconnecter', () => {
-  it('ferme la session de cet appareil, oublie tout ce qui a été lu et la cuisine gardée, puis la porte', async () => {
+  it('ferme la session de cet appareil, oublie tout ce qui a été lu, la cuisine gardée et la session vue ici, puis la porte', async () => {
     const fermetures = apiDuCompte()
+    retiensLaSession()
     await keepKitchen(keptKitchen('s1'))
     const user = userEvent.setup()
     const { routeur, queryClient } = monte()
@@ -272,6 +275,8 @@ describe('me déconnecter', () => {
     expect(queryClient.getQueryData(['appareils'])).toBeUndefined()
     // La cuisine gardée sans réseau (§ 19) ne survit pas au compte qui la gardait.
     expect(await keptKitchenOf('s1')).toBeNull()
+    // La porte ne relit pas `moi` : `GET /me` rendrait encore Sam ici, elle le renverrait dans l'appli.
+    expect(sessionVueIci()).toBe(false)
   })
 
   it('deux appuis du même instant ne ferment la session qu’une fois', async () => {
@@ -289,6 +294,7 @@ describe('me déconnecter', () => {
 
   it('une session déjà finie (`401`) mène aussi à la porte', async () => {
     apiDuCompte()
+    retiensLaSession()
     serveur.use(http.delete(`${API}/me/sessions/:id`, () => refuse(401, 'non_authentifie')))
     const user = userEvent.setup()
     const { routeur } = monte()

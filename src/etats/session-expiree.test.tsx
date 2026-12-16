@@ -8,11 +8,15 @@ import { moiOptions } from '../api/ressources/moi'
 import { routesProtegees } from '../api/routes-protegees'
 import { creeRouteur } from '../router'
 import { suitLaSession } from './session-expiree'
+import { oublieLaSession, sessionVueIci } from './session-vue'
 
 // Le routeur réel, l'arbre de routes réel : seul le réseau est simulé, et la dernière série passe par le client réel.
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
-afterEach(() => serveur.resetHandlers())
+afterEach(() => {
+  serveur.resetHandlers()
+  oublieLaSession()
+})
 afterAll(() => serveur.close())
 
 const MOI = {
@@ -45,6 +49,21 @@ async function monte(adresse: string, { avecSession = true }: { avecSession?: bo
 
 const attendLaNavigation = (routeur: Awaited<ReturnType<typeof monte>>['routeur']) =>
   vi.waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+
+describe('la session vue sur cet appareil (que la porte relit)', () => {
+  it('une route protégée qui répond la retient ; une 401 sur une route protégée l’oublie, même sur « Entrer »', async () => {
+    const { expire, reussit } = await monte('/entrer', { avecSession: false })
+    reussit('POST', '/api/v1/sessions', 201)
+    expect(sessionVueIci()).toBe(false)
+    reussit('GET', '/api/v1/me')
+    expect(sessionVueIci()).toBe(true)
+    // Des identifiants refusés ne disent rien de la session ouverte.
+    expire('POST', '/api/v1/sessions', 'code_incorrect')
+    expect(sessionVueIci()).toBe(true)
+    expire('GET', '/api/v1/me')
+    expect(sessionVueIci()).toBe(false)
+  })
+})
 
 describe('la session expirée', () => {
   it('une 401 sur une route protégée vide le cache et mène à « Entrer » avec la raison et la page à retrouver', async () => {

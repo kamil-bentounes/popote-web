@@ -26,15 +26,16 @@ interface ApplianceName {
   /** Ce qu'il prend à la fois, quand il en prend plusieurs (« Four · 2 plats ») ; des places, sinon. */
   unit?: readonly [one: string, many: string]
   plural?: boolean
+  feminine?: boolean
 }
 
 // Le catalogue de l'API (`appliance_catalog`) ne rend que des codes. Proposé : les noms autres que le four, les plaques et
 // l'autocuiseur, que la spec nomme.
 const APPLIANCES: Readonly<Record<string, ApplianceName>> = {
   four: { name: 'Four', the: 'le four', unit: ['plat', 'plats'] },
-  plaques: { name: 'Plaques', the: 'les plaques', unit: ['feu', 'feux'], plural: true },
+  plaques: { name: 'Plaques', the: 'les plaques', unit: ['feu', 'feux'], plural: true, feminine: true },
   autocuiseur: { name: 'Autocuiseur', the: 'l’autocuiseur' },
-  air_fryer: { name: 'Air fryer', the: 'l’air fryer' },
+  air_fryer: { name: 'Friteuse à air', the: 'la friteuse à air', feminine: true },
   micro_ondes: { name: 'Micro-ondes', the: 'le micro-ondes' },
   robot_cuiseur: { name: 'Robot cuiseur', the: 'le robot cuiseur' },
   blender: { name: 'Blender', the: 'le blender' },
@@ -44,6 +45,12 @@ const APPLIANCES: Readonly<Record<string, ApplianceName>> = {
 const UNKNOWN_APPLIANCE: ApplianceName = { name: 'Appareil', the: 'l’appareil' }
 
 export const applianceName = (code: string): ApplianceName => APPLIANCES[code] ?? UNKNOWN_APPLIANCE
+
+/** Un adjectif accordé à l'appareil : « chaud », « chaudes », « chaude ». */
+export const agreedWith = (code: string, adjective: string) => {
+  const { plural, feminine } = applianceName(code)
+  return `${adjective}${feminine ? 'e' : ''}${plural ? 's' : ''}`
+}
 
 export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 const placesOf = (code: string, count: number) => {
@@ -200,7 +207,13 @@ export const plan = {
     temperature: (degrees: number) => `${degrees}\u00a0°C`,
     from: (start: string | null) => (start === null ? 'dès le début' : `à ${start}`),
     during: (duration: string) => `pendant ${duration}`,
+    /** Le geste écrit de l'étape, lu au fil de la brique : « enfourner jusqu'à ce que le dessus dore ». */
+    gesture: (text: string) => {
+      const said = text.trim().replace(/\.+$/, '')
+      return said.charAt(0).toLocaleLowerCase('fr') + said.slice(1)
+    },
     capitalized,
+    close: 'Fermer',
   },
 
   start: 'C’est parti\u202f!',

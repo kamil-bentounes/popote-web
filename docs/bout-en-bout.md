@@ -103,8 +103,7 @@ ou ce qui demanderait un modèle (les parts que Cuisiner aurait rangées). Tout 
 ## En CI
 
 Le workflow `bout-en-bout.yml` est à part de `ci.yml` et n'est pas exigé par la règle de branche. Il tourne :
-- sur une demande de fusion qui touche le harnais ;
-- à chaque envoi sur `main` ;
+- à chaque envoi sur `main`, jamais sur une demande de fusion (le banc de `ci.yml` couvre déjà le front) ;
 - chaque matin, ce qui attrape aussi un écart venu de l'API ;
 - à la main. La case `push_reel` y ajoute l'essai du vrai service de push : c'est le seul endroit où le jouer quand le réseau local
   intercepte le TLS.

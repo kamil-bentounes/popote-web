@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { PlanTimeline, TimelineStep } from '../api/ressources/plan'
 import { formatDuration } from '../recipes/format'
 import { plan as texts } from '../textes/plan'
+import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { variantesBrique, type PlaceDeBrique } from '../ui/mouvement'
 import { Sheet } from '../ui/Sheet'
@@ -118,7 +119,7 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
         </div>
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title={shown === null ? words.label : describe(shown.step, shown.number).title}>
-        {shown !== null && <StepDetails {...describe(shown.step, shown.number)} />}
+        {shown !== null && <StepDetails {...describe(shown.step, shown.number)} close={() => setOpen(false)} />}
       </Sheet>
     </section>
   )
@@ -134,11 +135,17 @@ function BrickText({ step, number, titleOf }: { step: TimelineStep; number: numb
   )
 }
 
-function StepDetails({ how, when }: { how: string[]; when: string[] }) {
+function StepDetails({ text, how, when, close }: { text: string | null; how: string[]; when: string[]; close: () => void }) {
   return (
-    <div className="flex flex-col gap-1 text-texte">
-      <p>{words.capitalized(how.join(', '))}</p>
-      <p>{words.capitalized(when.join(', '))}</p>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1 text-texte">
+        {text !== null && <p className="font-bold">{text}</p>}
+        <p>{words.capitalized(how.join(', '))}</p>
+        <p>{words.capitalized(when.join(', '))}</p>
+      </div>
+      <Button variant="blanc" onClick={close}>
+        {words.close}
+      </Button>
     </div>
   )
 }
@@ -217,7 +224,9 @@ function departuresOf(steps: readonly TimelineStep[], recipeIds: readonly string
 const nameOf = (step: TimelineStep, titleOf: (recipeId: string) => string) =>
   words.name(step.label_code === null ? null : words.added[step.label_code], step.recipe_ids.map(titleOf))
 
-/** Ce qu'on dit d'une étape : son numéro et son nom, puis qui, comment, avec quoi ; puis quand, et combien de temps. */
+/**
+ * Ce qu'on dit d'une étape : son numéro et son nom, son geste écrit, puis qui, comment, avec quoi ; puis quand, et combien de temps.
+ */
 function describeStep(step: TimelineStep, number: number, titleOf: (recipeId: string) => string, cookNameOf: (ref: number) => string) {
   const title = words.numbered(number, nameOf(step, titleOf))
   const how = [
@@ -227,5 +236,6 @@ function describeStep(step: TimelineStep, number: number, titleOf: (recipeId: st
     ...(step.temperature === null ? [] : [words.temperature(step.temperature)]),
   ]
   const when = [words.from(step.start_min === 0 ? null : formatDuration(step.start_min)), words.during(formatDuration(step.duration_min))]
-  return { title, how, when, rest: [...how, ...when] }
+  const gesture = step.text === null ? [] : [words.gesture(step.text)]
+  return { title, text: step.text, how, when, rest: [...gesture, ...how, ...when] }
 }
