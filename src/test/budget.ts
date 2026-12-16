@@ -125,7 +125,7 @@ export function seat(overrides: Partial<Seat> = {}): Seat {
 
 export const partnerSeat = (overrides: Partial<Seat> = {}) => seat({ id: LEA_SEAT, slot: 2, display_name: 'Léa', is_me: false, color_slot: 2, ...overrides })
 
-// Le brouillon tout neuf du foyer de Sam et Léa : deux places, aucun revenu, aucune charge.
+// Le brouillon tout neuf du foyer de Sam et Léa, en décembre : deux places, aucun revenu, aucune charge.
 export function setupDraft(overrides: Partial<Setup> = {}): Setup {
   return {
     state: 'drafting',
@@ -133,6 +133,7 @@ export function setupDraft(overrides: Partial<Setup> = {}): Setup {
     step: 'incomes',
     theme: null,
     share_rule: null,
+    month: '2026-12',
     places: [seat(), partnerSeat()],
     charges: [],
     forgotten: [],

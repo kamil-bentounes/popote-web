@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { budgetOptions, type BudgetState } from '../../api/ressources/budget'
 import { bankConnectionsOptions, isInPlace } from '../../api/ressources/budget-bank'
 import { budgetSettings } from '../../textes/budget-settings'
 import { nameOf } from '../phrases'
-import { Disconnect } from './Disconnect'
+import { ConfirmedAction } from './ConfirmedAction'
 import { ReadFailure } from './ReadFailure'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useDisconnect, validity } from './bankAccess'
@@ -31,6 +31,7 @@ export function BankSetting() {
   const { data: connections } = useQuery(bankConnectionsOptions)
   const summary = useRef<HTMLParagraphElement>(null)
   const write = useDisconnect(summary)
+  const navigate = useNavigate()
   if (state === undefined) return isError ? <ReadFailure text={texts.failed} onRetry={() => void refetch()} focusAfter={summary} /> : null
   const joint = connections?.items.find((connection) => connection.account_use === 'joint' && connection.can_manage && isInPlace(connection))
   return (
@@ -45,14 +46,9 @@ export function BankSetting() {
           </Link>
         )}
         {joint && (
-          <>
-            <Link to="/budget/banque/renouveler" className="lien">
-              {texts.renew}
-            </Link>
-            <Link to="/budget/banque/changer" className="lien">
-              {texts.changeBank}
-            </Link>
-          </>
+          <Link to="/budget/banque/renouveler" className="lien">
+            {texts.renew}
+          </Link>
         )}
         {state.bank.can_take_over && (
           <Link to="/budget/banque/reprendre" className="lien">
@@ -60,7 +56,12 @@ export function BankSetting() {
           </Link>
         )}
       </div>
-      {joint && <Disconnect confirm={texts.confirm} busy={write.busy} onConfirm={() => write.start(joint)} />}
+      {joint && (
+        <>
+          <ConfirmedAction action={texts.changeBank} confirm={texts.changeBankConfirm} pause={write.busy} onConfirm={() => void navigate({ to: '/budget/banque/changer' })} />
+          <ConfirmedAction action={texts.disconnect} confirm={texts.confirm} busy={write.busy} onConfirm={() => write.start(joint)} />
+        </>
+      )}
       <SettingsWriteLine write={write} onRetry={write.start} />
     </>
   )

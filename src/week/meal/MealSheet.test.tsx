@@ -474,6 +474,23 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 0, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id, portion_id: choice('curry').portion_id } }])
   })
 
+  it('un repas vide pour les deux, « Pour qui ? » sur Léa : « Léa ne mange pas là » ne touche qu’à sa case ; revenu à « Vous deux », c’est « Je ne mange pas là »', async () => {
+    const api = mealApi({ before: tuesdayDinner(), after: tuesdayDinner({ people: [LEA], state: 'away' }) })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+    await user.click(within(forWhom(sheet)).getByRole('button', { name: 'Léa' }))
+    expect(within(sheet).queryByRole('button', { name: texts.meal.away })).toBeNull()
+    await user.click(within(forWhom(sheet)).getByRole('button', { name: texts.meal.both }))
+    expect(within(sheet).getByRole('button', { name: texts.meal.away })).toBeVisible()
+    await user.click(within(forWhom(sheet)).getByRole('button', { name: 'Léa' }))
+
+    await tap(user, sheet, 'Léa ne mange pas là')
+
+    await closed()
+    expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 0, plan: { kind: 'away' } }])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: pas là, pour Léa' })).toHaveFocus())
+  })
+
   it('« Pour qui ? » sur « Resto » : passer à Léa vide la case de Sam et pose le même mot à Léa', async () => {
     const api = mealApi({ before: tuesdayDinner({ people: [SAM], state: 'planned', plan: other('Resto') }) })
     const { user } = await opens()

@@ -264,7 +264,7 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript):
     const { id, total } = entry
     return {
       ...script.today,
-      meal_row: { ...meal_row, state: 'eaten', last_entry: { id, version: 1, kind: 'meal', estimated: total.estimated } },
+      meal_row: { ...meal_row, state: 'eaten', last_entry: { id, version: 1, kind: 'meal', estimated: total.estimated, portions: 0 } },
       journey: {
         ...journey,
         energy: { ...journey.energy, value: journey.energy.value + total.kcal },
@@ -311,6 +311,7 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript):
       const json: Schemas['MealEntryCancelled'] = {
         entry: { id: entry.id, day: script.today.day, meal: 'dinner', kind: 'meal', version: 1, cancelled: true },
         restored_planned: true,
+        lost_meals: [],
         patch: mealPatch(),
       }
       return route.fulfill({ json })

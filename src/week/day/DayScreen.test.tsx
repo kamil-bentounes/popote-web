@@ -8,7 +8,7 @@ import type { CatchUpCard } from '../../api/ressources/catch-up'
 import type { Day, DayLine, LineChanged, LineRemoved, MealPatch } from '../../api/ressources/day'
 import type { DishDetail } from '../../api/ressources/dish'
 import type { FridgeDish } from '../../api/ressources/fridge'
-import type { NewMealEntry } from '../../api/ressources/today'
+import type { MealEntryCancelled, NewMealEntry } from '../../api/ressources/today'
 import { estCleIdempotence } from '../../api/idempotence'
 import { etats } from '../../textes/etats'
 import { today as todayTexts } from '../../textes/today'
@@ -42,6 +42,7 @@ function line(overrides: Partial<DayLine> & Pick<DayLine, 'line_id' | 'label'>):
     kcal: 100,
     protein_g: 5,
     estimated: false,
+    values_unknown: false,
     entry_id: '00000000-0000-4000-8000-0000000000b1',
     line_version: 1,
     editable: true,
@@ -118,6 +119,7 @@ const restored = (askDiscarded: boolean): LineRemoved => ({
   removed: 'entry',
   restored_portion: { portion_id: PART, dish_id: LASAGNES, version: 5 },
   ask_discarded: askDiscarded,
+  lost_meals: [],
   patch,
 })
 
@@ -225,8 +227,8 @@ function nothingCancellationApi(reply?: () => Response) {
   serveur.use(
     http.post(`${API}/me/meal-entries/:entryId/cancellations`, async ({ request, params }) => {
       sent.push({ key: request.headers.get('Idempotency-Key'), url: request.url, body: await request.json() })
-      const entry = { id: String(params.entryId), version: 3, cancelled: true, day: YESTERDAY, kind: 'nothing', meal: 'dinner' }
-      return reply?.() ?? HttpResponse.json({ entry, patch, restored_planned: false })
+      const entry = { id: String(params.entryId), version: 3, cancelled: true, day: YESTERDAY, kind: 'nothing', meal: 'dinner' } as const
+      return reply?.() ?? HttpResponse.json({ entry, patch, restored_planned: false, lost_meals: [] } satisfies MealEntryCancelled)
     }),
   )
   return sent
@@ -286,6 +288,26 @@ describe('Le détail d’un jour (§ 6)', () => {
     await opens()
 
     expect(plain(within(block(texts.day.blocks.rest)).getByRole('listitem').textContent)).toBe('reste de pizza 120 g 300 kcal · 12 g de protéines')
+  })
+
+  it('une part aux valeurs inconnues dit « valeurs inconnues » sur sa ligne, et sous les jauges qu’elle n’y est pas comptée', async () => {
+    const poelee = line({ line_id: '00000000-0000-4000-8000-0000000000c4', kind: 'portion', provenance: 'portion', label: 'Poêlée express', kcal: 0, protein_g: 0, values_unknown: true })
+    const second = { ...poelee, line_id: '00000000-0000-4000-8000-0000000000c5' }
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, lunch: mealBlock({ state: 'eaten' }, [PORTION_LINE, poelee, second]) } })] } })
+    await opens()
+
+    const lunch = within(block('Midi'))
+      .getAllByRole('listitem')
+      .map((item) => plain(item.textContent))
+    expect(lunch).toEqual(['lasagnes 620 kcal · 32 g de protéines', 'Poêlée express valeurs inconnues', 'Poêlée express valeurs inconnues'])
+    expect(screen.getByText('Valeurs inconnues, pas comptées : Poêlée express.')).toBeVisible()
+  })
+
+  it('une journée sans part aux valeurs inconnues ne dit rien de plus sous ses jauges', async () => {
+    dayApi()
+    await opens()
+
+    expect(screen.queryByText(/Valeurs inconnues/)).toBeNull()
   })
 
   it('on y arrive en touchant le nom d’un jour de la semaine', async () => {
@@ -512,17 +534,29 @@ describe('La feuille d’une ligne', () => {
     expect(estCleIdempotence(sent.key)).toBe(true)
   })
 
+  it('« Retirer » une part dont le repas prévu a été pris entre-temps : elle revient libre, et l’écran le dit (§ 10)', async () => {
+    const lost = { ...restored(false), lost_meals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }] }
+    dayApi({ days: { [SAM]: [dayRead(), withoutLunch] }, remove: () => HttpResponse.json(lost) })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'lasagnes')
+
+    await tap(user, sheet, texts.day.line.remove)
+
+    const said = await screen.findByText(plain(texts.day.restored('lasagnes', null).strong))
+    expect(plain(said.closest('p')?.textContent ?? null)).toBe('Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre.')
+  })
+
   it('ce que Popote a dit d’une écriture reste au jour où elle a eu lieu : « Léa » l’efface', async () => {
     dayApi({ days: { [SAM]: [dayRead()], [LEA]: [dayRead({ person_id: LEA })] } })
     const { user } = await opens()
     const sheet = await openLine(user, 'lasagnes')
     await tap(user, sheet, texts.day.line.remove)
-    expect(await screen.findByText(plain(texts.day.restored('lasagnes').strong))).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.restored('lasagnes', null).strong))).toBeVisible()
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true'))
-    expect(screen.queryByText(plain(texts.day.restored('lasagnes').strong))).toBeNull()
+    expect(screen.queryByText(plain(texts.day.restored('lasagnes', null).strong))).toBeNull()
   })
 
   it('une ligne retirée part de la journée sans attendre sa relecture, et le focus va au bloc qui la portait', async () => {

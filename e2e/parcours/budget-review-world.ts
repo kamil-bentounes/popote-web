@@ -467,6 +467,7 @@ export class ReviewWorld {
       plan_version: 1,
       step: 'share',
       theme: null,
+      month: MONTH,
       share_rule: 'income',
       charges,
       places: this.people.map(({ seatId, firstName }, index) => ({

@@ -69,6 +69,9 @@ export interface Storage {
 /** « Tout ranger » en cours sur cette session : la session relue rangée entre-temps est la sienne. */
 export const storingKey = (id: string) => ['cuisiner', 'session', id, 'tout-ranger']
 
+/** Ce qu'un autre « Tout ranger » a rangé, et qui (nul : soi, d'un autre appareil, ou inconnu). */
+export type StoredBefore = Schemas['DressingStored']
+
 /** Le dressage a changé depuis sa lecture (`409 dressage_change`) : rien n'est rangé, l'écran le relit. */
 export const DRESSING_CHANGED = 'dressing_changed'
 
@@ -83,33 +86,55 @@ export interface DressingChanged {
   changedBy: string | null
 }
 
+/** « Tout ranger » refusé parce qu'un autre l'a fait avant (`409 session_deja_rangee`) : ce qu'il a rangé. */
+export interface StoredElsewhere {
+  storedBefore: StoredBefore
+}
+
 /**
  * « Tout ranger » : chaque barquette, au frigo ou au congélateur, et le placard, en une écriture, toutes ou aucune. Rend les barquettes
- * rangées, les mêmes quand la session l'était déjà (un second téléphone, une réponse perdue) ; `DressingChanged` quand l'écran n'était
- * plus à jour, `PANTRY_CHANGED` quand le placard non plus, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
+ * rangées, les mêmes quand ce rangement l'était déjà (une réponse perdue) ; `storedBefore` quand un autre « Tout ranger » est passé
+ * avant (`409 session_deja_rangee`) : rien de celui-ci n'est rangé. `DressingChanged` quand l'écran n'était plus à jour,
+ * `PANTRY_CHANGED` quand le placard non plus, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
  */
-export async function storeAll(id: string, storage: Storage, key: CleIdempotence) {
+export async function storeAll(
+  id: string,
+  storage: Storage,
+  key: CleIdempotence,
+): Promise<Schemas['Stored'] | StoredElsewhere | DressingChanged | typeof PANTRY_CHANGED | typeof COOKED_ON_INVALID> {
+  const answer = client.POST('/api/v1/cooking-sessions/{id}/storages', {
+    params: { path: { id }, header: { 'Idempotency-Key': key } },
+    body: {
+      key: storage.storageKey,
+      dressing_version: storage.dressingVersion,
+      cooked_on: storage.cookedOn,
+      placements: [...storage.placements],
+      pantry_corrections: [...storage.corrections],
+      touch_pantry: storage.touchPantry,
+    },
+  })
   try {
-    return await lit(
-      client.POST('/api/v1/cooking-sessions/{id}/storages', {
-        params: { path: { id }, header: { 'Idempotency-Key': key } },
-        body: {
-          key: storage.storageKey,
-          dressing_version: storage.dressingVersion,
-          cooked_on: storage.cookedOn,
-          placements: [...storage.placements],
-          pantry_corrections: [...storage.corrections],
-          touch_pantry: storage.touchPantry,
-        },
-      }),
-    )
+    return await lit(answer)
   } catch (error) {
+    if (estRefus(error, 409, 'session_deja_rangee')) {
+      const storedBefore = storedOf((await answer).error)
+      if (storedBefore !== null) return { storedBefore } satisfies StoredElsewhere
+    }
     if (estRefus(error, 409, 'dressage_change')) return { changedBy: error.changedBy ?? null } satisfies DressingChanged
     if (estRefus(error, 409, 'pesee_requise')) return { changedBy: null } satisfies DressingChanged
     if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
     if (estRefus(error, 422, 'correction_au_dela_du_placard')) return PANTRY_CHANGED
     throw error
   }
+}
+
+/** Le `stored` du refus, s'il a la forme du contrat : sans lui, le refus remonte comme un autre. */
+function storedOf(body: unknown): StoredBefore | null {
+  const stored = typeof body === 'object' && body !== null && 'stored' in body ? body.stored : undefined
+  if (typeof stored !== 'object' || stored === null) return null
+  const { portions, cooked_on, stored_by } = stored as Record<string, unknown>
+  if (typeof portions !== 'number' || typeof cooked_on !== 'string' || !(typeof stored_by === 'string' || stored_by === null)) return null
+  return { portions, cooked_on, stored_by }
 }
 
 /**
