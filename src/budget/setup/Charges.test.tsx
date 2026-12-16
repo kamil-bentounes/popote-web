@@ -135,7 +135,8 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await within(card()).findByRole('button', { name: named('Taxe foncière 75 €, à toi, cochée') })
     await user.click(cardButton())
     await screen.findByRole('heading', { level: 2, name: 'Crédits' })
-    await waitFor(() => expect(bubbleText()).toBe('3 de notées. Copropriété : je compte 80,34 € par mois. Taxe foncière : je compte 75 € par mois.'))
+    // Le thème qui s'ouvre se nomme après ce qui vient d'être noté (§ 5.2).
+    await waitFor(() => expect(bubbleText()).toBe('3 de notées. Copropriété : je compte 80,34 € par mois. Taxe foncière : je compte 75 € par mois. Les crédits.'))
 
     // Revenir au thème passé, puis au thème en cours : ce qui a été noté est dit, chacun dit ce qu'il dit d'habitude.
     await user.click(screen.getByRole('button', { name: 'Logement, fait' }))
@@ -155,7 +156,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await within(card()).findByRole('button', { name: named('Taxe foncière 75 €, à deux, cochée') })
     await user.click(cardButton())
     await screen.findByRole('heading', { level: 2, name: 'Crédits' })
-    await waitFor(() => expect(bubbleText()).toBe('1 de notée. Taxe foncière : je compte 75 € par mois.'))
+    await waitFor(() => expect(bubbleText()).toBe('1 de notée. Taxe foncière : je compte 75 € par mois. Les crédits.'))
   })
 
   it('après un thème aux seules charges par mois, rien à convertir : Popote ouvre le thème suivant', async () => {
@@ -535,6 +536,22 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
     expect(dotted('Crédit du logement 450 €, à toi, déjà dite dans Logement')).toBe(true)
     expect(bubbleText()).toBe('Les crédits. Celui du logement, je l’ai déjà.')
     expect(plain(cardButton().textContent)).toBe('Rien d’autre')
+  })
+
+  it('le crédit du logement et la copro notés : Crédits s’ouvre sur ce qui est converti, son nom, puis ce qu’il a déjà', async () => {
+    const { user } = await opens()
+    await user.click(pill('Loyer ou crédit'))
+    await user.click(within(line('Loyer ou crédit')).getByRole('radio', { name: 'Crédit' }))
+    await user.type(amount('Loyer ou crédit'), '850')
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    await user.click(pill('Copropriété'))
+    await user.type(amount('Copropriété'), '240')
+    await user.click(within(line('Copropriété')).getByRole('radio', { name: 'janv.' }))
+    await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
+    await within(card()).findByRole('button', { name: named('Copropriété 80 €, à deux, cochée') })
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    await waitFor(() => expect(bubbleText()).toBe('2 de notées. Copropriété : je compte 80 € par mois. Les crédits. Celui du logement, je l’ai déjà.'))
   })
 
   it('un loyer reste au logement : Crédits ne le montre pas', async () => {
