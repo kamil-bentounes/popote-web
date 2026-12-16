@@ -20,9 +20,9 @@ interface IncomeSend {
 /**
  * La ligne Revenus (spec du monde Budget, § 12 et § 12.1) : les deux revenus, le sien d'abord, et seulement le sien à changer. Sur un
  * budget posé, le changer est une proposition à l'autre (l'API le décide) ; tant qu'une proposition attend, rien ne se change ici.
- * `waiting` : ce que la ligne dit alors.
+ * `waiting` : ce que la ligne dit alors, et `proposed` : le plan porte déjà le revenu proposé.
  */
-export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
+export function IncomeSetting({ setup, waiting, proposed }: { setup: Setup; waiting: string | null; proposed: boolean }) {
   const queryClient = useQueryClient()
   const me = setup.places.find((place) => place.is_me)
   const { editing, opener, row, open, close } = useEditing(waiting === null)
@@ -42,12 +42,13 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
     .sort((a, b) => Number(b.is_me) - Number(a.is_me))
     .flatMap((place) => (place.income === null ? [] : [formatAmount(place.income.amount_cents)]))
   const saved = me?.income?.amount_cents ?? null
+  const summary = amounts.length > 0 ? texts.incomes.perMonth(amounts) : undefined
 
   return (
     <SettingRow
       ref={row}
       name={texts.incomes.name}
-      summary={amounts.length > 0 ? texts.incomes.perMonth(amounts) : undefined}
+      summary={summary !== undefined && proposed ? texts.proposed(summary) : summary}
       // Seul le sien se change : sans place à soi, la ligne dit seulement.
       disclosure={waiting === null && me ? { open: editing, onToggle: editing ? close : open, opener } : undefined}
       panel={<IncomeForm saved={saved} busy={write.busy} onSave={send} onCancel={close} />}

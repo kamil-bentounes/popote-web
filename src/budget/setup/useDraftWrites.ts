@@ -401,7 +401,11 @@ export function useDraftWrites() {
         // Posé ailleurs, à une autre version : ce ne sont pas les parts qu'on a lues. Relu posé, le budget se montre sur l'écran Budget.
         await queryClient.invalidateQueries({ queryKey: ['budget'] })
       } else {
-        if (error instanceof ErreurApi && error.code === 'proposition_en_cours') await rereadPosed(queryClient)
+        if (error instanceof ErreurApi && error.code === 'proposition_en_cours') {
+          // L'autre, ou soi depuis un autre onglet, vient de proposer : le plan porte déjà son changement (0166), la liste le relit.
+          await recount()
+          await rereadPosed(queryClient)
+        }
         fail({ status: error instanceof ErreurApi && error.status === 422 ? 'invalid' : 'refused', write })
       }
     },
