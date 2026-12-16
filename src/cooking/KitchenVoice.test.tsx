@@ -7,9 +7,11 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA_ID, SAM_ID } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, sheet, timer } from '../test/kitchen'
+import { FakeLocks } from '../test/locks'
 import { FakeRecognition } from '../test/recognition'
 import { DESKTOP, setViewport } from '../test/viewport'
 import { ringAlarm } from './alarmSound'
+import { handsFreeTabLock } from './useHandsFreeLease'
 
 // « Maintenir pour parler » et mains libres (§ 11.5), sur le VRAI arbre de routes : seuls l'API, la reconnaissance, la voix et le son de
 // l'appareil sont simulés.
@@ -711,6 +713,74 @@ describe('mains libres', () => {
     await shown()
     listening()
     expect(api.handsFree).toEqual(['POST', 'POST'])
+  })
+
+  /** Les onglets de ce navigateur, qui se passent l'écoute de la session. */
+  const browserTabs = () => {
+    const locks = new FakeLocks()
+    vi.spyOn(navigator, 'locks', 'get').mockReturnValue(locks as unknown as LockManager)
+    return { otherTab: () => locks.otherTab(handsFreeTabLock(ID)) }
+  }
+
+  it('un autre onglet de ce navigateur écoute déjà : aucune prise ne part, le micro reste fermé, la bulle le dit et « maintenir pour parler » reste ; l’autre onglet fermé, l’écoute s’ouvre ici', async () => {
+    const other = browserTabs().otherTab()
+    await other.granted
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    await expect.poll(said).toBe('Tu écoutes déjà sur un autre appareil.')
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    expect(api.handsFree).toEqual([])
+    expect(FakeRecognition.all).toEqual([])
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+
+    other.release()
+    await shown()
+    listening()
+    expect(api.handsFree).toEqual(['POST'])
+  })
+
+  it('l’onglet qu’on quitte pour celui-ci lui passe l’écoute en rendant la sienne : elle s’ouvre ici, sans dire qu’elle est prise ailleurs', async () => {
+    const other = browserTabs().otherTab()
+    await other.granted
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(api.handsFree).toEqual([])
+
+    other.release()
+    await shown()
+    listening()
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    expect(said()).not.toBe('Tu écoutes déjà sur un autre appareil.')
+  })
+
+  it('cet onglet passé derrière un autre ne lui passe l’écoute qu’après la réponse de sa libération, qui sinon rendrait le bail repris', async () => {
+    const tabs = browserTabs()
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const order: string[] = []
+    open(
+      {
+        screens: { me: kitchen({ current: card('c1') }) },
+        onHandsFree: async (method) => {
+          if (method === 'DELETE') await answered
+          order.push(method)
+        },
+      },
+      { handsFree: true },
+    )
+    await shown()
+    const other = tabs.otherTab()
+    void other.granted.then(() => order.push('l’autre onglet'))
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(order).toEqual(['POST'])
+
+    answer()
+    await waitFor(() => expect(order).toEqual(['POST', 'DELETE', 'l’autre onglet']))
+    other.release()
   })
 
   it('une reprise que Léa a prise entre-temps ferme le micro, et la bulle le dit', async () => {
