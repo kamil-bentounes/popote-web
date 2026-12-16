@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useId, useRef, useState, type FormEvent, type Ref } from 'react'
+import { Fragment, useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { appareilsOptions, useAppareils, useDeconnexion, useDeconnexionDesAutres, useDeconnexionDUnAppareil, type Appareil } from '../api/ressources/appareils'
 import { nouvelleCle } from '../api/idempotence'
@@ -66,7 +66,17 @@ export function PageCompte() {
   )
 }
 
-const TAILLE_DE_L_AVATAR = 'size-14 text-[27px]'
+const TAILLE_DE_L_AVATAR = 'size-14 shrink-0 text-[27px]'
+
+/** L'adresse passe à la ligne après « @ » ou devant un point ; `break-words` ne coupe un morceau qu'en dernier recours, s'il est trop long. */
+function EmailWithBreaks({ email }: { email: string }) {
+  return email.split(/(?<=@)|(?=\.)/).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ))
+}
 
 /** Dans un foyer, l'avatar prend la couleur choisie dans « Notre foyer » : elle change l'avatar partout (spec « Foyer et réglages », § 8). */
 function AvatarDansLeFoyer({ nom }: { nom: string }) {
@@ -107,7 +117,7 @@ function Identite() {
         {moi.household === null ? <Avatar name={nom} letter={initiale(nom)} className={TAILLE_DE_L_AVATAR} /> : <AvatarDansLeFoyer nom={nom} />}
         <div className="min-w-0 flex-auto">
           {moi.display_name !== null && <p className="titre break-words text-bouton">{moi.display_name}</p>}
-          <p className="break-words text-libelle text-gris">{moi.email}</p>
+          <p className="break-words text-libelle text-gris">{moi.email && <EmailWithBreaks email={moi.email} />}</p>
         </div>
         {moi.household !== null && (
           <Button variant="blanc" size="petit" className="px-3 text-effet" aria-label={textes.modifierTonPrenom} onClick={() => setFeuilleOuverte(true)}>
