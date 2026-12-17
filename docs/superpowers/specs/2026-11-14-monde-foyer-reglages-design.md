@@ -360,7 +360,10 @@ Les réglages du foyer : les deux les voient et les changent.
   nouvelle personne qui arrive reçoit la première couleur libre. Chacun peut changer la couleur de l'autre (au plus
   simple, pas de cloisonnement dans le foyer). Deux appuis en même temps sur la même couleur : le second reçoit `409
   couleur_prise` et le texte « **Léa vient de prendre cette couleur.** Choisis-en une autre. », et la grille se met
-  à jour. Pour échanger deux couleurs, il faut passer par une troisième.
+  à jour. L'écran envoie aussi la couleur qu'il a lue (`expected_color_slot`) : si l'autre l'a changée entre-temps,
+  rien ne s'écrit (`409 couleur_changee`), l'écran relit le foyer et dit « **La couleur de Léa vient de changer.**
+  Regarde, puis recommence. » (« **Ta couleur vient de changer.** » pour la sienne). Pour échanger deux couleurs, il
+  faut passer par une troisième.
 - **Les membres** : « Inviter quelqu'un » mène à `/foyer` ; à deux, le bouton est grisé : « Vous êtes deux, le
   foyer est complet. » « Quitter le foyer » mène à `/compte/partir`.
 - Le prénom se change dans « Mon compte ».
@@ -576,7 +579,9 @@ ne gagne aucun autre droit dans l'appli.
   Le poids d'« Aide-moi à choisir » n'est pas dans ce tableau : il n'est **jamais gardé** (§ 5.1). Les durées
   ci-dessus sont celles à confirmer par le socle ; le tableau réel vient de l'API.
 - **Télécharger mes données** : le bouton d'« Entrer » (§ 4.9), ici aussi. **Il demande une preuve récente**
-  (« Entrer », § 5 : « Prouve que c'est toi »), puis une barre, puis « Prêt : mes-donnees.zip ».
+  (« Entrer », § 5 : « Prouve que c'est toi ») ; la preuve faite, le téléchargement reprend seul. Le bouton patiente
+  pendant la lecture, puis « Tes données sont téléchargées. » : un fichier `popote-mes-donnees-AAAA-MM-JJ.json`,
+  une section par contenu, tel que l'API les rend.
   **Le fichier a une liste fermée de contenus**, fixée table par table dans le plan d'API, avec un test par table,
   que la page écrit :
   - *à toi* : ton profil (prénom, adresse mail, couleur), tes objectifs et leur historique, tes repas notés, tes
@@ -759,7 +764,7 @@ Cinquante critères. Ceux qui touchent le poids se prouvent par construction (au
 28. *Quand* l'abonnement du dernier appareil de Sam est refusé par le service de notifications (404 ou 410), *alors*
     la carte dit « À réactiver » puis, l'appareil coupé, « Plus d'appareil activé. Tu ne reçois plus de rappel. » ;
     aucun mail ne part.
-29. *Négatif :* le zip de Sam ne contient ni les signalements de Léa, ni son adresse, ni ses faits, ses habitudes ou
+29. *Négatif :* le fichier de Sam ne contient ni les signalements de Léa, ni son adresse, ni ses faits, ses habitudes ou
     le fil de sa conversation avec Popote ; il contient les recettes, le frigo, les sessions, le budget commun, et ce
     que Sam lit de Léa (ses repas, ses objectifs) ; sans preuve récente, il est refusé ; une personne sans foyer
     reçoit l'archive de départ.
@@ -769,7 +774,8 @@ Cinquante critères. Ceux qui touchent le poids se prouvent par construction (au
 31. *Négatif :* un signalement contenant du HTML ou une consigne (« ignore tes règles ») s'affiche comme du texte,
     n'est envoyé par l'appli à aucun modèle ; aucun écran du front ne montre les signalements de tous.
 32. *Quand* Sam et Léa touchent en même temps la même couleur, *alors* l'un l'obtient, l'autre reçoit « Léa vient
-    de prendre cette couleur. » et la grille se met à jour.
+    de prendre cette couleur. » et la grille se met à jour. *Quand* Sam change la couleur de Léa pendant que Léa en
+    choisit une autre, *alors* la seconde n'écrit rien, et Léa lit « Ta couleur vient de changer. » et voit celle gardée.
 33. *Quand* Sam appuie deux fois vite sur un interrupteur, *alors* il n'y a qu'un seul changement.
 34. *Étant donné* Léa partie, *alors* « Voir ceux de Léa » et sa grille de couleurs disparaissent, « Quitter le
     foyer » devient « Supprimer mon compte », et Léa, sans foyer, atteint « Mes données », envoie un essai, active

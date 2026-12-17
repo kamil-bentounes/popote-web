@@ -263,15 +263,51 @@ describe('/compte/quitter : ce qui change, la preuve, puis le maintien', () => {
     expect(vu.departs).toBe(1)
   })
 
-  it('seule entre-temps (`409 seule_dans_le_foyer`) : la page le dit, rien ne change', async () => {
-    apiDuDepart({ reponse: () => refuse(409, 'seule_dans_le_foyer') })
+  it('seule entre-temps (`409 seule_dans_le_foyer`) : le foyer et moi se relisent, et « Tu pars ? » ne lui offre plus que de tout supprimer', async () => {
+    let lecturesDeMoi = 0
+    const vu = apiDuDepart({
+      moi: { ...SAM, role: 'member' },
+      membres: [{ ...MOI, role: 'member' }, { ...LEA, role: 'owner' }],
+      reponse: () => {
+        // Léa est partie de son côté pendant que Sam prouvait : Sam reste seul, et responsable.
+        serveur.use(
+          http.get(`${API}/me`, () => ((lecturesDeMoi += 1), HttpResponse.json(SAM))),
+          http.get(`${API}/household`, () => HttpResponse.json(foyer(MOI))),
+        )
+        return refuse(409, 'seule_dans_le_foyer')
+      },
+    })
+    const user = userEvent.setup()
+    const { routeur, queryClient } = monte('/compte/quitter')
+    await titre(textes.quitterLeFoyer)
+    await prouve(user)
+    await confirme(maintenir())
+
+    await titre(textes.tuPars)
+    expect(routeur.state.location.pathname).toBe('/compte/partir')
+    expect(screen.getByText(plain(textes.seuleDansLeFoyer))).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: new RegExp(textes.quitterLeFoyer) })).toBeNull()
+    expect(screen.getByRole('link', { name: new RegExp(textes.supprimerMonCompte) })).toBeInTheDocument()
+    expect(lecturesDeMoi).toBeGreaterThan(0)
+    expect(queryClient.getQueryData(['moi'])).toMatchObject({ role: 'owner' })
+    expect(vu.departs).toBe(1)
+  })
+
+  it('seule entre-temps, la relecture coupée : la page le dit, reste là, et le geste reste possible', async () => {
+    apiDuDepart({
+      reponse: () => {
+        serveur.use(http.get(`${API}/household`, () => HttpResponse.error()))
+        return refuse(409, 'seule_dans_le_foyer')
+      },
+    })
     const user = userEvent.setup()
     const { routeur } = monte('/compte/quitter')
     await titre(textes.quitterLeFoyer)
     await prouve(user)
     await confirme(maintenir())
-    expect(await screen.findByRole('alert')).toHaveTextContent(plain(textes.seuleDansLeFoyer))
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
     expect(routeur.state.location.pathname).toBe('/compte/quitter')
+    expect(maintenir()).not.toHaveAttribute('aria-disabled')
   })
 
   it('le réseau coupé : la page le dit, une seule demande est partie (le départ ne se rejoue pas seul) et le geste reste possible', async () => {

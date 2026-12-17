@@ -794,6 +794,8 @@ export class SettingsWorld {
     const member = this.person(memberId)
     const slot = Number(body.color_slot)
     const colors = () => this.members().map((person) => ({ member_id: person.id, color_slot: person.colorSlot }))
+    const changed = member.colorSlot !== slot && body.expected_color_slot != null && member.colorSlot !== Number(body.expected_color_slot)
+    if (changed) return problem(409, 'couleur_changee', 'Cette couleur vient de changer.', { colors: colors() })
     const holder = this.members().find((person) => person !== member && person.colorSlot === slot)
     if (holder) return problem(409, 'couleur_prise', `${holder.firstName} a déjà cette couleur.`, { colors: colors() })
     member.colorSlot = slot
