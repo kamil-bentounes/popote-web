@@ -326,3 +326,17 @@ test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la sa
   await expect(page.locator('.bulle')).toHaveText('Bonsoir Sam ! Ce soir, c’est lasagnes.')
   expect(envois).toHaveLength(1)
 })
+
+test('à 390 px, un plat prévu au nom d’un seul long mot passe à la ligne dans la tuile Semaine', async ({ page, context }) => {
+  const plat = 'Anticonstitutionnellementpoêléedelégumes'
+  const semaine = { state: 'upcoming', next: [{ day: '2026-11-16', meal: 'lunch', kind: 'portion', short_name: plat }] }
+  await simuleLApi(context, { ...AUJOURDHUI, worlds: { ...AUJOURDHUI.worlds, week: semaine } })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const phrase = page.getByRole('link', { name: TUILES[0] }).getByText(plat)
+  await expect(phrase).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  expect(await phrase.evaluate((element) => element.scrollWidth <= element.clientWidth), 'la phrase reste dans la tuile').toBe(true)
+  await expectNoHorizontalScroll(page)
+})

@@ -303,6 +303,19 @@ test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async
   await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
 })
 
+test('à 390 px, le titre de la fiche d’un plat au nom d’un seul long mot passe à la ligne et se lit en entier', async ({ page }) => {
+  const nom = 'Anticonstitutionnellementpoêléedelégumes'
+  await page.route(`**/api/v1/dishes/${CURRY.dish.dish_id}`, (route) => route.fulfill({ json: { ...CURRY, dish: { ...CURRY.dish, label: nom } } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const titre = page.getByRole('dialog', { name: nom }).getByRole('heading', { name: nom })
+  await expect(titre).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  expect(await titre.evaluate((element) => element.scrollWidth <= element.clientWidth), 'le titre reste dans la feuille').toBe(true)
+  await expectNoHorizontalScroll(page)
+})
+
 test('hors ligne et sans service worker, « Voir la semaine » dont le code n’est pas chargé : l’écran d’erreur reste, la page revient avec le réseau', async ({ page, context, problemes }, testInfo) => {
   test.skip(testInfo.project.name === 'pc', SUR_PC)
   await page.goto('/frigo')
