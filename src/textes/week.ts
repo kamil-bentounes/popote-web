@@ -161,12 +161,26 @@ export const week = {
     defaultsFor: (firstName: string) => `Pour ${firstName}, je remplis ses soirs.`,
     /**
      * « Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ? » La spec ne donne que les dîners de deux
-     * personnes : les midis, les deux, « Tes » seul, et l'ordre des lieux dit seulement quand frigo et congélateur y sont, sont proposés.
+     * personnes : les midis, les deux, « Tes » ou « Les dîners de Léa » selon qui est servi, et l'ordre des lieux dit seulement quand
+     * frigo et congélateur y sont, sont proposés. `until` est un jour, ou le repas même quand le dernier est aujourd'hui (« ce soir »).
      */
-    recap: (meals: 'lunch' | 'dinner' | 'both', alone: boolean, until: string, fridgeThenFreezer: boolean): Phrase => ({
-      strong: `${alone ? 'Tes' : 'Vos'} ${{ lunch: 'midis', dinner: 'dîners', both: 'repas' }[meals]} jusqu’à ${until}.`,
-      after: `${fridgeThenFreezer ? ' Le frigo d’abord, le congélateur ensuite.' : ''} Ça te va\u202f?`,
-    }),
+    recap: (meals: 'lunch' | 'dinner' | 'both', who: Who, until: string, fridgeThenFreezer: boolean): Phrase => {
+      const kind = { lunch: 'midis', dinner: 'dîners', both: 'repas' }[meals]
+      const whose = who.kind === 'both' ? `Vos ${kind}` : who.kind === 'me' ? `Tes ${kind}` : `Les ${kind} ${of(who.firstName)}`
+      return {
+        strong: `${whose} jusqu’à ${until}.`,
+        after: `${fridgeThenFreezer ? ' Le frigo d’abord, le congélateur ensuite.' : ''} Ça te va\u202f?`,
+      }
+    },
+    /**
+     * Proposé : un seul repas rempli se dit tel quel, « Ce soir, gratin pour vous deux. Ça te va ? » ; un plat par convive s'il y en
+     * a deux ; `who` nul (seul au foyer) ne dit pour personne.
+     */
+    recapOneMeal: (when: string, servings: readonly { dish: string; who: Who | null }[]): Phrase => {
+      const forWho = (who: Who) => (who.kind === 'both' ? 'vous deux' : who.kind === 'me' ? 'toi' : who.firstName)
+      const served = servings.map(({ dish, who }) => (who === null ? inSentence(dish) : `${inSentence(dish)} pour ${forWho(who)}`))
+      return { strong: `${capitalized(when)}, ${served.join(', ')}.`, after: ' Ça te va\u202f?' }
+    },
     fits: 'Ça me va',
     change: 'Je change',
     /** Ce qu'un lecteur d'écran lit d'une carte de l'aperçu, pas encore écrite (proposé). */

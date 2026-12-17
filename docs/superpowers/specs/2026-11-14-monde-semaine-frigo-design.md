@@ -372,6 +372,9 @@ Popote remplit, pour chaque membre, les repas que ce membre a cochés. Tant qu'u
 Les parts s'envolent du frigo vers les cases, et Popote récapitule : « **Vos dîners jusqu'à jeudi.** Le frigo
 d'abord, le congélateur ensuite. Ça te va ? » avec « Ça me va » et « Je change ». Rien n'est écrit avant « Ça me
 va » : le tampon « Semaine prête », des confettis, « **C'est posé !** Je te dirai quand sortir le curry. »
+Le récapitulatif suit ce qui est rempli : « Tes dîners » ou « Les dîners de Léa » quand un seul membre reçoit des
+parts, « jusqu'à ce soir » quand le dernier repas est aujourd'hui ; un seul repas se dit tel quel : « **Ce soir,
+tajine d'agneau pour vous deux.** Ça te va ? » (proposé).
 
 | Jour | Soir | |
 |---|---|---|

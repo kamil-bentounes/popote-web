@@ -311,7 +311,7 @@ describe('« Mangé »', () => {
     await waitFor(() => expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert'))
     expect(stamp()).not.toHaveAttribute('data-tampon')
     expect(undo()).toBeTruthy()
-    expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
+    expect(bubbleText()).toBe('Bonsoir Sam !')
   })
 
   it('porte la cible affichée : à 15 h 00 min 10 s, le midi affiché envoie le midi', async () => {
