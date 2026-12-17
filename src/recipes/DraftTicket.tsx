@@ -29,6 +29,15 @@ const TOUCHABLE =
  */
 type Target = 'title' | 'servings' | `ingredient:${string}` | `step:${string}` | `move:${string}`
 
+/**
+ * Ce qui reprend le focus quand une ligne part : la suivante, sinon celle d'avant, sinon l'ajout. Au clavier, on reste là où on
+ * lisait, au lieu de sauter au bas d'une longue liste.
+ */
+function afterRemoving(lines: readonly { id: string }[], index: number, kind: 'ingredient' | 'step'): Target {
+  const neighbour = lines[index + 1] ?? lines[index - 1]
+  return neighbour === undefined ? `${kind}:add` : `${kind}:${neighbour.id}`
+}
+
 interface DraftTicketProps {
   draft: ReadyDraft
   busy: boolean
@@ -199,7 +208,7 @@ function Ingredients({
       </h2>
       {lines.length > 0 && (
         <ul aria-labelledby={headingId} className="flex flex-col">
-          {lines.map((line) => {
+          {lines.map((line, index) => {
             const target: Target = `ingredient:${line.id}`
             return (
               <li key={line.id} className={classes(ROW, changed.has(line.id) && CHANGED)}>
@@ -208,7 +217,9 @@ function Ingredients({
                     line={line}
                     busy={busy}
                     onSave={(next) => send({ ...current, ingredients: replacing(current.ingredients, next) }, target)}
-                    onRemove={() => send({ ...current, ingredients: without(current.ingredients, line.id) }, add)}
+                    onRemove={() =>
+                      send({ ...current, ingredients: without(current.ingredients, line.id) }, afterRemoving(lines, index, 'ingredient'))
+                    }
                     onCancel={() => close(target)}
                   />
                 ) : (
@@ -304,7 +315,7 @@ function Steps({ steps, busy, editing, current, edit, close, send, changed }: Ed
                     rank={index + 1}
                     busy={busy}
                     onSave={(next) => send({ ...current, steps: replacing(current.steps, next) }, target)}
-                    onRemove={() => send({ ...current, steps: without(current.steps, step.id) }, add)}
+                    onRemove={() => send({ ...current, steps: without(current.steps, step.id) }, afterRemoving(steps, index, 'step'))}
                     onCancel={() => close(target)}
                   />
                 ) : (
