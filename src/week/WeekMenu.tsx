@@ -30,7 +30,7 @@ export function WeekMenu({ week, placement, onCatchUp }: { week: Week | undefine
         aria-label={texts.more}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier text-bouton font-extrabold shadow-dur-petit"
+        className="grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier text-bouton font-extrabold shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre focus-visible:shadow-[var(--shadow-dur-petit),0_0_0_11px_var(--color-jaune)]"
       >
         …
       </button>

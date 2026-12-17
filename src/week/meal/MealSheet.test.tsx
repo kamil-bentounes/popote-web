@@ -353,15 +353,15 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     await user.keyboard('{Enter}')
     expect(api.sent).toEqual([])
 
-    // 80 caractères une fois les bords retirés : le mot passe, entier.
-    const longest = `  ${'é'.repeat(80)}  `
+    // 80 caractères une fois les bords retirés, dont des emojis que `length` compterait double : le mot passe, entier.
+    const longest = `${'🍕'.repeat(40)}${'é'.repeat(40)}`
     await user.clear(word)
-    await user.paste(longest)
+    await user.paste(`  ${longest}  `)
     expect(word).not.toHaveAttribute('aria-invalid')
     await tap(user, sheet, texts.meal.confirm)
 
     await closed()
-    expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'other', label: 'é'.repeat(80) } }])
+    expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'other', label: longest } }])
   })
 
   it('sur la ligne de Léa, « Léa ne mange pas là » : sa part reste au frigo, et Popote le dit', async () => {
