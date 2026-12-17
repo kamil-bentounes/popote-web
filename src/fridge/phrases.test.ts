@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest'
 import type { FridgeBubble } from '../api/ressources/fridge'
 import { day } from '../test/week'
 import { dish, door, fridgeView, HOUSEHOLD, LEA, NOW, portionIds, product, SAM } from '../test/fridge'
-import { bubblePhrase, dishTags, doorWord, mealsLeft, productText, urgencyTone, urgencyWord } from './phrases'
+import { bubblePhrase, dishTags, doorWord, mealsLeft, productText, urgencyTone, urgencyWord, type Reader } from './phrases'
 
-const said = (bubble: FridgeBubble, view: Parameters<typeof fridgeView>[0] = {}) => {
-  const { before = '', strong, after = '' } = bubblePhrase(fridgeView({ bubble, ...view }))
+const SAM_READS = { me: SAM, members: HOUSEHOLD.members }
+const said = (bubble: FridgeBubble, view: Parameters<typeof fridgeView>[0] = {}, reader: Reader = SAM_READS) => {
+  const { before = '', strong, after = '' } = bubblePhrase(fridgeView({ bubble, ...view }), reader)
   return { strong, text: `${before}${strong}${after}` }
 }
 const IDS = { dish_id: 'd1', portion_ids: portionIds(1) }
@@ -93,6 +94,20 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
     )
   })
 
+  it('1. la part d’un repas de l’autre membre : la question le nomme, elle ne dit pas « Tu »', () => {
+    const ask = { kind: 'ask_eaten' as const, ...IDS, dish_short_name: 'lasagnes', meal: { day: day(-4), meal: 'dinner' as const }, person_id: LEA, slot_version: 1 }
+    expect(said(ask)).toEqual({ strong: 'Léa l’a mangée mercredi soir\u202f?', text: 'Léa l’a mangée mercredi soir\u202f? Sa part de lasagnes est à jeter.' })
+    expect(said({ ...ask, portion_ids: portionIds(2), dish_short_name: 'omelette' }).text).toBe(
+      'Léa les a mangées mercredi soir\u202f? Ses 2 parts d’omelette sont à jeter.',
+    )
+    // Les membres pas encore lus, ou l'autre sans prénom : ni « Tu » ni un nom inventé.
+    expect(said(ask, {}, { me: SAM, members: undefined }).text).toBe('L’autre membre l’a mangée mercredi soir\u202f? Sa part de lasagnes est à jeter.')
+    expect(said(ask, {}, { me: SAM, members: HOUSEHOLD.members.map((member) => ({ ...member, first_name: null })) }).strong).toBe(
+      'L’autre membre l’a mangée mercredi soir\u202f?',
+    )
+    expect(said(ask, {}, { me: LEA, members: undefined }).strong).toBe('Tu l’as mangée mercredi soir\u202f?')
+  })
+
   it('2. des parts à sortir : toutes, pour le repas qu’elles attendent', () => {
     const takeOut = { kind: 'take_out' as const, dish_id: 'd1', portion_ids: portionIds(2), dish_short_name: 'curry', for: { day: day(1), meal: 'lunch' as const } }
     expect(said(takeOut).text).toBe('Sors 2 parts de curry pour demain midi.')
@@ -122,6 +137,27 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
     expect(said({ ...fate, noted: 'nothing_eaten' }).text).toBe('Et ta part de lasagnes\u202f? Tu n’as rien mangé.')
     expect(said({ ...fate, noted: null, dish_short_name: 'endives' }).text).toBe('Et ta part d’endives\u202f?')
     expect(said({ ...fate, noted: null, portion_ids: portionIds(2) }).text).toBe('Et tes 2 parts de lasagnes\u202f?')
+  })
+
+  it('3. la part prévue au repas de l’autre membre : la question le nomme', () => {
+    const fate = {
+      kind: 'ask_fate' as const,
+      ...IDS,
+      dish_short_name: 'lasagnes',
+      freeze: 'yes' as const,
+      freeze_refusal: null,
+      meal: { day: day(0), meal: 'lunch' as const },
+      person_id: LEA,
+      portion_version: 1,
+    }
+    expect(said({ ...fate, noted: 'eaten_other' })).toEqual({
+      strong: 'Et la part de lasagnes de Léa\u202f?',
+      text: 'Et la part de lasagnes de Léa\u202f? Léa a mangé autre chose.',
+    })
+    expect(said({ ...fate, noted: 'nothing_eaten', portion_ids: portionIds(2) }).text).toBe('Et les 2 parts de lasagnes de Léa\u202f? Léa n’a rien mangé.')
+    expect(said({ ...fate, noted: 'nothing_eaten' }, {}, { me: SAM, members: undefined }).text).toBe(
+      'Et la part de lasagnes de l’autre membre\u202f? L’autre membre n’a rien mangé.',
+    )
   })
 
   it('4. des parts à manger aujourd’hui', () => {

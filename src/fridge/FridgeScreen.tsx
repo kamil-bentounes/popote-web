@@ -19,6 +19,7 @@ import { FreezerDrawer, FridgeShelves, PantryShelves, type DishOpening } from '.
 import { panelId, PlaceName, PLACES, PlaceTabs, tabId } from './PlaceTabs'
 import { ProductSheet } from './product/ProductSheet'
 import { useBubbleGesture } from './useBubbleGesture'
+import { useReader } from './useReader'
 
 // Le soleil du frigo est menthe (§ 8) : le système n'a que ses soleils jaune, ciel et rose.
 const MINT_SUN = 'bg-[repeating-conic-gradient(var(--color-menthe)_0_12deg,var(--color-menthe-pale)_12deg_24deg)]'
@@ -44,6 +45,7 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   const bubble = useRef<HTMLParagraphElement>(null)
   const gesture = useBubbleGesture(() => bubble.current?.focus())
   const today = view === undefined ? null : parisDay(view.server_now)
+  const reader = useReader(view?.bubble)
 
   // Le navigateur rend le focus au produit touché. Parti (fini, rangé ailleurs), le focus est perdu, ou resté dans la feuille fermée :
   // il va au même produit relu, sinon à l'onglet du coin (sur PC, à son titre).
@@ -89,7 +91,7 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
           <Pot etat="repos" className="size-24 shrink-0" />
           <div className="min-w-0 flex-auto">
             <Bubble ref={bubble} announce tabIndex={-1} className="text-texte">
-              {view === undefined || today === null ? texts.loading : <StrongPhrase phrase={gesturePhrase(gesture, today) ?? bubblePhrase(view)} />}
+              {view === undefined || today === null ? texts.loading : <StrongPhrase phrase={gesturePhrase(gesture, today) ?? bubblePhrase(view, reader)} />}
             </Bubble>
             {view !== undefined && today !== null && (
               <BubbleActions bubble={view.bubble} today={today} gesture={gesture} onCatchUp={(target) => setCatchUp({ target, open: true })} />

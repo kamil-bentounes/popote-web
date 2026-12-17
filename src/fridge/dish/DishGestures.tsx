@@ -368,20 +368,31 @@ function AteIt({ today, choice, writing, land }: AteItProps) {
           {texts.ateYes}
         </button>
       ) : (
-        <NotNotedMeals today={today} longAgo={portion.due_on <= shiftDay(today, -NOTABLE_DAYS)} busy={writing.busy} send={send} />
+        <NotNotedMeals
+          today={today}
+          cookedOn={portion.cooked_on}
+          longAgo={portion.due_on <= shiftDay(today, -NOTABLE_DAYS)}
+          busy={writing.busy}
+          send={send}
+        />
       )}
       <BackButton choice={choice} land={land} to="ate_expired" />
     </div>
   )
 }
 
-/** Les repas pas notés de la personne, lus sur son rattrapage (§ 5.3), les plus récents d'abord (proposé). */
-function NotNotedMeals({ today, longAgo, busy, send }: { today: string; longAgo: boolean; busy: boolean; send: (meal: Meal | null) => void }) {
+type NotNotedMealsProps = { today: string; cookedOn: string | null; longAgo: boolean; busy: boolean; send: (meal: Meal | null) => void }
+
+/**
+ * Les repas pas notés de la personne, lus sur son rattrapage (§ 5.3), les plus récents d'abord (proposé) ; seulement ceux depuis que
+ * le plat existe : l'API refuse une part mangée avant d'être cuisinée.
+ */
+function NotNotedMeals({ today, cookedOn, longAgo, busy, send }: NotNotedMealsProps) {
   const { data: me } = useMoi()
   const notNoted = useQuery(catchUpOptions(me.id))
   if (notNoted.isError && notNoted.data === undefined) return <ReadFailed text={texts.unreadMeals} retry={() => void notNoted.refetch()} />
   if (notNoted.data === undefined) return <div aria-hidden="true" className="squelette h-15" />
-  const meals = notNoted.data.meals.toReversed()
+  const meals = notNoted.data.meals.filter(({ day }) => cookedOn === null || day >= cookedOn).toReversed()
   if (meals.length === 0 && !longAgo) return <p className="text-texte">{texts.allNoted}</p>
   return (
     <div className="grid grid-cols-2 gap-3">

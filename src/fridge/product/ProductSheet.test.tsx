@@ -162,6 +162,21 @@ async function opens(user: ReturnType<typeof userEvent.setup>, place: 'fridge' |
 }
 
 describe('La feuille d’un produit (§ 11.4)', () => {
+  it('hors ligne, la feuille d’un produit pas encore lu dit qu’elle attend le réseau, puis se remplit à son retour', async () => {
+    answers()
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('tab', { name: texts.place.pantry }))
+    act(() => onlineManager.setOnline(false))
+
+    await touchesAgain(user)
+
+    expect(await within(sheet()).findByText(texts.waitingForNetwork)).toBeInTheDocument()
+    expect(within(sheet()).queryByText(texts.product.loading)).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    expect(await within(sheet()).findByRole('textbox', { name: texts.product.quantity })).toHaveValue('500')
+  })
+
   it('toucher un produit ouvre sa feuille : la quantité en compteur, trois pastilles de lieu, la date', async () => {
     answers({ detail: coffee({ freezable: true }) })
     const user = userEvent.setup()

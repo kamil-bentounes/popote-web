@@ -2,7 +2,7 @@
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
 import { ofDish, pluralOf } from './today'
-import { of } from './week'
+import { of, week } from './week'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -23,6 +23,8 @@ export const fridge = {
   backToHome: 'Retour à l’accueil',
   /** Proposé, sur le modèle de « Je lis la semaine… ». */
   loading: 'J’ouvre le frigo…',
+  /** Une fiche pas encore lue, hors ligne (proposé) : sa lecture attend le réseau. */
+  waitingForNetwork: 'Je lirai sa fiche quand le réseau revient.',
   /** Le nom des onglets, pour un lecteur d'écran (proposé). */
   places: 'Les coins du frigo',
   place: { fridge: 'Frigo', freezer: 'Congélateur', pantry: 'Placard' },
@@ -211,6 +213,7 @@ export const fridge = {
     /** Proposés : le repas visé a changé depuis la lecture, ou il est déjà noté « rien ». */
     mealChanged: { strong: 'Le repas a changé.', after: ' Rien n’est fait\u202f: voici la fiche à jour.' } satisfies Phrase,
     mealNoted: { strong: 'Ce repas est déjà noté.', after: ' Rien n’est fait.' } satisfies Phrase,
+    cookedAfter: { strong: 'Ce plat n’était pas encore là à ce repas.', after: ' Rien n’est fait.' } satisfies Phrase,
     /** Les trois cas d'une écriture, avec les textes d'« Aujourd'hui » (§ 16). */
     write: { pending: 'En attente.', uncertain: 'Pas sûr que ce soit noté.', refused: 'Pas noté.', retry: 'Réessayer' },
   },
@@ -368,18 +371,40 @@ export const fridge = {
       strong: `${partsInWords(count)} ${ofDish(dish)}`,
       after: ` ${thawed ? 'décongelée' : 'périmée'}${isOne(count) ? '' : 's'} depuis le ${since}\u202f: à jeter.`,
     }),
-    /** La seconde phrase et le pluriel sont proposés : la question seule ne dit pas de quelle part on parle. */
-    askEaten: (count: number, dish: string, when: string): Phrase =>
-      isOne(count)
-        ? { strong: `Tu l’as mangée ${when}\u202f?`, after: ` Ta part ${ofDish(dish)} est à jeter.` }
-        : { strong: `Tu les as mangées ${when}\u202f?`, after: ` Tes ${count} parts ${ofDish(dish)} sont à jeter.` },
+    /**
+     * La seconde phrase et le pluriel sont proposés : la question seule ne dit pas de quelle part on parle. `owner` : le prénom de
+     * l'autre membre quand la part attend un repas à lui (l'API sert la même chose à faire aux deux) ; nul pour soi.
+     */
+    askEaten: (count: number, dish: string, when: string, owner: string | null): Phrase => {
+      if (owner === null)
+        return isOne(count)
+          ? { strong: `Tu l’as mangée ${when}\u202f?`, after: ` Ta part ${ofDish(dish)} est à jeter.` }
+          : { strong: `Tu les as mangées ${when}\u202f?`, after: ` Tes ${count} parts ${ofDish(dish)} sont à jeter.` }
+      const who = week.capitalized(owner)
+      return isOne(count)
+        ? { strong: `${who} l’a mangée ${when}\u202f?`, after: ` Sa part ${ofDish(dish)} est à jeter.` }
+        : { strong: `${who} les a mangées ${when}\u202f?`, after: ` Ses ${count} parts ${ofDish(dish)} sont à jeter.` }
+    },
     /** « Sors une part… » au singulier est proposé. */
     takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: `Sors ${count === 1 ? 'une part' : `${count} parts`} ${ofDish(dish)} pour ${when}.` }),
-    /** « Tu n’as rien mangé. » et le pluriel sont proposés. « Autre chose », pas « dehors » : un plat du frigo se mange à la maison. */
-    askFate: (count: number, dish: string, noted: 'eaten_other' | 'nothing_eaten' | null): Phrase => ({
-      strong: isOne(count) ? `Et ta part ${ofDish(dish)}\u202f?` : `Et tes ${count} parts ${ofDish(dish)}\u202f?`,
-      after: noted === null ? '' : { eaten_other: ' Tu as mangé autre chose.', nothing_eaten: ' Tu n’as rien mangé.' }[noted],
-    }),
+    /**
+     * « Tu n’as rien mangé. » et le pluriel sont proposés. « Autre chose », pas « dehors » : un plat du frigo se mange à la maison.
+     * `owner` : comme pour `askEaten`.
+     */
+    askFate: (count: number, dish: string, noted: 'eaten_other' | 'nothing_eaten' | null, owner: string | null): Phrase => {
+      if (owner === null)
+        return {
+          strong: isOne(count) ? `Et ta part ${ofDish(dish)}\u202f?` : `Et tes ${count} parts ${ofDish(dish)}\u202f?`,
+          after: noted === null ? '' : { eaten_other: ' Tu as mangé autre chose.', nothing_eaten: ' Tu n’as rien mangé.' }[noted],
+        }
+      const who = week.capitalized(owner)
+      return {
+        strong: `${isOne(count) ? 'Et la part' : `Et les ${count} parts`} ${ofDish(dish)} ${of(owner)}\u202f?`,
+        after: noted === null ? '' : { eaten_other: ` ${who} a mangé autre chose.`, nothing_eaten: ` ${who} n’a rien mangé.` }[noted],
+      }
+    },
+    /** L'autre membre, quand son prénom manque ou n'est pas encore lu (proposé). */
+    otherMember: 'l’autre membre',
     eatToday: (count: number, dish: string): Phrase => ({ strong: `${parts(count)} ${ofDish(dish)}`, after: ' à manger aujourd’hui.' }),
     /** « Je la mange ce soir », « Je la mange ce midi » : le repas que montre l'accueil. */
     eatNow: (meal: 'lunch' | 'dinner') => `Je la mange ${meal === 'lunch' ? 'ce midi' : 'ce soir'}`,
