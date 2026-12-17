@@ -820,6 +820,19 @@ describe('« Le four est pris » (§ 11.4)', () => {
     await waitFor(() => expect(said()).toBe('Le four est de retour : je refais le plan. Fin vers 12 h 30.'))
     expect(api.returns).toEqual([{ appliance: 'four', idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument()
+    // Le bouton part avec la panne : le focus va à la carte, comme après « Fait », non au corps de la page.
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
+  })
+
+  it('« Je l’enlève » qui emporte la panne rend le focus à la carte', async () => {
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: LASAGNES, removable: true }) }) } })
+    // La recette retirée, plus rien n'attend le four : l'écran relu n'a plus la panne. Le retrait suit la fausse session.
+    server.use(http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, () => api.change('me', { appliances_out: [] })))
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je l’enlève' }))
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
   })
 
   it('« Le four est libre », dans « … », le rend aussi quand rien ne l’attend', async () => {

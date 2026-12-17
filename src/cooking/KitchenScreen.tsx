@@ -140,6 +140,7 @@ export function KitchenScreen() {
         busy={gestures.busy}
         onReturn={gestures.returnAppliance}
         onRemove={gestures.remove}
+        onLeftWithoutFocus={() => gestures.focusCard(null)}
       />
 
       {myCookId === null && (
