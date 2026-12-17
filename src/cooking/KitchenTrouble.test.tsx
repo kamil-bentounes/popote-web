@@ -39,7 +39,7 @@ function open(script: Parameters<typeof fakeKitchen>[1], options?: Parameters<ty
 }
 
 const lea: OtherCook = { cook_id: LEA_COOK, person_id: LEA.id, display_name: null, name: null, current: null }
-const tom: OtherCook = { cook_id: TOM, person_id: null, display_name: 'Tom', name: null, current: null }
+const tom: OtherCook = { cook_id: TOM, person_id: null, display_name: 'Tom', name: 'Tom', current: null }
 /** Un cuisinier d'un autre compte, qui n'est plus du foyer : « Quelqu’un ». */
 const someone: OtherCook = { cook_id: TOM, person_id: 'p9', display_name: null, name: null, current: null }
 const next = card('c2', { text: 'Rince le riz.' })

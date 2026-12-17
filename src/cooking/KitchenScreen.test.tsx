@@ -44,7 +44,7 @@ function open(script: Parameters<typeof fakeKitchen>[1]) {
 }
 
 const lea = (current: OtherCook['current']): OtherCook => ({ cook_id: LEA_COOK, person_id: LEA.id, display_name: null, name: null, current })
-const tom = (current: OtherCook['current']): OtherCook => ({ cook_id: TOM, person_id: null, display_name: 'Tom', name: null, current })
+const tom = (current: OtherCook['current']): OtherCook => ({ cook_id: TOM, person_id: null, display_name: 'Tom', name: 'Tom', current })
 const gesture = (name: string) => screen.findByRole('heading', { level: 2, name })
 const cardOf = async (name: string) => (await gesture(name)).closest('article') as HTMLElement
 // Les régions qui annoncent les cartes, sans nom ; la bulle de Popote, elle, se nomme.
@@ -343,14 +343,14 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(grid.children).toHaveLength(2)
   })
 
-  it('sur l’écran partagé, l’invité de l’autre membre a sa carte, sans que sa cuisine soit demandée : l’API la refuserait', async () => {
+  it('sur l’écran partagé, l’invité de l’autre membre a sa carte à son prénom, sans que sa cuisine soit demandée : l’API la refuserait', async () => {
     setViewport(DESKTOP)
-    const hisGuest: OtherCook = { cook_id: TOM, person_id: null, display_name: null, name: null, current: { step_id: 't1', label_code: null, text: 'Lave la salade.' } }
+    const hisGuest: OtherCook = { cook_id: TOM, person_id: null, display_name: null, name: 'Tom', current: { step_id: 't1', label_code: null, text: 'Lave la salade.' } }
     const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [hisGuest] }) } })
     await gesture('Émince 3 oignons.')
 
     const his = await cardOf('Lave la salade.')
-    expect(within(his).getByText('À quelqu’un')).toBeInTheDocument()
+    expect(within(his).getByText('À Tom')).toBeInTheDocument()
     await nextRead()
     await nextRead()
     expect(api.reads.filter((read) => read.cookId === TOM)).toEqual([])
