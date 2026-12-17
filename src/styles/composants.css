@@ -94,8 +94,9 @@
   .cases-message[data-etat="faux"] { color: var(--color-erreur); }
   .cases-message .icone { display: inline-block; margin-right: 6px; vertical-align: -2px; }
 
-  /* Bulle : ce que dit la marmite. écart au système : elle coupe un mot sans espace (un nom long), qui la ferait déborder de l'écran. */
-  .bulle { position: relative; display: inline-block; overflow-wrap: anywhere; padding: 11px 14px; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bouton); background: var(--color-papier); box-shadow: var(--shadow-dur-petit); }
+  /* Bulle : ce que dit la marmite. écart au système : elle coupe un mot sans espace (un nom long), qui la ferait déborder de l'écran,
+     avec un trait d'union comme les cartes. */
+  .bulle { position: relative; display: inline-block; overflow-wrap: anywhere; hyphens: auto; padding: 11px 14px; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bouton); background: var(--color-papier); box-shadow: var(--shadow-dur-petit); }
   .bulle::before { content: ""; position: absolute; left: -13px; top: 22px; width: 20px; height: 20px; background: var(--color-papier);
     border-left: var(--trait) solid var(--color-encre); border-bottom: var(--trait) solid var(--color-encre); transform: rotate(45deg); }
 
