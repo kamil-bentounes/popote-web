@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 /**
  * La feuille d'un repas ouverte a son entrée d'historique, comme la fiche d'un plat du frigo a son adresse : le retour arrière du
  * navigateur (le geste d'Android, Alt+←) la ferme et laisse sur la semaine. Fermée autrement, elle retire cette entrée : le retour
- * suivant quitte la semaine, et « Suivant » ne mène pas à une feuille fermée.
+ * suivant quitte la semaine. « Suivant » ne la rouvre pas : le repas qu'elle montrait a pu changer depuis.
  */
 export function useBackCloses(open: boolean, close: () => void) {
   const marked = useLocation({ select: (location) => location.state.mealSheet === true })
