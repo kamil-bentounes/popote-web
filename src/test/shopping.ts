@@ -37,6 +37,7 @@ export function line(name: string, overrides: Partial<ShoppingLine> = {}): Shopp
     name,
     state: 'to_buy',
     to_buy: [quantity(300)],
+    needed: [quantity(300)],
     taken: null,
     at_home: [],
     at_home_unknown: false,

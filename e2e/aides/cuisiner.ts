@@ -455,6 +455,7 @@ export function shopping(
       name: food.name,
       state: fate.taken !== null ? 'checked' : atHome ? 'at_home' : fate.place === 'to_resume' ? 'to_resume' : 'to_buy',
       to_buy: atHome ? [] : wanted,
+      needed: wanted,
       taken: fate.taken?.quantities ?? null,
       at_home: atHome ? wanted : [],
       at_home_unknown: false,
