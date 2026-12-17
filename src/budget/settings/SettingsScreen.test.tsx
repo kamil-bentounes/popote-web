@@ -640,6 +640,22 @@ describe('Le partage', () => {
     await waitFor(() => expect(shareWrites(api)).toEqual([expect.objectContaining({ body: { rule: 'custom', custom_bps: 6000 } })]))
   })
 
+  it('« Autre » qui fait verser plus que son salaire : Popote le dit, comme à la pose, sans retenir « C’est bon »', async () => {
+    const setup = posedSetup()
+    const { api, user } = await opens({ setup: { ...setup, places: [{ ...setup.places[0]!, income: euros(100_000) }, setup.places[1]!] } })
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Autre' }))
+    // La ligne d'écriture se tait tant que rien ne part : ce qui s'annonce, c'est la phrase de Popote.
+    const warning = () => plain(within(setting('Partage')).getAllByRole('status').map((region) => region.textContent).join(''))
+    fireEvent.change(within(setting('Partage')).getByLabelText('Ta part'), { target: { value: '100' } })
+    await waitFor(() => expect(warning()).toMatch(/^Plus que ton salaire\. Tu y laisserais \d+ %\. C’est voulu \?$/))
+    fireEvent.change(within(setting('Partage')).getByLabelText('Ta part'), { target: { value: '50' } })
+    await waitFor(() => expect(warning()).toBe(''))
+    fireEvent.change(within(setting('Partage')).getByLabelText('Ta part'), { target: { value: '100' } })
+    await waitFor(() => expect(warning()).toContain('Plus que ton salaire.'))
+    await confirm(user)
+    await waitFor(() => expect(shareWrites(api)).toEqual([expect.objectContaining({ body: { rule: 'custom', custom_bps: 10000 } })]))
+  })
+
   it('n’envoie rien quand la règle ne change pas, et « Annuler » rend la ligne, le focus sur elle', async () => {
     const { api, user } = await opens()
     await change(user)

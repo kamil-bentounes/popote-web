@@ -19,7 +19,7 @@ import { SetupSteps } from './SetupSteps'
 import { Share } from './Share'
 import { Validated } from './Summary'
 import { SHARE, useDraftWrites } from './useDraftWrites'
-import { partOf, useShareChoice, type ShareChoice } from './useShareChoice'
+import { overSalary, partOf, useShareChoice, type ShareChoice } from './useShareChoice'
 
 /**
  * « Poser le budget » (spec du monde Budget, § 5) : les quatre étapes, Popote, puis l'étape en cours, d'après le brouillon du foyer
@@ -203,7 +203,7 @@ function shareBubble(setup: Setup, choice: ShareChoice): Phrase {
   const theirs = shown && partOf(shown, setup.places.find((place) => !place.is_me))
   if (setup.state === 'posed') return texts.bubble.settled(mine && theirs ? { mine: formatAmount(mine.share.amount_cents), other, theirs: formatAmount(theirs.share.amount_cents) } : null)
   if (choice.rule === null) return texts.bubble.shareUnproposed
-  if (choice.rule === 'custom') return (mine && theirs ? overSalary(mine.effort_percent, theirs.effort_percent, other) : undefined) ?? texts.bubble.custom
+  if (choice.rule === 'custom') return overSalary(setup, shown) ?? texts.bubble.custom
   if (!mine || !theirs) return texts.bubble.share
   if (choice.rule === 'income') {
     // Un revenu à 0 : la règle met tout sur l'autre, et Popote le dit avant qu'on valide.
@@ -212,18 +212,6 @@ function shareBubble(setup: Setup, choice: ShareChoice): Phrase {
     return choice.proposed ? texts.bubble.share : texts.bubble.sameEffort(mine.effort_percent)
   }
   return texts.bubble.halfEach(formatAmount(mine.share.amount_cents), halfEffort(mine.effort_percent, theirs.effort_percent, other))
-}
-
-const FULL_SALARY = 100
-
-// Une part sans revenu ne dépasse aucun salaire : elle est déjà dite « sans revenu ».
-function overSalary(mine: number | null, theirs: number | null, other: string): Phrase | undefined {
-  const mineOver = mine !== null && mine > FULL_SALARY
-  const theirsOver = theirs !== null && theirs > FULL_SALARY
-  if (mineOver && theirsOver) return texts.bubble.overSalary.both(mine, other, theirs)
-  if (mineOver) return texts.bubble.overSalary.mine(mine)
-  if (theirsOver) return texts.bubble.overSalary.theirs(other, theirs)
-  return undefined
 }
 
 // Ce que la moitié pèse, le plus lourd d'abord ; sans revenu, il n'y a pas d'effort à dire.

@@ -497,15 +497,14 @@ test.describe('le compte perso de Sam, lu par Léa', () => {
 
     await samAccount.click()
     await expect(lea.getByRole('heading', { name: 'Le compte de Sam', level: 1 })).toBeVisible()
-    await expect(lea.getByRole('tab')).toHaveText(['Sam'])
-    await expect(lea.getByRole('tab', { name: 'Sam' })).toHaveAttribute('aria-selected', 'true')
+    await expect(lea.getByRole('tablist')).toHaveCount(0)
     await expect(bubble(lea)).toHaveText('Voilà le mois perso de Sam. Rien de tout ça ne touche au budget du foyer.')
     await expect(theme(lea, 'Santé et loisirs')).toContainText(spaced('20 / 60 €'))
     await expect(theme(lea, 'Santé et loisirs')).toContainText(spaced('reste 40 €'))
     await expect(theme(lea, 'Voiture et transports')).toContainText(spaced('30 / 80 €'))
     for (const bankLabel of ['CB CINEMA PATHE', 'CB FNAC', 'CB TOTAL ENERGIES'])
       await expect(latest(lea, bankLabel).getByRole('img', { name: 'compte de Sam' })).toBeVisible()
-    await expect(lea.getByRole('tabpanel', { name: 'Sam' }).getByRole('button')).toHaveCount(0)
+    await expect(lea.getByRole('region', { name: 'Les dernières opérations' }).getByRole('button')).toHaveCount(0)
 
     await lea.goto('/budget/operations')
     await expect(operation(lea, 'CB CARREFOUR MARKET')).toBeVisible()

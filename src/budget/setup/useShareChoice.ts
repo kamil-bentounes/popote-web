@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { shareOptionsOf, type Seat, type Setup, type ShareOption, type ShareRule } from '../../api/ressources/budget-setup'
+import { budget, type Phrase } from '../../textes/budget'
+import { budgetSetup as texts } from '../../textes/budget-setup'
 
 // Les parts d'« Autre » se demandent à l'arrêt des curseurs, pas à chaque pas : un glissé ferait un appel par pour cent.
 const SETTLE_MS = 300
@@ -49,3 +51,24 @@ export function useShareChoice(setup: Setup | undefined, enabled: boolean, saved
 }
 
 export const partOf = (option: ShareOption, place: Seat | undefined) => option.parts.find((part) => part.seat_id === place?.id)
+
+const FULL_SALARY = 100
+
+/**
+ * Ce que Popote dit d'« Autre » quand une part dépasse le salaire de quelqu'un (§ 5.4, « Popote le dit sans l'interdire »), à la pose
+ * comme dans les réglages ; rien tant que les parts ne sont pas rendues ou qu'aucune ne dépasse. Une part sans revenu ne dépasse aucun
+ * salaire : elle est déjà dite « sans revenu ».
+ */
+export function overSalary(setup: Setup, shown: ShareOption | undefined): Phrase | undefined {
+  if (shown === undefined) return undefined
+  const effortOf = (isMe: boolean) => partOf(shown, setup.places.find((place) => place.is_me === isMe))?.effort_percent ?? null
+  const mine = effortOf(true)
+  const theirs = effortOf(false)
+  const other = setup.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
+  const mineOver = mine !== null && mine > FULL_SALARY
+  const theirsOver = theirs !== null && theirs > FULL_SALARY
+  if (mineOver && theirsOver) return texts.bubble.overSalary.both(mine, other, theirs)
+  if (mineOver) return texts.bubble.overSalary.mine(mine)
+  if (theirsOver) return texts.bubble.overSalary.theirs(other, theirs)
+  return undefined
+}

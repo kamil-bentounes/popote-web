@@ -14,7 +14,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { useWideScreen } from '../../ui/useWideScreen'
-import { formatAmount } from '../amount'
+import { formatAmount, formatSignedAmount } from '../amount'
 import { BudgetColumn } from '../BudgetColumn'
 import { formatOperationDay } from '../calendar'
 import { SignedAmount } from '../operations/OperationRow'
@@ -66,9 +66,14 @@ export function MyAccountScreen() {
         </div>
         <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">
           {selected && seat ? (
-            <OwnerTabs owners={owners} selected={selected} partner={partner} onSelect={setChosen}>
+            // Un seul compte branché : le titre dit déjà à qui il est, un onglet seul aurait l'air d'un bouton qui ne fait rien.
+            owners.length > 1 ? (
+              <OwnerTabs owners={owners} selected={selected} partner={partner} onSelect={setChosen}>
+                <Month key={seat.id} seatId={seat.id} wide={wide} />
+              </OwnerTabs>
+            ) : (
               <Month key={seat.id} seatId={seat.id} wide={wide} />
-            </OwnerTabs>
+            )
           ) : (
             <div aria-hidden="true" className="squelette h-48" />
           )}
@@ -170,7 +175,7 @@ function Month({ seatId, wide }: { seatId: string; wide: boolean }) {
         <Section heading={texts.unplanned}>
           <p className="flex items-baseline justify-between gap-2 text-effet">
             <span>{texts.unplannedCount(overview.unplanned.count)}</span>{' '}
-            <span className="titre whitespace-nowrap">{formatAmount(overview.unplanned.total.amount_cents)}</span>
+            <UnplannedTotal cents={overview.unplanned.total.amount_cents} />
           </p>
         </Section>
       )}
@@ -237,6 +242,20 @@ function OperationLine({ operation, holder, hint }: { operation: PersonalOperati
         </div>
       </div>
     </li>
+  )
+}
+
+/**
+ * Le total de « Pas prévu », dépenses moins rentrées (positif : dépensé). Plus reçu que dépensé, il s'écrit dans le sens de la liste
+ * juste dessous, « +15,04 € » et « reçu » au lecteur d'écran : « −15,04 € » se lirait comme une dépense.
+ */
+function UnplannedTotal({ cents }: { cents: number }) {
+  if (cents >= 0) return <span className="titre whitespace-nowrap">{formatAmount(cents)}</span>
+  const written = formatSignedAmount(-cents, 'credit')
+  return (
+    <span className="titre whitespace-nowrap">
+      <span aria-hidden="true">{written}</span> <span className="sr-seul">{operations.received(written.slice(1))}</span>
+    </span>
   )
 }
 

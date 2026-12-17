@@ -157,6 +157,8 @@ describe('« Mon compte »', () => {
   it('dit mon mois perso, par thème : le prévu, le dépensé, le reste, « dépassé de », au centime de l’API', async () => {
     await shows(connected(true, false))
     expect(screen.getByRole('heading', { name: 'Mon compte', level: 1 })).toBeTruthy()
+    // Un seul compte à montrer : pas d'onglet « Moi » qui ressemblerait à un bouton et ne ferait rien.
+    expect(screen.queryByRole('tablist')).toBeNull()
     expect(bubbleText()).toBe('Voilà ton mois perso. Rien de tout ça ne touche au budget du foyer.')
     expect(items('Par thème')).toEqual(['Manger42,49 / 80 €reste 37,51 €', 'Santé et loisirs62,37 / 50 €dépassé de 12,37 €'])
     expect(asked).toEqual([SAM_SEAT])
@@ -166,6 +168,14 @@ describe('« Mon compte »', () => {
     await shows(connected(true, false))
     expect(items('Pas encore passé')).toEqual(['Mutuelle 135 € par trimestre', 'Netflix 13,99 €'])
     expect(plain(screen.getByRole('region', { name: 'Pas prévu' }).textContent)).toBe('Pas prévu2 opérations 31,20 €')
+  })
+
+  it('dit « Pas prévu » qui a plus reçu que dépensé comme une rentrée de la liste : « +15,04 € », « reçu » au lecteur d’écran', async () => {
+    serveur.use(http.get(`${API}/budget/personal-accounts/:seat/overview`, () => HttpResponse.json(overview({ unplanned: { count: 1, total: euros(-1_504) } }))))
+    await shows(connected(true, false))
+    const unplanned = screen.getByRole('region', { name: 'Pas prévu' })
+    expect(plain(unplanned.textContent)).toBe('Pas prévu1 opération +15,04 € reçu : 15,04 €')
+    expect(within(unplanned).getByText('+15,04 €')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('tait ce qui est vide : ni thème, ni charge attendue, ni « Pas prévu »', async () => {
@@ -189,8 +199,9 @@ describe('« Mon compte »', () => {
       'REMBOURSEMENT AMELI +20,00 € reçu : 20,00 € mardi 10 estimé Pas prévu',
     ])
     expect(document.querySelector('b')).toBeNull()
-    expect(within(panel()).queryAllByRole('button')).toEqual([])
-    expect(within(panel()).queryAllByRole('img', { name: /compte de/ })).toEqual([])
+    const latest = screen.getByRole('region', { name: 'Les dernières opérations' })
+    expect(within(latest).queryAllByRole('button')).toEqual([])
+    expect(within(latest).queryAllByRole('img', { name: /compte de/ })).toEqual([])
   })
 
   it('chez moi, chaque étiquette rouvre son opération dans « À ranger », pour la corriger ; chez Léa, aucune', async () => {
@@ -245,10 +256,11 @@ describe('« Mon compte »', () => {
     expect(me.getAttribute('aria-selected')).toBe('true')
   })
 
-  it('seule Léa a branché le sien : un onglet, le sien, et ma place jamais demandée', async () => {
+  it('seule Léa a branché le sien : son mois sous son titre, sans onglet, et ma place jamais demandée', async () => {
     await shows(connected(false, true))
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Léa'])
+    expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Le compte de Léa', level: 1 })).toBeTruthy()
+    expect(items('Par thème')).toHaveLength(1)
     expect(bubbleText()).toBe('Voilà le mois perso de Léa. Rien de tout ça ne touche au budget du foyer.')
     expect(asked).toEqual([LEA_SEAT])
   })

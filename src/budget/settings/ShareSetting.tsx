@@ -7,7 +7,8 @@ import { budgetSetup } from '../../textes/budget-setup'
 import { budgetSettings as texts } from '../../textes/budget-settings'
 import { Button } from '../../ui/Button'
 import { Parts, RuleChoices, Sliders } from '../setup/ShareParts'
-import { partOf, useShareChoice } from '../setup/useShareChoice'
+import { overSalary, partOf, useShareChoice } from '../setup/useShareChoice'
+import { StrongPhrase } from '../StrongPhrase'
 import { ReadFailure } from './ReadFailure'
 import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
@@ -119,6 +120,7 @@ function ShareForm({
   useEffect(() => form.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus(), [])
   const sharedCount = setup.charges.filter((charge) => charge.scope === 'shared').length
   const { rule } = choice
+  const warning = rule === 'custom' ? overSalary(setup, choice.shown) : undefined
 
   const confirm = () => {
     if (rule === null) return
@@ -131,6 +133,8 @@ function ShareForm({
       <RuleChoices choice={choice} />
       {rule === 'custom' && <Sliders places={setup.places} first={choice.first} onChange={choice.setFirst} />}
       <Parts places={setup.places} choice={choice} toConfirm={false} sharedCount={sharedCount} />
+      {/* Toujours posée : la phrase s'annonce quand un curseur la fait paraître. Elle prévient, elle ne retient pas « C'est bon ». */}
+      <output className="text-note">{warning && <StrongPhrase phrase={warning} />}</output>
       <div className="flex flex-wrap gap-2">
         <Button size="petit" busy={busy} pause={rule === null || choice.calculating || choice.shown === undefined} onClick={confirm}>
           {texts.share.confirm}
