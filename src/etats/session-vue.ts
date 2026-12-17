@@ -1,3 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { moiOptions } from '../api/ressources/moi'
+
 /*
  * Une session a-t-elle été vue ouverte sur cet appareil, sans qu'on la voie finir ? Le cookie de session n'est pas lisible par la page :
  * `suitLaSession` le retient de chaque réponse d'une route protégée (réussie : ouverte ; `401` : finie), « Me déconnecter » et la
@@ -35,4 +38,16 @@ export const oublieLaSession = (): void => {
   } catch {
     // Rien d'écrit, rien à effacer.
   }
+}
+
+/**
+ * La session est-elle ouverte ? Seule une `moi` relue le dit, et seulement si une session a été vue ici : pas celle du cache, qui survit
+ * un instant à « Me déconnecter ». Tout échec (`401`, panne, pas de réseau) vaut « non », sans reprise. Une API endormie fait attendre.
+ */
+export async function sessionOuverte(queryClient: QueryClient): Promise<boolean> {
+  if (!sessionVueIci()) return false
+  return queryClient.fetchQuery({ ...moiOptions, staleTime: 0, retry: false, networkMode: 'always' }).then(
+    () => true,
+    () => false,
+  )
 }

@@ -3,12 +3,13 @@ import { CLE_DU_VERDICT, verdictDuLienOptions } from '../api/ressources/lien-d-i
 import { jetonDInvitation, retiensLeJeton } from '../entrer/jeton-d-invitation'
 import { PageInvitation } from '../entrer/PageInvitation'
 import { ErreurRoute } from '../etats/ErreurRoute'
+import { sessionOuverte } from '../etats/session-vue'
 import { navigation } from '../textes/navigation'
 
 /**
- * `/invitation#<jeton>` (spec « Entrer », § 4.7), une route publique : la personne invitée n'a pas encore de compte. Le jeton est lu dans le
- * fragment, gardé en mémoire, puis retiré de l'adresse (remplacée, pas empilée) : il ne reste ni dans l'historique, ni dans un favori, ni
- * dans une capture de la barre d'adresse.
+ * `/invitation#<jeton>` (spec « Entrer », § 4.7), une route publique : la personne invitée n'a pas encore de compte, ou un compte sans
+ * foyer. Le jeton est lu dans le fragment, gardé en mémoire, puis retiré de l'adresse (remplacée, pas empilée) : il ne reste ni dans
+ * l'historique, ni dans un favori, ni dans une capture de la barre d'adresse.
  */
 export const Route = createFileRoute('/invitation')({
   beforeLoad: ({ context, location }) => {
@@ -18,10 +19,16 @@ export const Route = createFileRoute('/invitation')({
     context.queryClient.removeQueries({ queryKey: CLE_DU_VERDICT })
     throw redirect({ to: '/invitation', replace: true })
   },
-  loader: ({ context }) => {
+  loader: async ({ context }) => {
     const jeton = jetonDInvitation()
-    if (jeton === undefined) return { issue: 'morte' } as const
-    return context.queryClient.ensureQueryData(verdictDuLienOptions(jeton))
+    const [verdict, avecUnCompte] = await Promise.all([
+      jeton === undefined ? ({ issue: 'morte' } as const) : context.queryClient.ensureQueryData(verdictDuLienOptions(jeton)),
+      sessionOuverte(context.queryClient),
+    ])
+    // Une session ouverte devant un lien mort (le retour depuis la bienvenue, l'adresse tapée) n'a plus rien à faire ici : elle rentre
+    // dans l'appli. Devant un lien valable, c'est un compte qui rejoint avec le sien.
+    if (avecUnCompte && verdict.issue === 'morte') throw redirect({ to: '/', replace: true })
+    return { verdict, avecUnCompte }
   },
   component: PageDeLInvitation,
   head: () => ({ meta: [{ title: navigation.titreRejoindre }] }),
@@ -29,5 +36,6 @@ export const Route = createFileRoute('/invitation')({
 })
 
 function PageDeLInvitation() {
-  return <PageInvitation verdict={Route.useLoaderData()} />
+  const { verdict, avecUnCompte } = Route.useLoaderData()
+  return <PageInvitation verdict={verdict} avecUnCompte={avecUnCompte} />
 }

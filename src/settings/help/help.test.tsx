@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -299,6 +299,38 @@ describe('Signaler un bug (§ 10.1)', () => {
     answer()
     expect(await screen.findByText(help.sent.stamp)).toBeVisible()
     expect(reports).toHaveLength(1)
+  })
+
+  it('deux appuis dans le même instant (Entrée deux fois vite, au clavier) : un seul envoi, et « Merci ! »', async () => {
+    const { reports } = api()
+    const user = userEvent.setup()
+    monte('/reglages/aide/bug?ecran=reglages%2Faide')
+    await tell(user, 'Le minuteur n’a pas sonné')
+    const envoyer = await screen.findByRole('button', { name: help.recap.send })
+    // Les deux appuis passent avant que l'écran ait pu montrer l'attente.
+    fireEvent.click(envoyer)
+    fireEvent.click(envoyer)
+    expect(await screen.findByText(help.sent.stamp)).toBeVisible()
+    expect(reports).toHaveLength(1)
+  })
+
+  it('le serveur traite encore la même clé (409 requete_en_cours) : l’issue n’est pas connue, et « Envoyer » la rejoue sans doublon', async () => {
+    const { reports } = api({
+      answer: (attempt) =>
+        (attempt === 1
+          ? HttpResponse.json({ type: 'x', title: 'En cours', status: 409, detail: '', instance: 'r1', code: 'requete_en_cours' }, { status: 409, headers: PROBLEME })
+          : undefined) as Response,
+    })
+    const user = userEvent.setup()
+    monte('/reglages/aide/bug?ecran=reglages%2Faide')
+    await tell(user, 'Le minuteur n’a pas sonné')
+    await send(user)
+    expect(await screen.findByText(help.unsure.title)).toBeVisible()
+    expect(screen.getByText(plain(help.unsure.text))).toBeVisible()
+    expect(screen.queryByText(erreurs.inattendu)).toBeNull()
+    await send(user)
+    expect(await screen.findByText(help.sent.stamp)).toBeVisible()
+    expect(new Set(reports.map((report) => report.key)).size).toBe(1)
   })
 
   it('un envoi incertain (le réseau coupe) se rejoue avec le même signalement et la même clé : aucun doublon', { timeout: 15_000 }, async () => {

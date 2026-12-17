@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { oublieLaSession, retiensLaSession } from '../etats/session-vue'
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { erreurs } from '../textes/erreurs'
@@ -462,6 +463,43 @@ describe('les liens qui ne mènent plus au foyer', () => {
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
     expect(await screen.findByRole('heading', { name: textes.salut('Léa') })).toBeInTheDocument()
     expect(releve.inspections).toEqual([{ token: JETON }, { token: JETON }])
+  })
+})
+
+describe('une session ouverte sur cet appareil', () => {
+  beforeEach(() => retiensLaSession())
+  afterEach(() => oublieLaSession())
+
+  it('sans jeton (le retour depuis la bienvenue, l’adresse tapée) : elle rentre dans l’appli, sans « Ce lien ne marche plus »', async () => {
+    const releve = apiDuLien()
+    const { routeur } = monte('/invitation')
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeInTheDocument()
+    expect(routeur.state.location.href).toBe('/')
+    expect(screen.queryByRole('heading', { name: textes.lienMortTitre })).toBeNull()
+    expect(releve.inspections).toEqual([])
+  })
+
+  it('le lien déjà utilisé : elle rentre dans l’appli de même', async () => {
+    apiDuLien()
+    serveur.use(http.post(`${API}/invitations/inspections`, () => refuse(410, 'invitation_utilisee')))
+    const { routeur } = monte()
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeInTheDocument()
+    expect(routeur.state.location.href).toBe('/')
+  })
+
+  it('fermée depuis (401) : le lien mort se dit, comme sans session', async () => {
+    serveur.use(http.get(`${API}/me`, () => refuse(401, 'session_fermee')))
+    monte('/invitation')
+    expect(await screen.findByRole('heading', { name: textes.lienMortTitre, level: 1 })).toBeInTheDocument()
+  })
+
+  it('un compte sans foyer (parti, ou retiré) ouvre un lien valable : la note parle de son compte, qui est gardé', async () => {
+    apiDuLien()
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json({ ...LEA, household: null })))
+    monte()
+    await screen.findByRole('heading', { name: textes.salut('Léa'), level: 1 })
+    expect(screen.getByText(textes.avecTonCompte)).toBeInTheDocument()
+    expect(screen.queryByText(textes.rienDAutre)).toBeNull()
   })
 })
 

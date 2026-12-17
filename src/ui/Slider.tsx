@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react'
+import { useId, useImperativeHandle, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react'
 import { classes } from './classes'
 
 const numbers = new Intl.NumberFormat('fr-FR')
@@ -24,12 +24,20 @@ export interface SliderProps {
   /** `gris` : une valeur de départ que personne n'a encore choisie. */
   tone?: 'tomate' | 'ciel' | 'gris'
   onChange: (value: number) => void
-  /** Le champ refusé ou plus : l'écran n'enregistre pas une valeur que le champ ne montre plus. */
-  onRefusedChange?: (refused: boolean) => void
   /** La poignée, pour lui rendre le focus (après un refus du serveur, par exemple). */
   ref?: Ref<HTMLInputElement>
-  /** Le champ, pour y mettre le focus quand sa saisie est refusée. */
-  fieldRef?: Ref<HTMLInputElement>
+  /** Le champ, pour l'écran qui enregistre. */
+  fieldRef?: Ref<SliderField>
+}
+
+export interface SliderField {
+  /**
+   * La valeur que montre le champ, la saisie en cours comprise, rendue comme à Entrée ; `null` quand elle est hors bornes, que le champ
+   * dit alors. L'écran la lit à son bouton : le champ n'a pas toujours perdu le focus avant le clic (souris d'un PC, doigt), et ce
+   * que le champ aurait rendu en le quittant n'a pas encore atteint l'état de l'écran.
+   */
+  read: () => number | null
+  focus: () => void
 }
 
 /**
@@ -38,8 +46,9 @@ export interface SliderProps {
  * Le champ ne rend une valeur qu'à Entrée ou en le quittant, ramenée au pas ; hors bornes, il garde la saisie et dit les bornes, jusqu'à
  * Échap ou une valeur venue d'ailleurs.
  */
-export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, outOfRangeMessage, error, tone = 'tomate', onChange, onRefusedChange, ref, fieldRef }: SliderProps) {
+export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, outOfRangeMessage, error, tone = 'tomate', onChange, ref, fieldRef }: SliderProps) {
   const id = useId()
+  const field = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
   const [shownValue, setShownValue] = useState(value)
@@ -49,8 +58,6 @@ export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, ou
     setDraft(null)
     setRefused(false)
   }
-  const reportRefused = useEffectEvent((next: boolean) => onRefusedChange?.(next))
-  useEffect(() => reportRefused(refused), [refused])
   if (!(min < max) || !(step > 0)) throw new RangeError(`Slider : bornes ou pas impossibles (${min} à ${max}, pas de ${step})`)
 
   const message = refused ? outOfRangeMessage : error
@@ -59,23 +66,26 @@ export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, ou
   const messageId = `${id}-message`
   const part = Math.min(1, Math.max(0, (value - min) / (max - min)))
 
-  const commit = () => {
-    if (draft === null) return
+  const commit = (): number | null => {
+    if (draft === null) return value
     const typed = draft.replace(/\s/g, '')
     if (typed === '') {
       setDraft(null)
       setRefused(false)
-      return
+      return value
     }
     const asked = /^\d+$/.test(typed) ? Number(typed) : Number.NaN
     if (!(asked >= min && asked <= max)) {
       setRefused(true)
-      return
+      return null
     }
+    const next = Math.min(max, min + Math.round((asked - min) / step) * step)
     setDraft(null)
     setRefused(false)
-    onChange(Math.min(max, min + Math.round((asked - min) / step) * step))
+    onChange(next)
+    return next
   }
+  useImperativeHandle(fieldRef, () => ({ read: commit, focus: () => field.current?.focus() }))
 
   const onFieldKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') commit()
@@ -96,7 +106,7 @@ export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, ou
         </span>
         <span className="curseur-valeur">
           <input
-            ref={fieldRef}
+            ref={field}
             type="text"
             inputMode="numeric"
             autoComplete="off"

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
-import { Slider, type SliderProps } from './Slider'
+import { Slider, type SliderField, type SliderProps } from './Slider'
 
 // La typographie française sépare les milliers d'une espace fine insécable.
 const thin = '\u202f'
@@ -125,16 +126,38 @@ describe('Slider', () => {
       expect(field).not.toHaveAttribute('aria-invalid')
     })
 
-    it('dit quand son champ est refusé, et quand il ne l’est plus', async () => {
+    it('`read` rend la saisie en cours sans qu’on ait quitté le champ, comme Entrée', async () => {
       const user = userEvent.setup()
-      const onRefusedChange = vi.fn<(refused: boolean) => void>()
-      const { field } = energy({ onRefusedChange })
-      expect(onRefusedChange.mock.calls).toEqual([[false]])
+      const fieldRef = createRef<SliderField>()
+      const { field, onChange } = energy({ fieldRef })
+      expect(fieldRef.current?.read()).toBe(2200)
+      expect(onChange).not.toHaveBeenCalled()
       await user.clear(field)
-      await user.type(field, 'abc{Enter}')
-      expect(onRefusedChange).toHaveBeenLastCalledWith(true)
-      await user.type(field, '{Escape}')
-      expect(onRefusedChange.mock.calls).toEqual([[false], [true], [false]])
+      await user.type(field, '3020')
+      let read: number | null | undefined
+      act(() => {
+        read = fieldRef.current?.read()
+      })
+      expect(read).toBe(3000)
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(3000)
+    })
+
+    it('`read` d’une saisie hors bornes rend `null` et dit les bornes ; `focus` met le focus au champ', async () => {
+      const user = userEvent.setup()
+      const fieldRef = createRef<SliderField>()
+      const { field, onChange } = energy({ fieldRef })
+      await user.clear(field)
+      await user.type(field, '99')
+      let read: number | null | undefined
+      act(() => {
+        read = fieldRef.current?.read()
+        fieldRef.current?.focus()
+      })
+      expect(read).toBeNull()
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toHaveTextContent('Entre 1 200 et 4 000 kcal.')
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(document.activeElement).toBe(field)
     })
 
     it('un champ vidé puis quitté revient à la valeur, sans erreur', async () => {

@@ -533,7 +533,7 @@ export const settings = {
     color: {
       open: (name: string) => `Changer la couleur de ${name}`,
       legend: (name: string) => `La couleur de ${name}`,
-      done: 'Ça te va bien\u202f!',
+      done: { mine: 'Ça te va bien\u202f!', theirs: 'Ça lui va bien\u202f!' },
       taken: { strong: (name: string) => `${name} vient de prendre cette couleur.`, after: 'Choisis-en une autre.' },
     },
     freeSeat: 'Une place libre',

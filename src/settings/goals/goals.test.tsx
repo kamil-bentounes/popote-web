@@ -231,6 +231,28 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(envois).toEqual([])
   })
 
+  it('« Enregistrer » touché sans quitter les champs (souris d’un PC, doigt) lit ce qui est tapé : un refus garde le focus au champ, 3 000 et 180 sont demandés', async () => {
+    const { envois } = api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+
+    await user.clear(champ('Énergie', 'kcal'))
+    await user.type(champ('Énergie', 'kcal'), '99')
+    fireEvent.click(bouton(textes.save))
+    expect(plain(screen.getByRole('alert').textContent)).toBe('Entre 1 000 et 4 000 kcal.')
+    expect(screen.queryByRole('button', { name: textes.confirm.yes })).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(champ('Énergie', 'kcal'))
+
+    await user.clear(champ('Énergie', 'kcal'))
+    await user.type(champ('Énergie', 'kcal'), '3000')
+    await user.clear(champ('Protéines', 'g'))
+    await user.type(champ('Protéines', 'g'), '180')
+    fireEvent.click(bouton(textes.save))
+    expect(bulle()).toBe('3 000 kcal et 180 g, à partir de demain ? Les jours passés gardent l’ancien objectif.')
+    expect(envois).toEqual([])
+  })
+
   it('« Enregistrer » demande d’abord, et le focus va à « Oui » ; « Non » n’écrit rien, rend la bulle et le focus à « Enregistrer »', async () => {
     const { envois } = api()
     const user = userEvent.setup()
@@ -487,7 +509,7 @@ describe('« Aide-moi à choisir » : calculé dans le navigateur, rien n’en p
     expect(bulle()).toContain(proposition)
   })
 
-  it('le compteur refuse 34 et 201 ; ses boutons s’arrêtent à 35 et à 200', async () => {
+  it('le compteur refuse 34 et 201, le focus au poids ; ses boutons s’arrêtent à 35 et à 200', async () => {
     api()
     const user = userEvent.setup()
     monte()
@@ -502,6 +524,7 @@ describe('« Aide-moi à choisir » : calculé dans le navigateur, rien n’en p
       await user.click(bouton(aide.weight.propose))
       expect(plain(screen.getByRole('alert').textContent)).toBe('Entre 35 et 200 kg.')
       expect(poids()).toHaveAttribute('aria-invalid', 'true')
+      expect(document.activeElement).toBe(poids())
       expect(screen.queryByRole('button', { name: aide.proposal.take })).not.toBeInTheDocument()
     }
     await user.clear(poids())

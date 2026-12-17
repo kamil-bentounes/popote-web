@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -309,6 +309,36 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     await user.clear(champ)
     await user.type(champ, '5')
     await user.click(within(feuille).getByRole('button', { name: textes.confirm }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois.map(({ body }) => body)).toEqual([{ owned: true, capacity: 5 }])
+  })
+
+  it('« C’est bon » touché sans que le champ ait perdu le focus (souris d’un PC, doigt) lit ce qui est tapé : 99 est refusé, 5 est écrit', async () => {
+    const { envois, note } = api()
+    serveur.use(
+      http.put(`${API}/household/kitchen/appliances/:code`, async ({ request }) => {
+        await note(request)
+        return HttpResponse.json(ecrite(avec(CUISINE, 'plaques', true, 5)))
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+
+    await user.click(plusDe('Plaques')!)
+    const feuille = await screen.findByRole('dialog', { name: textes.appliances.capacityOf('Plaques') })
+    const champ = within(feuille).getByRole('textbox')
+    const cEstBon = within(feuille).getByRole('button', { name: textes.confirm })
+    await user.clear(champ)
+    await user.type(champ, '99')
+    fireEvent.click(cEstBon)
+    expect(within(feuille).getByRole('alert')).toHaveTextContent(textes.appliances.capacityRange)
+    expect(document.activeElement).toBe(champ)
+    expect(envois).toHaveLength(0)
+
+    await user.clear(champ)
+    await user.type(champ, '5')
+    fireEvent.click(cEstBon)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(envois.map(({ body }) => body)).toEqual([{ owned: true, capacity: 5 }])
   })

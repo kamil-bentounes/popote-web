@@ -42,8 +42,12 @@ function useDeviceName() {
   return current === undefined ? help.recap.thisDevice : compte.surSysteme(compte.navigateurs[current.browser], compte.systemes[current.os])
 }
 
-/** Ce qu'un envoi en échec dit : les deux refus du parcours ont leur phrase, le reste celle de son état commun. */
+/**
+ * Ce qu'un envoi en échec dit : les deux refus du parcours ont leur phrase, comme l'envoi que le serveur traite encore (son issue n'est
+ * pas connue), le reste celle de son état commun.
+ */
 function refusal(error: Error) {
+  if (estRefus(error, 409, 'requete_en_cours')) return help.unsure
   if (estRefus(error, 429, 'quota_signalements')) return help.refused.dailyQuota
   if (estRefus(error, 409, 'trop_de_signalements_ouverts')) return help.refused.tooManyOpen
   const { phrase, aide } = phraseDErreur(error)
@@ -67,6 +71,8 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
   const version = useQuery(frontVersionOptions)
   const deviceName = useDeviceName()
   const sending = useSendReport()
+  // `isPending` ne retient « Envoyer » qu'au rendu suivant : deux appuis dans le même instant partiraient tous les deux.
+  const inFlight = useRef(false)
   const bubble = useRef<HTMLParagraphElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const fieldId = useId()
@@ -109,13 +115,17 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
   }
 
   function send() {
-    if (draft === null) return
+    if (draft === null || inFlight.current) return
+    inFlight.current = true
     sending.mutate(
       { ...draft, image },
       {
         onSuccess: (result) => {
           setImageRefused(result.imageRefused !== null)
           setStep('sent')
+        },
+        onSettled: () => {
+          inFlight.current = false
         },
       },
     )
