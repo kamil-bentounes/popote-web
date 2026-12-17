@@ -285,7 +285,7 @@ test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et a
 
   await fiche.getByRole('button', { name: 'Corriger' }).press('Enter')
   await fiche.getByRole('button', { name: 'Il y en a moins' }).press('Enter')
-  await expect(fiche.getByText('Je la retire de lundi soir.')).toBeVisible()
+  await expect(fiche.getByText('Je la retire de demain soir.')).toBeVisible()
   const retrait = page.waitForRequest((request) => request.url().endsWith('/removals'))
   await fiche.getByRole('button', { name: 'Retirer 1 part' }).press('Enter')
   expect((await retrait).postDataJSON()).toEqual({ parts: [{ portion_id: CURRY.portions[0]!.portion_id, version: 1 }], reason: 'fewer' })

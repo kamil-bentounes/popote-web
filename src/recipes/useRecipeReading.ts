@@ -44,9 +44,9 @@ const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
   pas_encore_possible: 'not_yet',
 }
 
-function failureOf(error: Error, reading: Reading): Said | string {
+function failureOf(error: Error, reading: Reading, resting: boolean): Said | string {
   const reason = error instanceof ErreurApi && error.code !== undefined ? FAILURE_OF_CODE[error.code] : undefined
-  if (reason !== undefined) return texts.failure(reason, reading.kind)
+  if (reason !== undefined) return texts.failure(reason, reading.kind, resting)
   // Coupée en route, la lecture a pu aboutir : la redemander avec le même identifiant rend le brouillon sans relire.
   if (error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500)) return texts.unavailable
   return commonFailure(error)
@@ -73,7 +73,7 @@ function sameRequest(left: ReadingRequest, right: ReadingRequest): boolean {
  * l'API rend alors le brouillon déjà lu sans reprendre un usage du mois, ou relit celui dont la lecture a échoué. Une lecture encore
  * en cours (`409 requete_en_cours`, après une coupure) s'ouvre aussi : l'écran du brouillon attend sa fin.
  */
-export function useRecipeReading(opened: (draftId: string) => void) {
+export function useRecipeReading(opened: (draftId: string) => void, resting: boolean) {
   const last = useRef<{ request: ReadingRequest; id: string } | null>(null)
   const pending = useRef(false)
   const open = (draftId: string, reading: Reading) => {
@@ -103,7 +103,8 @@ export function useRecipeReading(opened: (draftId: string) => void) {
   }
 
   const { error, variables } = mutation
-  const failure = error === null || variables === undefined || estRefus(error, 409, 'requete_en_cours') ? null : failureOf(error, variables)
+  const failure =
+    error === null || variables === undefined || estRefus(error, 409, 'requete_en_cours') ? null : failureOf(error, variables, resting)
   // L'échec oublié, la même source redonnée rejoue encore son identifiant : `last` le garde.
   return { read, busy: mutation.isPending, failure, forget: mutation.reset }
 }

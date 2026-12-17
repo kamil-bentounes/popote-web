@@ -160,7 +160,8 @@ function Dots({ days, name }: { days: readonly ReviewedDay[]; name: string | nul
       <ol aria-hidden="true" className="grid grid-cols-7 gap-1.5">
         {dots.map(({ day, dot }) => (
           <li key={day} className={classes('grid aspect-square place-items-center rounded-pastille border-2 border-encre font-extrabold', DOT_TONES[dot])}>
-            {signs[dot]}
+            {/* Sur les rayures, le « ? » tombait à 2,4:1 : il se pose sur le papier, seul signe non coloré d'un jour pas fini. */}
+            {dot === 'incomplete' ? <span className="rounded-pastille bg-papier px-1 leading-tight">{signs[dot]}</span> : signs[dot]}
           </li>
         ))}
       </ol>

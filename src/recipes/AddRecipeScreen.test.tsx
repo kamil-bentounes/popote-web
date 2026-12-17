@@ -403,6 +403,28 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
 
     await waitFor(() => expect(read(bubble())).toBe(said))
   })
+
+  // « Coller un texte » est éteint au repos : Popote ne propose que ce qui reste ouvert.
+  it('Popote au repos, une adresse refusée invite à écrire la recette, pas à coller le texte', async () => {
+    resting()
+    const api = fakeApi()
+    const { user } = await opens()
+
+    const sheet = await link(user, 'ftp://exemple.fr/x')
+
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Je ne peux pas lire cette adresse. Tu peux l’écrire toi-même.')
+    expect(api.readings).toEqual([])
+  })
+
+  it('Popote au repos, une page que l’API refuse de lire invite à écrire la recette', async () => {
+    resting()
+    fakeApi([() => problem(422, 'lien_refuse')])
+    const { user } = await opens()
+
+    await link(user, 'https://intranet.exemple.fr/recette')
+
+    await waitFor(() => expect(read(bubble())).toBe('Je ne peux pas lire cette adresse. Tu peux l’écrire toi-même.'))
+  })
 })
 
 describe('La dicter', () => {
