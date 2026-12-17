@@ -437,6 +437,13 @@ export const kitchen = {
      */
     toFreezer: (title: string, name: string, rank: number, count: number) => `${token(title, name, rank, count)}\u202f: mettre au congélateur`,
     toFridge: (title: string, name: string, rank: number, count: number) => `${token(title, name, rank, count)}\u202f: mettre au frigo`,
+    /** Un jeton qui ne change pas de colonne : le congélateur n'est plus offert. */
+    token,
+    /** Cuit il y a plus de deux jours (§ 12.2, règles de « Semaine et Frigo ») : le congélateur n'est plus offert. Proposé. */
+    tooLateToFreeze: (fridge: number, before: string): Phrase => ({
+      strong: 'Trop tard pour congeler.',
+      after: ` ${fridge} au frigo, à manger avant ${before}.`,
+    }),
     notFreezable: (title: string, count: number, until: string): Phrase => ({
       strong: `${quoted(title)} ne se congèle pas\u202f:`,
       after: ` ${count} à manger d’ici ${until}.`,
@@ -461,6 +468,8 @@ export const kitchen = {
       after: ' Regarde, et range.',
     }),
     pantryChanged: { strong: 'Le placard vient de changer.', after: ' Relis-le, et range.' } satisfies Phrase,
+    /** « Tout ranger » refusé : minuit est passé, et il est devenu trop tard pour congeler. Proposé. */
+    freezeTooLate: { strong: 'Trop tard pour congeler.', after: ' Tout va au frigo\u202f: regarde, et range.' } satisfies Phrase,
     tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
     stamp: 'Rangé',
     stored: (portions: number): Phrase => ({
