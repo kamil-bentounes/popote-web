@@ -174,6 +174,11 @@ describe('une étiquette de produit (§ 8)', () => {
     expect(productText(product('Lait', { quantity: 2, unit: 'L' }))).toBe('Lait 2\u00a0L')
     expect(productText(product('Sucre', { quantity: 3, unit: 'c. à s.' }))).toBe('Sucre 3\u00a0c. à s.')
   })
+
+  it('ne dit pas l’unité des pièces (« u » de l’API) : « Œuf 2 », pas « Œuf 2 us »', () => {
+    expect(productText(product('Œuf', { quantity: 2, unit: 'u' }))).toBe('Œuf 2')
+    expect(productText(product('Bicarbonate de soude', { quantity: 1, unit: 'U' }))).toBe('Bicarbonate de soude 1')
+  })
 })
 
 describe('les mots du monde (§ 4.1)', () => {

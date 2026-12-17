@@ -13,6 +13,8 @@ const partsInWords = (count: number) => (count === 1 ? 'Une part' : `${count} pa
 const days = (count: number) => `${count} ${isOne(count) ? 'jour' : 'jours'}`
 /** Les symboles de mesure, qui ne prennent jamais de « s ». */
 const SYMBOLS = new Set(['g', 'kg', 'mg', 'l', 'dl', 'cl', 'ml'])
+/** L'unité des pièces de l'API (« 2 u » d'œufs) : le nombre se dit seul. */
+const PIECE = 'u'
 
 export type Place = 'fridge' | 'freezer' | 'pantry'
 
@@ -31,8 +33,14 @@ export const fridge = {
   /** Ce que dit la porte, pour un lecteur d'écran : la porte dessinée est muette (proposé). */
   doorSays: (word: string) => `Sur la porte\u202f: ${word}`,
   seeWeek: 'Voir la semaine',
-  /** « 4 pots », « 1,5 pot », « 200 g » : une unité d'un mot s'accorde à sa quantité ; un symbole, ou une unité de plusieurs mots, non. */
-  unit: (amount: number, unit: string) => (isOne(amount) || SYMBOLS.has(unit.toLowerCase()) || !/^\p{L}+$/u.test(unit) ? unit : pluralOf(unit)),
+  /**
+   * « 4 pots », « 1,5 pot », « 200 g » : une unité d'un mot s'accorde à sa quantité ; un symbole, ou une unité de plusieurs mots, non.
+   * Nulle pour les pièces : « Œuf 2 ».
+   */
+  unit: (amount: number, unit: string): string | null => {
+    if (unit.toLowerCase() === PIECE) return null
+    return isOne(amount) || SYMBOLS.has(unit.toLowerCase()) || !/^\p{L}+$/u.test(unit) ? unit : pluralOf(unit)
+  },
   toCheck: 'à vérifier',
 
   door: {
