@@ -133,7 +133,8 @@ export function HomeScreen() {
   const [otherOpen, setOtherOpen] = useState(false)
   const otherNoted = useRef(false)
   const [dessertOpen, setDessertOpen] = useState(false)
-  // L'instant de l'appui sur « + Dessert » : la bulle dit ce qui reste, jusqu'à ce que la ligne ou la chose à faire reprenne la parole.
+  // L'instant de l'appui sur « + Dessert » : la bulle dit ce qui reste, jusqu'à ce que la ligne ou la chose à faire reprenne la parole ;
+  // la feuille refermée sans dessert la rend à qui l'avait, une question pas encore réglée avec ses boutons.
   const [offeredSince, setOfferedSince] = useState<number | null>(null)
   // § 12 : après « Annuler », le focus va au bouton de la ligne, ou à la bulle quand la ligne n'en a plus ; un échec le rend au
   // lien, que « Je vérifie… » a pu retirer le temps de relire P1. Noté sans « + Dessert » à offrir, « Mangé » s'en va avec le focus
@@ -207,7 +208,7 @@ export function HomeScreen() {
               <output ref={bubble} tabIndex={-1} className="block">
                 {said ? <StrongPhrase phrase={said} /> : <span aria-hidden="true" className="squelette block h-5 w-40" />}
               </output>
-              {state && !eatenSpeaks && (
+              {state && !eatenSpeaks && !offerSpeaks && (
                 <ChoreAction
                   ref={bubbleAction}
                   state={state}
@@ -256,7 +257,10 @@ export function HomeScreen() {
             {state && (
               <DessertSheet
                 open={dessertOpen}
-                onClose={() => setDessertOpen(false)}
+                onClose={() => {
+                  setDessertOpen(false)
+                  setOfferedSince(null)
+                }}
                 state={state}
                 held={eaten.busy}
                 onAdd={(habitId, items) => {
