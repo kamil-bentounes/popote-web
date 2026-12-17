@@ -61,6 +61,7 @@ const BASQUAISE: RecipeSheet = {
       text: 'Coupe les poivrons et les oignons',
       nature: 'hands',
       minutes: 10,
+      hands_minutes: null,
       time_origin: 'written',
       appliance_type: null,
       temperature_c: null,
@@ -72,6 +73,7 @@ const BASQUAISE: RecipeSheet = {
       text: 'Fais dorer les cuisses',
       nature: 'watch',
       minutes: 5,
+      hands_minutes: null,
       time_origin: 'written',
       appliance_type: 'plaques',
       temperature_c: null,
@@ -83,6 +85,7 @@ const BASQUAISE: RecipeSheet = {
       text: 'Laisse mijoter au four',
       nature: 'alone',
       minutes: 45,
+      hands_minutes: null,
       time_origin: 'estimated',
       appliance_type: 'four',
       temperature_c: 180,
@@ -219,6 +222,33 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(within(steps()[2]!).getByText('estimé')).toBeInTheDocument()
     expect(reads).toEqual([null])
     await verifieAxe(container)
+  })
+
+  it('une étape sans toi qui commence par des gestes les dit avant son attente', async () => {
+    const oven = BASQUAISE.steps[2]!
+    fakeApi({ ...BASQUAISE, steps: [{ ...oven, text: 'Mets les cuisses au plat et enfourne', hands_minutes: 5 }] })
+    await opens()
+    const step = steps()[0]!
+    const hands = within(step).getByText(/de gestes, puis$/)
+    expect(read(hands)).toBe('5 min de gestes, puis')
+    expect(hands.compareDocumentPosition(within(step).getByText('sans toi')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(step).getByText('45 min')).toBeInTheDocument()
+  })
+
+  it('nomme chaque appareil du catalogue, pas seulement le four et les plaques (verif-monde-cuisine, 17/12)', async () => {
+    const [cut, browned, simmered] = BASQUAISE.steps
+    fakeApi({
+      ...BASQUAISE,
+      steps: [
+        { ...cut!, appliance_type: 'blender' },
+        browned!,
+        { ...simmered!, appliance_type: 'micro_ondes', temperature_c: null },
+      ],
+    })
+    await opens()
+
+    const appliances = within(screen.getByRole('list', { name: 'Appareils' })).getAllByRole('listitem')
+    expect(appliances.map(read)).toEqual(['Blender', 'Plaques', 'Micro-ondes'])
   })
 
   it('un appui sur les valeurs déplie les fibres, les glucides et les lipides', async () => {

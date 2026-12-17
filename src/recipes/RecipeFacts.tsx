@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import type { RecipeSheet } from '../api/ressources/recipes'
+import type { Appliance, RecipeSheet } from '../api/ressources/recipes'
 import { recipeSheet as texts } from '../textes/recipes'
 import { classes } from '../ui/classes'
 import { Hob, Oven } from '../ui/icones'
@@ -94,11 +94,12 @@ export function Values({ sheet }: { sheet: Pick<RecipeSheet, 'values' | 'values_
   )
 }
 
-const ICONS = { four: Oven, plaques: Hob } as const
+// Seuls le four et les plaques ont leur dessin ; les autres appareils se disent par leur nom.
+const ICONS: Partial<Record<Appliance, typeof Oven>> = { four: Oven, plaques: Hob }
 
 /** Les appareils, dans l'ordre où les étapes s'en servent, et les températures du four : « Four, 180 °C puis 220 °C ». */
 export function Appliances({ sheet }: { sheet: RecipeSheet }) {
-  const temperatures = new Map<keyof typeof ICONS, number[]>()
+  const temperatures = new Map<Appliance, number[]>()
   for (const { appliance_type: appliance, temperature_c: celsius } of sheet.steps) {
     if (appliance === null) continue
     const known = temperatures.get(appliance) ?? []
@@ -112,7 +113,7 @@ export function Appliances({ sheet }: { sheet: RecipeSheet }) {
         const Icon = ICONS[appliance]
         return (
           <li key={appliance} className="pastille gap-1.5 bg-papier py-1.5 text-texte">
-            <Icon className="size-5" />
+            {Icon && <Icon className="size-5" />}
             {degrees.length === 0 ? texts.appliance[appliance] : `${texts.appliance[appliance]}, ${texts.temperatures(degrees)}`}
           </li>
         )

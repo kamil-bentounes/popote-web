@@ -21,6 +21,7 @@ const SAID = {
   failed: texts.failed,
   pantryChanged: kitchen.storing.pantryChanged,
   tooFar: kitchen.storing.tooFar,
+  freezeTooLate: kitchen.storing.freezeTooLate,
 }
 const said = (event: DressingEvent | StoringEvent) => (typeof event === 'string' ? SAID[event] : kitchen.storing.changed(event.changedBy))
 
@@ -80,9 +81,10 @@ export function DressingStep({ id, onStored }: { id: string; onStored: (stored: 
               key={recipe.recipe_id}
               id={id}
               recipe={recipe}
+              version={dressing.version}
               members={members}
               changing={change.isPending}
-              onChange={(recipeChange) => change.mutate({ version: dressing.version, recipes: [recipeChange], key: nouvelleCle() })}
+              onChange={(recipeChange, version) => change.mutate({ version, recipes: [recipeChange], key: nouvelleCle() })}
               onEvent={setEvent}
             />
           ))}

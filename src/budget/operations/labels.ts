@@ -78,9 +78,9 @@ export const isEmpty = (list: OperationList) => list.household.length === 0 && l
 export const toSay = (list: OperationList): number => [...list.household, ...list.personal].filter((one) => one.label === null).length
 
 /**
- * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon »), la question d'une opération qu'elle ne devine pas, la règle
- * qu'elle retient d'une correction, que tout a son étiquette, la charge « à moi » qu'elle vient d'ajouter ou l'avance qu'elle vient de
- * noter.
+ * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon », ou la question de la première opération qu'elle ne devine pas),
+ * la question de l'opération qu'on touche, la règle qu'elle retient d'une correction, que tout a son étiquette, la charge « à moi »
+ * qu'elle vient d'ajouter ou l'avance qu'elle vient de noter.
  */
 export type Said =
   | { kind: 'look' }
@@ -94,15 +94,29 @@ export type Said =
 export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
   rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
+/**
+ * « Regarde si j'ai bon » ne vaut que s'il reste une étiquette devinée à vérifier ; sinon Popote demande la première opération qu'elle
+ * ne devine pas et que je peux dire (du joint, ou de mon compte perso).
+ */
+function nextPhrase(list: OperationList): Phrase {
+  const all = [...list.household, ...list.personal]
+  const toCheck = all.some((operation) => operation.label !== null && !operation.chosen)
+  const unguessed = all.find((operation) => operation.label === null && (operation.scope === 'household' || operation.owner?.is_me === true))
+  return toCheck || unguessed === undefined ? texts.bubble.look : texts.bubble.question(unguessed.bank_label)
+}
+
 export function bubblePhrase(list: OperationList, said: Said, jointConnected: boolean): Phrase {
   // La charge ajoutée ou l'avance notée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on
   // vient de faire.
   if (said.kind !== 'added' && said.kind !== 'advanced' && isEmpty(list)) return jointConnected ? texts.bubble.nothing : texts.bubble.jointNotConnected
   switch (said.kind) {
     case 'look':
-      return texts.bubble.look
-    case 'question':
-      return texts.bubble.question(said.operation.bank_label)
+      return nextPhrase(list)
+    case 'question': {
+      // L'autre a pu la ranger entre-temps (un 412 relit la liste) : la bulle ne la demande plus.
+      const asked = [...list.household, ...list.personal].find((operation) => operation.id === said.operation.id)
+      return asked?.label === null ? texts.bubble.question(asked.bank_label) : nextPhrase(list)
+    }
     case 'understood':
       return texts.bubble.understood(said.pattern, ruleOf(said.label))
     case 'ready':

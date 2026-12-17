@@ -272,7 +272,7 @@ describe('Popote place les parts (§ 5.1)', () => {
     await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
 
-    await waitFor(() => expect(bubbleText()).toBe('La semaine a changé. Je refais ma proposition. Vos dîners jusqu’à demain. Ça te va ?'))
+    await waitFor(() => expect(bubbleText()).toBe('La semaine a changé. Je refais ma proposition. Demain soir, gratin pour vous deux. Ça te va ?'))
     expect(spoken(dayRegion('Demain'))).toEqual(['lundi 16, midi : rien de prévu', 'lundi 16, soir : gratin, pour Sam et Léa, proposé'])
     expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
     expect(spoken(dayRegion('Aujourd’hui'))).toEqual(['dimanche 15, midi : pas noté', 'dimanche 15, soir : chili, pour Sam et Léa'])
@@ -293,8 +293,31 @@ describe('Popote place les parts (§ 5.1)', () => {
     mountWeek()
     await user.click(await screen.findByRole('button', { name: texts.placement.placeThese(2) }))
 
-    await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à mardi. Ça te va ?'))
+    await waitFor(() => expect(bubbleText()).toBe('Mardi soir, gratin pour vous deux. Ça te va ?'))
     expect(api.reads.map((url) => url.searchParams.get('dish_id'))).toEqual([DISHES.gratin.dish_id])
+  })
+
+  it.each([
+    ['un seul repas, à deux', together(0, 'gratin'), 'Ce soir, gratin pour vous deux. Ça te va ?'],
+    ['un seul repas, celui de l’autre', [assignment(1, 'gratin', { person_id: LEA })], 'Demain soir, gratin pour Léa. Ça te va ?'],
+    ['un seul repas, deux plats', [assignment(2, 'gratin'), assignment(2, 'chili', { person_id: LEA })], 'Mardi soir, gratin pour toi, chili pour Léa. Ça te va ?'],
+    ['mes seuls repas', [assignment(1, 'gratin'), assignment(2, 'gratin')], 'Tes dîners jusqu’à mardi. Ça te va ?'],
+    ['les seuls repas de l’autre', [assignment(1, 'gratin', { person_id: LEA }), assignment(2, 'gratin', { person_id: LEA })], 'Les dîners de Léa jusqu’à mardi. Ça te va ?'],
+  ])('le récapitulatif dit ce qui est rempli : %s', async (_cas, assignments, recap) => {
+    placementApi({ proposals: [proposal({ assignments })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe(recap))
+  })
+
+  it('des repas d’aujourd’hui seulement : « jusqu’à ce soir », jamais « jusqu’à aujourd’hui »', async () => {
+    const morning = week({ bubble: { kind: 'fresh_portions', count: 10 }, fresh: { count: 10, cursor: 'curseur-1' }, lunchPassed: false })
+    placementApi({ weeks: [morning], proposals: [proposal({ assignments: [...together(0, 'gratin', { meal: 'lunch' }), ...together(0, 'gratin')] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Vos repas jusqu’à ce soir. Ça te va ?'))
   })
 
   it.each([
@@ -528,7 +551,7 @@ describe('Popote place les parts : « … » (§ 5.1)', () => {
 })
 
 describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', () => {
-  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; « Je les congèle ? » quand « Congeler » est permis', async () => {
+  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; « Je les congèle ? » quand « Congeler » est permis, sinon pourquoi', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -537,6 +560,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
           wont_last: [
             { dish: DISHES.lasagnes, count: 2, due_on: day(2), freezable: 'yes' },
             { dish: DISHES.gratin, count: 1, due_on: day(2), freezable: 'no' },
+            { dish: DISHES.curry, count: 3, due_on: day(1), freezable: 'too_late' },
           ],
         }),
       ],
@@ -550,9 +574,11 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
       'Il reste 12 parts de chili au congélateur.',
       '2 parts de lasagnes ne tiendront pas. Je les congèle ?',
       'Une part de gratin ne tiendra pas. Ce plat ne se congèle pas.',
+      '3 parts de curry ne tiendront pas. Trop tard pour les congeler.',
     ])
     expect(screen.getAllByRole('link', { name: /^Congèle-l/ })).toHaveLength(1)
     expect(within(noteItems()[3]!).queryByRole('button')).toBeNull()
+    expect(within(noteItems()[4]!).queryByRole('button')).toBeNull()
   })
 
   it.each([
@@ -618,7 +644,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     ])
   })
 
-  it('aucun repas vide avant que les parts ne tournent : Popote dit leur date, sans prétendre remplir les soirs de l’autre', async () => {
+  it('aucun repas à remplir de libre avant que les parts ne tournent : Popote dit leur date et où il a cherché, sans prétendre remplir les soirs de l’autre', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -633,11 +659,11 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant mercredi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre avant mercredi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
     expect(notes()).toEqual(['2 parts de gratin ne tiendront pas. Je les congèle ?'])
   })
 
-  it('aucun repas vide pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
+  it('aucun repas à remplir de libre pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -657,10 +683,10 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant jeudi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre avant jeudi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
   })
 
-  it('aucun repas vide, avec des parts qui tiennent jusqu’au bout : Popote dit le dernier jour rempli', async () => {
+  it('aucun repas à remplir de libre, avec des parts qui tiennent jusqu’au bout : Popote dit le dernier jour rempli et où il a cherché', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -677,7 +703,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre d’ici samedi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
   })
 
   it('les soirs remplis par défaut ne se disent que pour un membre qui reçoit une part', async () => {
@@ -692,16 +718,16 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à demain. Ça te va ?'))
+    await waitFor(() => expect(bubbleText()).toBe('Tes dîners jusqu’à demain. Ça te va ?'))
     expect(notes()).toEqual([])
   })
 
-  it('aucun repas vide pour des parts libres : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
+  it('aucun repas à remplir de libre pour des parts libres : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], left_free: [{ dish: DISHES.chili, state: 'freezer', count: 12 }] })] })
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre d’ici samedi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
     expect(notes()).toEqual(['Il reste 12 parts de chili au congélateur.'])
     expect(button(texts.placement.fits)).toBeNull()
     await user.click(button(texts.placement.understood)!)
@@ -768,6 +794,24 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
     await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
     expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
     expect(api.sent.map((sent) => [sent.path, sent.body.choice])).toEqual([['/me/placement-answers', 'adjust']])
+  })
+
+  it('en « Moi seulement », la proposition montre aussi les repas de l’autre : le filtre revient une fois qu’elle est tranchée', async () => {
+    placementApi({ proposals: [proposal({ assignments: [assignment(3, 'curry', { person_id: LEA })] })] })
+    const { user } = await opens()
+    await user.click(button(texts.onlyMe)!)
+    expect(button(texts.onlyMe)).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await screen.findByRole('button', { name: texts.placement.fits })
+    expect(spoken(dayRegion('mer. 18'))).toContain('mercredi 18, soir : curry, pour Léa, proposé')
+    expect(button(texts.onlyMe)).toBeNull()
+
+    await user.click(button(texts.placement.change)!)
+
+    await waitFor(() => expect(button(texts.onlyMe)).toHaveAttribute('aria-pressed', 'true'))
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
   })
 })
 

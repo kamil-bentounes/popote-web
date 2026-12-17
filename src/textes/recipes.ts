@@ -1,6 +1,6 @@
 import type { EmptyReason } from '../recipes/useRecipeBrowser'
 import type { Phrase } from './budget'
-import type { LineState, RecipeFilter, RecipeSheet, StepNature, ValuesUnknownReason } from '../api/ressources/recipes'
+import type { Appliance, LineState, RecipeFilter, RecipeSheet, StepNature, ValuesUnknownReason } from '../api/ressources/recipes'
 
 // Les textes de la liste des recettes et de leur fiche (spec du monde Cuisiner, § 7.1 et § 7.2), au mot près.
 const plurals = new Intl.PluralRules('fr')
@@ -78,7 +78,17 @@ export const recipeSheet = {
     return `${ingredients(count)} ${said[reason]}`
   },
   appliances: 'Appareils',
-  appliance: { four: 'Four', plaques: 'Plaques' },
+  /** Les appareils du catalogue, dans l'ordre de la spec (celui de « Mes appareils »). */
+  appliance: {
+    four: 'Four',
+    plaques: 'Plaques',
+    micro_ondes: 'Micro-ondes',
+    autocuiseur: 'Autocuiseur',
+    robot_cuiseur: 'Robot cuiseur',
+    blender: 'Blender',
+    batteur: 'Batteur',
+    air_fryer: 'Friteuse à air',
+  } satisfies Record<Appliance, string>,
   temperatures: (degrees: readonly number[]) => degrees.map((celsius) => `${celsius}\u00a0°C`).join(' puis '),
   ingredients: 'Ingrédients',
   // L'étiquette d'une ligne dont l'aliment ou la quantité manque (spec § 8.2).
@@ -93,6 +103,8 @@ export const recipeSheet = {
   // Proposé : des recettes du catalogue n'ont que leurs ingrédients.
   noSteps: 'Cette recette n’écrit pas ses étapes.',
   nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' } satisfies Record<StepNature, string>,
+  // Avant la pastille « sans toi » et son attente : « 5 min de gestes, puis sans toi 40 min ».
+  handsBefore: 'de gestes, puis',
   estimated: 'estimé',
   toCheck: 'à vérifier',
   servingsLabel: 'Parts',

@@ -981,6 +981,9 @@ jamais, ou juste pas tout de suite ?** ». Rien n'est obligatoire : la carte se 
 - **Le coût réel, par le ticket** : « Scanner le ticket pour apprendre les prix » : une photo ; Popote récapitule
   les lignes lues, leur prix, l'article de la liste qu'elle rapproche, et marque « à vérifier » ce dont elle doute ;
   la personne corrige et « Enregistrer ». Les prix lus nourrissent l'estimation des prochaines listes.
+  Quand Popote se repose (P9), l'écran le dit dès l'ouverture (« **Je me repose.** Le ticket se lira à mon
+  retour. ») et la photo reste focalisable sans rien ouvrir ; un ticket déjà lu se corrige et s'enregistre. Un refus
+  de repos pendant la lecture dit la même phrase, sans « Réessayer », qui rejouerait le même refus.
 - **Les courses par part** = ce qui a été payé ÷ les parts de la session. C'est le prix des courses, pas celui du
   plat : ce que le placard a fourni n'y est pas ; si la liste portait autre chose que la session, Popote dit
   « environ ». Sans coût réel, la carte de fin ne montre pas de prix.
@@ -1112,8 +1115,9 @@ la partie concernée.
 - **Les courses sans réseau** : un cochage attend (« En attente. ») avec sa clé et sa quantité prise, en mémoire
   de la page seulement, et part au retour du réseau. Il n'est pas gardé sur l'appareil (§ 18, K-C14) : fermer
   l'onglet le perd, et le bandeau le dit (« Reste sur cette page jusqu'au retour du réseau. »). La liste affichée
-  reste celle de la dernière lecture, et le dit. Au retour, un cochage dont la ligne a changé entre-temps est
-  refusé avec le texte du § 9.2 (« Léa vient de la changer. »).
+  reste celle de la dernière lecture, et le dit. Un article ajouté sans réseau attend de même ; aucune ligne ne le
+  montre encore, le bandeau le nomme (« Sel fin ira sur la liste au retour du réseau. »). Au retour, un cochage
+  dont la ligne a changé entre-temps est refusé avec le texte du § 9.2 (« Léa vient de la changer. »).
 - Mouvement : celui du prototype, par Motion, avec les durées et les courbes des jetons. L'envol des étapes vers
   la frise, les compteurs, les tampons et les confettis respectent « mouvement réduit » : l'état final s'affiche
   d'un coup. L'alarme d'un minuteur ne clignote pas plus de trois fois par seconde.

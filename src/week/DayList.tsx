@@ -49,7 +49,8 @@ export function DayList({
   pastOpen: boolean
   onTogglePast: () => void
   onlyMe: boolean
-  onToggleOnlyMe: () => void
+  /** Bascule « Moi seulement » ; absent, le bouton se cache (l'aperçu du placement montre tous les repas proposés). */
+  onToggleOnlyMe?: () => void
   /** Les cartes que Popote propose de poser (`proposedKey`), dans l'ordre où elles arrivent. */
   proposed?: ReadonlySet<string>
   /** Ouvre la feuille d'un repas ; absent, aucune ligne ne s'ouvre (l'aperçu du placement n'est pas encore écrit). */
@@ -67,7 +68,7 @@ export function DayList({
         <button type="button" aria-expanded={pastOpen} onClick={onTogglePast} className="bouton bouton--blanc bouton--petit">
           {texts.daysBefore}
         </button>
-        {week.people.length > 1 && (
+        {week.people.length > 1 && onToggleOnlyMe !== undefined && (
           <button
             type="button"
             aria-pressed={onlyMe}

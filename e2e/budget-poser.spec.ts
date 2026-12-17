@@ -124,6 +124,54 @@ function parts(firstCents: number) {
   ]
 }
 
+// Chaque ligne d'un libellé de choix, mesurée dans la boîte de son bouton : décentrée, ou collée au bord.
+async function libellesDecentres(carte: Locator) {
+  return carte.locator('label:has(> input[type=radio])').evaluateAll((labels) =>
+    labels.flatMap((label) => {
+      const boite = label.getBoundingClientRect()
+      const dedans = { haut: boite.top + label.clientTop, bas: boite.top + label.clientTop + label.clientHeight, gauche: boite.left + label.clientLeft }
+      const droite = dedans.gauche + label.clientWidth
+      const lignes = [...label.childNodes]
+        .filter((noeud) => noeud.nodeType === Node.TEXT_NODE)
+        .flatMap((noeud) => {
+          const plage = document.createRange()
+          plage.selectNodeContents(noeud)
+          return [...plage.getClientRects()]
+        })
+      const haut = Math.min(...lignes.map((ligne) => ligne.top))
+      const bas = Math.max(...lignes.map((ligne) => ligne.bottom))
+      const nom = label.textContent?.trim() ?? ''
+      return [
+        ...lignes
+          .filter((ligne) => Math.abs(ligne.left - dedans.gauche - (droite - ligne.right)) > 2)
+          .map((ligne) => `${nom} : ligne à ${Math.round(ligne.left - dedans.gauche)} px de la gauche, ${Math.round(droite - ligne.right)} px de la droite`),
+        ...(haut - dedans.haut < 2 || dedans.bas - bas < 2 ? [`${nom} : collé au bord (${Math.round(haut - dedans.haut)} px en haut, ${Math.round(dedans.bas - bas)} px en bas)`] : []),
+      ]
+    }),
+  )
+}
+
+test('le partage : « Selon les revenus », sur deux lignes à 390 px, reste centré dans son bouton comme ses voisins', async ({ page, context }) => {
+  await simuleLApi(context, AU_PARTAGE)
+  await context.route('**/api/v1/budget/share**', (route) =>
+    route.fulfill({
+      json: {
+        total: euros(TOTAL),
+        custom_bps: null,
+        rules: [
+          { rule: 'income', available: true, sum: euros(TOTAL), parts: parts(5_850) },
+          { rule: 'half', available: true, sum: euros(TOTAL), parts: parts(4_500) },
+        ],
+      },
+    }),
+  )
+  await page.goto('/budget/poser')
+  const carte = page.getByRole('region', { name: 'Le partage' })
+  await expect(carte.getByRole('list', { name: 'Les parts' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  expect(await libellesDecentres(carte)).toEqual([])
+})
+
 test('« Autre » au clavier : les flèches font bouger les deux curseurs liés, « C’est bon » attend le calcul ; 44 px, axe, anneau qui ne cache rien', async ({ page, context }) => {
   const writes: string[] = []
   let answer = () => {}

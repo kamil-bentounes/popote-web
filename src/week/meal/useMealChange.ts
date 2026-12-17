@@ -18,10 +18,10 @@ import { weekOptions, type Week, type WeekMeal } from '../../api/ressources/week
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
+import { useBackCloses } from '../../ui/useBackCloses'
 import { mealEntries, type MealEntry } from '../entries'
 import { applyWeekPatch, type WeekPatch } from '../patch'
 import type { PlacementStep } from '../placement/usePlacement'
-import { useBackCloses } from './useBackCloses'
 import { changePhrase, dishNamesOf, movePhrase, refusalPhrase, touchedByChange, touchedByMove, type ChangeContext, type MoveNames } from './phrases'
 
 /** Le repas dont la feuille est ouverte, et la ligne touchée : ses convives sont ceux que le changement touche. */
@@ -102,7 +102,7 @@ export function useMealChange({
   // Fermée par une écriture, la feuille rend le focus au repas changé, ou à la bulle qui dit la suite ; fermée par la personne, à la
   // ligne qui l'avait ouverte (le dialogue le fait seul).
   const landing = useRef<MealLanding | 'bubble' | null>(null)
-  useBackCloses(open, () => setOpen(false))
+  useBackCloses('meal', open, () => setOpen(false))
 
   const applyPatch = (patch: WeekPatch) => applyWeekPatch(queryClient, patch)
 

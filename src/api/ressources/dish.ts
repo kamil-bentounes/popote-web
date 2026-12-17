@@ -73,13 +73,16 @@ export const dishOptions = (dishId: string) =>
     queryFn: ({ signal }) => lit(client.GET('/api/v1/dishes/{dish_id}', { params: { path: { dish_id: dishId } }, signal })),
   })
 
+/** Toutes les sélections de parts d'un plat, quels que soient le geste et le nombre. */
+export const selectionsKey = (dishId: string) => [...dishKey(dishId), 'selection'] as const
+
 /**
  * Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. « Manger en plus » (§ 6.1)
  * choisit ses parts de la même façon que « En manger une ».
  */
 export const selectionOptions = (dishId: string, gesture: CountedGesture, count: number) =>
   queryOptions({
-    queryKey: [...dishKey(dishId), 'selection', gesture, count],
+    queryKey: [...selectionsKey(dishId), gesture, count],
     queryFn: ({ signal }) =>
       lit(client.GET('/api/v1/dishes/{dish_id}/selections', { params: { path: { dish_id: dishId }, query: { gesture, count } }, signal })),
     // Les parts changent à chaque geste : le choix se relit à chaque « Combien ? », rien n'est gardé.

@@ -1,7 +1,7 @@
 // Les phrases de l'écran Semaine (spec du monde Semaine et Frigo, § 4.4, § 5 et § 16), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { inSentence, ofDish, pluralOf } from './today'
+import { elides, inSentence, ofDish, pluralOf } from './today'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -35,9 +35,12 @@ function restMoment(offset: number, weekday: string): string {
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const dayMarked = 'je ne note pas ce jour'
+const mealsToFill = 'Les repas à remplir'
+/** Où ajouter des repas à remplir : le bouton « … » de la semaine, puis ce réglage. */
+const addMealsToFill = ` Pour en ajouter\u202f: «\u202f…\u202f» puis «\u202f${mealsToFill}\u202f».`
 
 /** « de Léa », « d’Anaïs » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). Un plat : `ofDish` (today.ts). */
-export const of = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(name) ? `d’${name}` : `de ${name}`)
+export const of = (name: string) => (elides(name) ? `d’${name}` : `de ${name}`)
 
 export const week = {
   heading: 'Semaine',
@@ -154,19 +157,33 @@ export const week = {
       unread: 'Je n’ai pas pu lire ton choix.',
     },
     /** Dans « … » : changer les repas que Popote remplit pour moi. */
-    fillMealsSetting: 'Les repas à remplir',
+    fillMealsSetting: mealsToFill,
     /** Dans « … » : relancer le placement sur les repas encore vides. */
     replaceRest: 'Replace le reste',
     /** Un membre qui n'a pas encore choisi ses repas : Popote remplit ses soirs, et le dit. */
     defaultsFor: (firstName: string) => `Pour ${firstName}, je remplis ses soirs.`,
     /**
      * « Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ? » La spec ne donne que les dîners de deux
-     * personnes : les midis, les deux, « Tes » seul, et l'ordre des lieux dit seulement quand frigo et congélateur y sont, sont proposés.
+     * personnes : les midis, les deux, « Tes » ou « Les dîners de Léa » selon qui est servi, et l'ordre des lieux dit seulement quand
+     * frigo et congélateur y sont, sont proposés. `until` est un jour, ou le repas même quand le dernier est aujourd'hui (« ce soir »).
      */
-    recap: (meals: 'lunch' | 'dinner' | 'both', alone: boolean, until: string, fridgeThenFreezer: boolean): Phrase => ({
-      strong: `${alone ? 'Tes' : 'Vos'} ${{ lunch: 'midis', dinner: 'dîners', both: 'repas' }[meals]} jusqu’à ${until}.`,
-      after: `${fridgeThenFreezer ? ' Le frigo d’abord, le congélateur ensuite.' : ''} Ça te va\u202f?`,
-    }),
+    recap: (meals: 'lunch' | 'dinner' | 'both', who: Who, until: string, fridgeThenFreezer: boolean): Phrase => {
+      const kind = { lunch: 'midis', dinner: 'dîners', both: 'repas' }[meals]
+      const whose = who.kind === 'both' ? `Vos ${kind}` : who.kind === 'me' ? `Tes ${kind}` : `Les ${kind} ${of(who.firstName)}`
+      return {
+        strong: `${whose} jusqu’à ${until}.`,
+        after: `${fridgeThenFreezer ? ' Le frigo d’abord, le congélateur ensuite.' : ''} Ça te va\u202f?`,
+      }
+    },
+    /**
+     * Proposé : un seul repas rempli se dit tel quel, « Ce soir, gratin pour vous deux. Ça te va ? » ; un plat par convive s'il y en
+     * a deux ; `who` nul (seul au foyer) ne dit pour personne.
+     */
+    recapOneMeal: (when: string, servings: readonly { dish: string; who: Who | null }[]): Phrase => {
+      const forWho = (who: Who) => (who.kind === 'both' ? 'vous deux' : who.kind === 'me' ? 'toi' : who.firstName)
+      const served = servings.map(({ dish, who }) => (who === null ? inSentence(dish) : `${inSentence(dish)} pour ${forWho(who)}`))
+      return { strong: `${capitalized(when)}, ${served.join(', ')}.`, after: ' Ça te va\u202f?' }
+    },
     fits: 'Ça me va',
     change: 'Je change',
     /** Ce qu'un lecteur d'écran lit d'une carte de l'aperçu, pas encore écrite (proposé). */
@@ -174,10 +191,14 @@ export const week = {
     weekChanged: { strong: 'La semaine a changé.', after: ' Je refais ma proposition.' },
     /** Proposé : aucune part à placer. */
     nothing: 'Je n’ai rien à placer.',
-    /** Proposé : des parts, mais aucun repas vide pour elles jusqu'au dernier jour rempli. */
-    noRoom: (until: string) => `Je ne trouve aucun repas vide d’ici ${until}.`,
-    /** Proposé : des parts qui tourneront toutes avant le premier repas vide ; `before` est leur date, comme dans la bulle. */
-    noRoomBefore: (before: string) => `Je ne trouve aucun repas vide avant ${before}.`,
+    /**
+     * Proposé : des parts, mais aucun repas à remplir de libre pour elles jusqu'au dernier jour rempli. Popote ne cherche que dans les
+     * repas à remplir (les soirs d'un membre sans réglage) : un autre repas vide de la grille n'en est pas un, la phrase dit où il a
+     * cherché et où en ajouter.
+     */
+    noRoom: (until: string): Phrase => ({ strong: `Aucun repas à remplir n’est libre d’ici ${until}.`, after: addMealsToFill }),
+    /** Proposé : des parts qui tourneront toutes avant le premier repas à remplir libre ; `before` est leur date, comme dans la bulle. */
+    noRoomBefore: (before: string): Phrase => ({ strong: `Aucun repas à remplir n’est libre avant ${before}.`, after: addMealsToFill }),
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',
@@ -194,6 +215,8 @@ export const week = {
     dontFreeze: 'Non',
     /** La spec écrit « Le gratin ne se congèle pas. » : l'article du plat n'est pas connu (proposé). */
     notFreezable: 'Ce plat ne se congèle pas.',
+    /** Cuites il y a plus de deux jours (§ 4.2) : « Congeler » n'est plus offert, sans que la recette y soit pour rien. */
+    tooLateToFreeze: (count: number) => (isOne(count) ? 'Trop tard pour la congeler.' : 'Trop tard pour les congeler.'),
   },
 
   /** Changer un repas (§ 5.2) : sa feuille, puis ce que Popote dit du changement ou de son refus. */
@@ -209,6 +232,8 @@ export const week = {
     suggestions: ['Resto', 'Sandwich', 'Chez des amis'],
     /** Proposé : le champ du mot libre d'« Autre chose ». */
     word: 'Un mot',
+    /** Proposé : la borne du mot libre (celle de l'API), dite avant qu'il ne parte plutôt que coupée au collage. */
+    wordTooLong: 'C’est un peu long\u202f: 80 caractères au plus.',
     confirm: 'C’est ça',
     /** Proposé : revenir aux choix de la feuille. */
     back: 'Retour',

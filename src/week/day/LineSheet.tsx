@@ -5,6 +5,7 @@ import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
+import { useBackCloses } from '../../ui/useBackCloses'
 import { WriteLine } from '../meal/WriteLine'
 import { StepHeading } from '../StepHeading'
 import type { DayWrites, EditableLine } from './useDayWrites'
@@ -24,6 +25,7 @@ function gramsOf(text: string): number | null {
  * mangée n'a pas de quantité : elle se retire seulement. Revenue au frigo après sa date, elle demande « Tu l'as jetée ? ».
  */
 export function LineSheet({ line, writes, open, onClose, afterClose }: { line: EditableLine; writes: DayWrites; open: boolean; onClose: () => void; afterClose: () => void }) {
+  useBackCloses('line', open, onClose)
   return (
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={line.label}>
       <div className="mt-3 flex flex-col gap-3">

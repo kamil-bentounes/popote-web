@@ -4,6 +4,7 @@ import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { CURRY, FRIGO, GESTE, simuleLApi } from './aides/frigo.ts'
 import { stockageDeLaPage } from './aides/stockage.ts'
+import { anneauAuClavier, TRAIT_D_ENCRE } from './aides/anneau.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -140,6 +141,15 @@ test('à 1440 px, le nom d’un seul mot trop long pour sa colonne ne se coupe q
   })
   expect(coupe).toBe(true)
   expect(await nom.evaluate((element) => getComputedStyle(element).hyphens)).toBe('auto')
+})
+
+test('au clavier, un produit, au frigo comme sur les planches du placard, porte le trait d’encre de 4 px d’une carte de plat', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', 'sur PC, les trois coins sont ouverts : le focus au clavier s’y mesure')
+  await page.goto('/frigo')
+  for (const [lieu, produit] of [['Frigo', 'Épinards 800 g'], ['Placard', 'Pâtes 500 g']] as const) {
+    const etiquette = page.getByRole('region', { name: lieu }).getByRole('button', { name: produit })
+    expect((await anneauAuClavier(etiquette)).trait, `${produit}, ${lieu}`).toBe(TRAIT_D_ENCRE)
+  }
 })
 
 test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {
@@ -301,6 +311,19 @@ test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async
   await expect(fiche).toBeHidden()
   await expect(page).toHaveURL('/frigo')
   await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
+})
+
+test('à 390 px, le titre de la fiche d’un plat au nom d’un seul long mot passe à la ligne et se lit en entier', async ({ page }) => {
+  const nom = 'Anticonstitutionnellementpoêléedelégumes'
+  await page.route(`**/api/v1/dishes/${CURRY.dish.dish_id}`, (route) => route.fulfill({ json: { ...CURRY, dish: { ...CURRY.dish, label: nom } } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const titre = page.getByRole('dialog', { name: nom }).getByRole('heading', { name: nom })
+  await expect(titre).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  expect(await titre.evaluate((element) => element.scrollWidth <= element.clientWidth), 'le titre reste dans la feuille').toBe(true)
+  await expectNoHorizontalScroll(page)
 })
 
 test('hors ligne et sans service worker, « Voir la semaine » dont le code n’est pas chargé : l’écran d’erreur reste, la page revient avec le réseau', async ({ page, context, problemes }, testInfo) => {

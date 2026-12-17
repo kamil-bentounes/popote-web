@@ -3,6 +3,7 @@ import type { Week } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { FillMealsSettingSheet } from './placement/FillMealsSheet'
 import type { Placement } from './placement/usePlacement'
 
@@ -18,6 +19,7 @@ export function WeekMenu({ week, placement, onCatchUp }: { week: Week | undefine
   const [open, setOpen] = useState(false)
   const [settingOpen, setSettingOpen] = useState(false)
   const next = useRef<Next | null>(null)
+  useBackCloses('weekMenu', open, () => setOpen(false))
   const others = week?.people.filter((person) => person.person_id !== week.me) ?? []
   const openNext = (sheet: Next) => {
     next.current = sheet
@@ -30,7 +32,7 @@ export function WeekMenu({ week, placement, onCatchUp }: { week: Week | undefine
         aria-label={texts.more}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier text-bouton font-extrabold shadow-dur-petit"
+        className="grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier text-bouton font-extrabold shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre focus-visible:shadow-[var(--shadow-dur-petit),0_0_0_11px_var(--color-jaune)]"
       >
         …
       </button>
