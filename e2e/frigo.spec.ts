@@ -119,6 +119,29 @@ test('à 390 px, le nom court d’un plat se lit entier sur sa carte, sur deux l
   await expectNoHorizontalScroll(page)
 })
 
+test('à 1440 px, le nom d’un seul mot trop long pour sa colonne ne se coupe qu’avec un trait d’union, comme dans la Semaine', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.name !== 'pc', 'la colonne étroite est celle du PC')
+  const [lasagnes, ...autres] = FRIGO.places.fridge.dishes
+  const long = 'Anticonstitutionnellementpoêléedelégumes'
+  const plats = [{ ...lasagnes!, short_name: long }, ...autres]
+  await context.route('**/api/v1/me/fridge', (route) => route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, fridge: { ...FRIGO.places.fridge, dishes: plats } } } }))
+  await page.goto('/frigo')
+  const carte = page.getByRole('link', { name: new RegExp(`^${long},`) })
+  await expect(carte).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  const nom = carte.locator('[aria-hidden] > span > span:first-child')
+  await expect(nom).toHaveText(long)
+  // Le navigateur ne dit pas où il pose un trait d'union : le mot coupé d'une ligne à l'autre doit l'être là où la césure est permise.
+  const coupe = await nom.evaluate((element) => {
+    const etendue = document.createRange()
+    etendue.selectNodeContents(element)
+    return new Set([...etendue.getClientRects()].filter((boite) => boite.width > 0).map((boite) => Math.round(boite.top))).size > 1
+  })
+  expect(coupe).toBe(true)
+  expect(await nom.evaluate((element) => getComputedStyle(element).hyphens)).toBe('auto')
+})
+
 test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {
   const pc = testInfo.project.name === 'pc'
   await page.goto('/frigo')
@@ -262,7 +285,7 @@ test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et a
 
   await fiche.getByRole('button', { name: 'Corriger' }).press('Enter')
   await fiche.getByRole('button', { name: 'Il y en a moins' }).press('Enter')
-  await expect(fiche.getByText('Je la retire de lundi soir.')).toBeVisible()
+  await expect(fiche.getByText('Je la retire de demain soir.')).toBeVisible()
   const retrait = page.waitForRequest((request) => request.url().endsWith('/removals'))
   await fiche.getByRole('button', { name: 'Retirer 1 part' }).press('Enter')
   expect((await retrait).postDataJSON()).toEqual({ parts: [{ portion_id: CURRY.portions[0]!.portion_id, version: 1 }], reason: 'fewer' })

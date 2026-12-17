@@ -287,6 +287,20 @@ test('le libellé de la banque passe à la ligne entre deux mots, jamais au mili
   }
 })
 
+test('une opération validée : la coche suit son étiquette sur la même ligne', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', 'le tableau est celui du PC ; au téléphone, « Mon compte » montre la même étiquette')
+  await simuleLApi(context, 'posed')
+  await page.goto('/budget')
+  const etiquette = page.getByRole('table', { name: 'Les dernières opérations' }).getByRole('link', { name: 'Courses validée' })
+  const { texte, coche } = await etiquette.evaluate((lien) => {
+    const range = document.createRange()
+    range.selectNodeContents(lien.firstChild!)
+    return { texte: range.getBoundingClientRect().toJSON() as DOMRect, coche: lien.querySelector('svg')!.getBoundingClientRect().toJSON() as DOMRect }
+  })
+  expect(coche.left, 'la coche à droite du mot').toBeGreaterThanOrEqual(texte.right)
+  expect(coche.top, 'la coche sur la ligne du mot').toBeLessThan(texte.bottom)
+})
+
 test('à 899 px, l’écran Budget garde sa colonne de téléphone', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(context, 'posed')

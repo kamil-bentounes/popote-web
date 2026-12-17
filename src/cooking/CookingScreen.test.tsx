@@ -30,7 +30,7 @@ async function opens() {
 }
 
 const SUNDAY = session(1, { day: '2026-11-15', state: 'shopping', target_servings: 10 })
-const TONIGHT = session(2, { created_on: '2026-11-13', state: 'cooking', target_servings: 2 })
+const TONIGHT = session(2, { created_on: '2026-11-13', state: 'cooking', target_servings: 2, retained_servings: 2 })
 const cards = () => within(screen.getByRole('list', { name: 'Les sessions ouvertes' })).getAllByRole('listitem')
 const more = (name: string) => screen.getByRole('button', { name: `Plus d’actions pour la ${name}` })
 const dialog = (name: string) => screen.findByRole('dialog', { name })
@@ -90,6 +90,14 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     expect(short).toHaveTextContent('3 parts sur 6')
     expect(short).not.toHaveTextContent('6 parts')
     expect(empty).toHaveTextContent('0 part sur 1')
+  })
+
+  it('un menu au-dessus de sa cible (§ 6.3, sans alerte) : la carte dit les parts qui seront cuisinées, « 9 parts »', async () => {
+    fakeCooking(server, [session(1, { state: 'ready', target_servings: 1, retained_servings: 9 })])
+    await opens()
+    const [generous] = cards()
+    expect(generous).toHaveTextContent('9 parts')
+    expect(generous).not.toHaveTextContent('1 part')
   })
 
   it('deux sessions nées le même jour, sans jour prévu : l’heure où chacune est née les sépare, à l’œil comme au lecteur d’écran', async () => {

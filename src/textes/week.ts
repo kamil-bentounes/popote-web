@@ -134,10 +134,11 @@ export const week = {
 
   /** Popote place les parts (§ 5.1). */
   placement: {
-    placeThem: 'Oui, place-les',
-    placeThese: 'Place-les',
+    /** La réponse s'accorde avec la question de la bulle : « Je la place… ? » « Oui, place-la ». */
+    placeThem: (count: number) => (isOne(count) ? 'Oui, place-la' : 'Oui, place-les'),
+    placeThese: (count: number) => (isOne(count) ? 'Place-la' : 'Place-les'),
     /** La bulle 3, quand « Congeler » est permis : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9). */
-    freezeThem: 'Congèle-les',
+    freezeThem: (count: number) => (isOne(count) ? 'Congèle-la' : 'Congèle-les'),
     myself: 'Je le fais',
     /** Proposé, sur le modèle de « Je lis la semaine… ». */
     reading: 'Je prépare ma proposition…',
@@ -413,6 +414,8 @@ export const week = {
       strong: `Retiré\u202f: ${inSentence(label)}.`,
       after: taken === null ? ' La part revient où elle était.' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`,
     }),
+    /** Proposé : le « rien » retiré ; « Retiré : rien. » se lirait « rien n'a été retiré ». */
+    nothingRemoved: (meal: Meal): Phrase => ({ strong: `Le ${MEAL[meal]} n’est plus noté.` }),
     discarded: { strong: 'Tu l’as jetée\u202f?' } satisfies Phrase,
     discardedYes: 'Oui',
     discardedNo: 'Non, je l’ai encore',
@@ -478,6 +481,10 @@ export const week = {
       `Énergie\u202f: ${number.format(average)} par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : number.format(goal)}`}`,
     protein: (average: number, goal: number | 'variable' | null) =>
       `Protéines\u202f: ${number.format(average)} g par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : `${number.format(goal)} g`}`}`,
+    /** Proposé : mes objectifs réglés après la période, qui n'en avait donc aucun ; pas d'invitation à les régler. */
+    goalsFrom: (day: string) => `Tes objectifs comptent à partir de ${day}.`,
+    /** Proposé : la période de l'autre sans objectifs ; il a pu en régler depuis. */
+    noGoalsThen: (name: string) => `${name} n’avait pas d’objectifs ces jours-là.`,
     inGoals: (days: number, outOf: number, name: string | null) =>
       `${days} ${isOne(days) ? 'jour' : 'jours'} dans ${name === null ? 'tes' : 'ses'} objectifs sur ${outOf} ${isOne(outOf) ? 'jour complet' : 'jours complets'}.`,
     streak: (days: number) => `${days} ${isOne(days) ? 'jour' : 'jours'} de suite`,

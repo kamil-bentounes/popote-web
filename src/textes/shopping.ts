@@ -173,7 +173,10 @@ export const shopping = {
     allergiesUnknown,
   },
 
-  /** § 9.5 : « J'ai fini », toujours actif. « Il en reste 1 : muscade. » sans l'article du nom (la liste ne le donne pas). */
+  /**
+   * § 9.5 : « J'ai fini », toujours actif. « Il en reste 1 : muscade. » sans l'article du nom (la liste ne le donne pas) ; pour la
+   * même raison, un seul article se dit par « l' », qui vaut au masculin comme au féminin.
+   */
   finish: {
     open: 'J’ai fini',
     title: (names: string[]) => {
@@ -181,9 +184,9 @@ export const shopping = {
       return names.length === 1 && only !== undefined ? `Il en reste 1\u202f: ${lowerFirst(only)}.` : `Il en reste ${names.length}.`
     },
     question: 'On en fait quoi\u202f?',
-    haveThem: 'Je les ai déjà',
+    haveThem: (count: number) => (count === 1 ? 'Je l’ai déjà' : 'Je les ai déjà'),
     keepThem: 'Je repasserai',
-    remove: 'Enlève-les',
+    remove: (count: number) => (count === 1 ? 'On l’enlève' : 'Enlève-les'),
   },
 
   /** § 9.3 : retirer un ingrédient qui compte demande pour ses recettes. « cette recette » (titre inconnu) est proposé. */
