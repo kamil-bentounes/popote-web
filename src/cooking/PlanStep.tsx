@@ -478,13 +478,13 @@ function PlacesForm({ code, start, done }: { code: string; start: number; done: 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-center gap-3">
-        <Button size="petit" variant="blanc" className={STEP} aria-label={texts.places.fewer} disabled={places <= PLACES_MIN} onClick={() => setPlaces(places - 1)}>
+        <Button size="petit" variant="blanc" className={STEP} aria-label={texts.places.fewer} pause={places <= PLACES_MIN} onClick={() => setPlaces(places - 1)}>
           <Minus className="size-5" />
         </Button>
         <p className="titre text-titre-m" aria-live="polite">
           {texts.places.count(code, places)}
         </p>
-        <Button size="petit" variant="blanc" className={STEP} aria-label={texts.places.more} disabled={places >= PLACES_MAX} onClick={() => setPlaces(places + 1)}>
+        <Button size="petit" variant="blanc" className={STEP} aria-label={texts.places.more} pause={places >= PLACES_MAX} onClick={() => setPlaces(places + 1)}>
           <Plus className="size-5" />
         </Button>
       </div>
