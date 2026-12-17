@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { useBudget, type BudgetState } from '../api/ressources/budget'
+import { isJointConnected, useBudget, type BudgetState } from '../api/ressources/budget'
 import { foyerOptions } from '../api/ressources/foyer'
 import { useMoi } from '../api/ressources/moi'
 import { budget as texts, type Phrase } from '../textes/budget'
@@ -161,7 +161,7 @@ function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
           </Enter>
         )}
         {/* Au téléphone, le tableau de PC n'est pas là : on rouvre les opérations du mois pour les corriger (§ 8). */}
-        {!wide && state.bank.state !== 'none' && (
+        {!wide && isJointConnected(state.bank) && (
           <Enter rang={3}>
             <Block className="p-0">
               <Link to="/budget/operations" className="lien flex items-center justify-between gap-2 px-3 py-2.25 text-libelle text-encre no-underline">

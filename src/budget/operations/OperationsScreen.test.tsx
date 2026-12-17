@@ -123,6 +123,8 @@ function fakeApi({
     householdAdvanceRefusal: null as { code: 'deja_passee'; paid_on: string } | { code: 'deja_avancee' } | null,
     /** L'avance qu'une opération perso « pour le foyer » a notée : la ranger autrement l'annule, comme l'API. */
     advanceOf: new Map<string, string>(),
+    /** L'API retient une règle du libellé ; elle n'en retient aucune, par exemple, pour un libellé qui en a déjà une. */
+    retainsRule: true,
   }
   const note = async (request: Request) => {
     const body: unknown = await request.clone().json()
@@ -174,17 +176,18 @@ function fakeApi({
       const changed: Operation = { ...current, version: current.version + 1, label, estimated: false }
       replace(changed)
       if (current.label?.kind === 'for_household') api.advances = api.advances.filter((one) => one.id !== api.advanceOf.get(current.id))
-      const rule = body.remember_rule
-        ? {
-            id: 'r1',
-            created_at: '2026-11-12T20:00:00Z',
-            created_by: { first_name: 'Sam', is_me: true },
-            pattern: 'burger express',
-            scope: current.scope,
-            source: 'correction',
-            target: label,
-          }
-        : null
+      const rule =
+        body.remember_rule && api.retainsRule
+          ? {
+              id: 'r1',
+              created_at: '2026-11-12T20:00:00Z',
+              created_by: { first_name: 'Sam', is_me: true },
+              pattern: 'burger express',
+              scope: current.scope,
+              source: 'correction',
+              target: label,
+            }
+          : null
       return HttpResponse.json({ operation: changed, retained_rule: rule })
     }),
     http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
@@ -460,6 +463,17 @@ describe('l’écran « À ranger »', () => {
     expect(bottom().getAttribute('aria-disabled')).toBeNull()
   })
 
+  it('une opération « À toi de dire » rangée sans règle retenue, pendant qu’une autre attend : la bulle ne la demande plus', async () => {
+    const other = operation({ id: '00000000-0000-4000-8000-000000000b0a', bank_label: 'VIR SEPA DUPONT', label: null, estimated: false })
+    const { api, user } = await opens({ toSort: operationList({ household: [martin, other] }) })
+    api.retainsRule = false
+    await user.click(labelOf('VIR SEPA M. MARTIN'))
+    expect(bubbleText()).toBe('« VIR SEPA M. MARTIN » : je ne devine pas. C’était pour quoi ?')
+    await user.click(within(await choices('VIR SEPA M. MARTIN')).getByRole('button', { name: 'Pas une dépense à deux' }))
+    await waitFor(() => expect(bottom().textContent).toBe('Encore 1 à dire'))
+    expect(bubbleText()).toBe('Regarde si j’ai bon. Touche une étiquette pour la corriger.')
+  })
+
   it('un débit ne propose aucun « Le virement de… », un crédit aucun poste, aucune charge, ni avance ni reprise', async () => {
     const { api, user } = await opens({
       toSort: operationList({ household: [martin, leaTransfer] }),
@@ -573,6 +587,13 @@ describe('l’écran « À ranger »', () => {
     await waitFor(() => expect(bubbleText()).toBe('Rien à ranger : le compte joint n’est pas branché.'))
     expect(screen.getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
     expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  it('un compte joint dont le compte reste à choisir n’est pas branché : la liste vide le dit, et mène à le brancher', async () => {
+    await opens({ toSort: operationList({ household: [] }), pendingAtBank: 0, bank: { ...budgetState().bank, state: 'choosing_account' } })
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à ranger : le compte joint n’est pas branché.'))
+    expect(screen.getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
   })
 
   it('sans compte joint branché, les opérations de mon compte perso se rangent comme d’habitude', async () => {
@@ -1209,6 +1230,17 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     await user.clear(within(block).getByRole('textbox', { name: 'Combien\u202f?' }))
     await user.click(within(block).getByRole('button', { name: 'Valider' }))
     expect(within(block).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Un nom, d’abord.', 'Un montant de 0,01 à 99 999 €.', 'Le thème, d’abord.'])
+    expect(document.activeElement).toBe(name)
+    expect(api.sent).toEqual([])
+
+    // Le focus va au premier champ encore en erreur, ici un choix : son premier bouton, décrit par l'erreur.
+    await user.type(name, 'Pharmacie')
+    await user.type(within(block).getByRole('textbox', { name: 'Combien\u202f?' }), '18')
+    await user.click(within(block).getByRole('button', { name: 'Valider' }))
+    const themes = within(block).getByRole('group', { name: 'Quel thème\u202f?' })
+    const firstTheme = within(themes).getAllByRole('radio')[0]
+    expect(document.activeElement).toBe(firstTheme)
+    expect(firstTheme).toHaveAccessibleDescription('Le thème, d’abord.')
     expect(api.sent).toEqual([])
   })
 
@@ -1397,6 +1429,8 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
 
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
     expect(within(choice).getByRole('alert').textContent).toBe('La charge, d’abord.')
+    expect(document.activeElement).toBe(within(choice).getByRole('radio', { name: 'Courses' }))
+    expect(within(choice).getByRole('radio', { name: 'Courses' })).toHaveAccessibleDescription('La charge, d’abord.')
     expect(advances(api)).toEqual([])
 
     await user.click(within(choice).getByRole('radio', { name: 'Électricité' }))
@@ -1421,6 +1455,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     await user.type(amount, '50')
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
     expect(within(row('CB CARREFOUR MARKET')).getByText('Un montant de 0,01 à 41 €.')).toBeTruthy()
+    expect(document.activeElement).toBe(amount)
     expect(advances(api)).toEqual([])
 
     await user.clear(amount)

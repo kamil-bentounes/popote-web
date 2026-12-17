@@ -15,6 +15,7 @@ import type { Phrase } from '../../textes/budget'
 import { operations } from '../../textes/budget-operations'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
+import { useFocusFirstInvalid } from '../../ui/useFocusFirstInvalid'
 import { useWrite } from '../advances/useWrite'
 import { formatAmount } from '../amount'
 import { dayOfMonth } from '../calendar'
@@ -62,6 +63,7 @@ function Draft({
   const recapRef = useRef<HTMLParagraphElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
   const twiceRef = useRef<HTMLParagraphElement>(null)
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
   // Le focus va au montant quand « Modifier » ouvre la saisie, jamais quand elle s'ouvre seule avec le bloc.
   const focusAmount = useRef(false)
 
@@ -95,7 +97,10 @@ function Draft({
   const validate = (event: FormEvent) => {
     event.preventDefault()
     setTried(true)
-    if (charge === undefined || !amountValid) return setEditing(true)
+    if (charge === undefined || !amountValid) {
+      setEditing(true)
+      return refused()
+    }
     validation.start({
       block: { charge_id: charge.id, kind: charge.nature, amount: { amount_cents: cents, currency: 'EUR' }, incurred_on: draft.incurred_on },
       charge,
@@ -107,7 +112,7 @@ function Draft({
   }
 
   return (
-    <form noValidate onSubmit={validate} aria-labelledby={`${id}-recap`} className="mt-2.25 flex min-w-0 flex-col gap-2">
+    <form ref={form} noValidate onSubmit={validate} aria-labelledby={`${id}-recap`} className="mt-2.25 flex min-w-0 flex-col gap-2">
       <p ref={recapRef} id={`${id}-recap`} tabIndex={-1} className="text-note">
         <StrongPhrase phrase={texts.draft(charge?.label ?? null, shown)} />
       </p>

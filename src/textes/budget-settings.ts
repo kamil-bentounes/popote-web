@@ -21,6 +21,10 @@ export const budgetSettings = {
     iCanTakeOver: 'Tu peux le reprendre.',
     // Hors spec, comme `stopped` : pas de banque branchée.
     none: 'Le compte joint n’est pas branché.',
+    // Hors spec : un accord donné à la banque sans compte choisi (choix abandonné, puis l'accès en place débranché).
+    toChoose: 'Le compte joint reste à choisir.',
+    partnerToChoose: (name: string) => `${name} n’a pas encore choisi le compte joint.`,
+    choose: 'Choisir le compte',
     failed: 'Je n’arrive pas à relire la banque.',
     connect: 'Brancher le compte joint',
     renew: budget.renew,

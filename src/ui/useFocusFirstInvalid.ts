@@ -8,7 +8,8 @@ export function useFocusFirstInvalid<Form extends HTMLElement>() {
   const form = useRef<Form>(null)
   const [refusals, setRefusals] = useState(0)
   useEffect(() => {
-    if (refusals > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    // Un bouton radio ne porte pas `aria-invalid` : un choix en erreur marque le bouton par où le focus entre dans son groupe.
+    if (refusals > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus()
   }, [refusals])
   return { form, refused: () => setRefusals((count) => count + 1) }
 }

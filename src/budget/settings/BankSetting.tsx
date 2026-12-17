@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useRef } from 'react'
-import { budgetOptions, type BudgetState } from '../../api/ressources/budget'
+import { budgetOptions, isJointConnected, type BudgetState } from '../../api/ressources/budget'
 import { bankConnectionsOptions, isInPlace } from '../../api/ressources/budget-bank'
 import { budgetSettings } from '../../textes/budget-settings'
 import { nameOf } from '../phrases'
@@ -12,12 +12,17 @@ import { useDisconnect, validity } from './bankAccess'
 
 const texts = budgetSettings.bank
 
-/** « Caisse d'Épargne Bretagne Pays de Loire. Compte joint, branché par toi. Léa peut le reprendre. Accès donné jusqu'au 12 mai 2027. » */
+/**
+ * « Caisse d'Épargne Bretagne Pays de Loire. Compte joint, branché par toi. Léa peut le reprendre. Accès donné jusqu'au 12 mai 2027. »
+ * Un compte encore à choisir n'est ni branché, ni lu, ni à reprendre : la carte dit seulement qui doit le choisir.
+ */
 function summaryOf({ bank, partner }: BudgetState): string {
   if (bank.state === 'none' || bank.granted_by === null) return texts.none
   const mine = bank.granted_by.is_me
+  const bankName = bank.bank_name !== null && `${bank.bank_name}.`
+  if (bank.state === 'choosing_account') return [bankName, mine ? texts.toChoose : texts.partnerToChoose(nameOf(bank.granted_by))].filter(Boolean).join(' ')
   const takeOver = mine ? partner.joined && texts.partnerCanTakeOver(nameOf(partner)) : bank.can_take_over && texts.iCanTakeOver
-  return [bank.bank_name !== null && `${bank.bank_name}.`, texts.joint(mine ? texts.you : nameOf(bank.granted_by)), takeOver, validity(bank.state === 'stopped', bank.valid_until)]
+  return [bankName, texts.joint(mine ? texts.you : nameOf(bank.granted_by)), takeOver, validity(bank.state === 'stopped', bank.valid_until)]
     .filter(Boolean)
     .join(' ')
 }
@@ -40,7 +45,13 @@ export function BankSetting() {
         {summaryOf(state)}
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {state.bank.state === 'none' && (
+        {state.bank.state === 'choosing_account' && state.bank.granted_by?.is_me && (
+          // Le retour de la banque reprend le choix laissé en plan, comme au rechargement de l'écran du choix.
+          <Link to="/budget/banque/retour" search={{ issue: 'received', usage: 'joint', geste: 'new' }} className="lien">
+            {texts.choose}
+          </Link>
+        )}
+        {!isJointConnected(state.bank) && (
           <Link to="/budget/banque" className="lien">
             {texts.connect}
           </Link>

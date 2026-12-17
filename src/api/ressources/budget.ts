@@ -15,6 +15,9 @@ export const budgetOptions = queryOptions({
   queryFn: ({ signal }) => lit(client.GET('/api/v1/me/budget', { signal })),
 })
 
+/** Le compte joint est branché une fois son compte choisi : avant, la banque n'a rien donné à lire. */
+export const isJointConnected = (bank: BudgetState['bank']) => bank.state !== 'none' && bank.state !== 'choosing_account'
+
 /**
  * Sans suspendre : l'écran pose son en-tête et ses formes vides avant la réponse (spec du monde Budget, § 18). Une première
  * lecture en panne remonte à la frontière d'erreur de la route, dont « Réessayer » relance la lecture (`loader` de la route) ;

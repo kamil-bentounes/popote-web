@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
-import { budgetOptions } from '../../api/ressources/budget'
+import { budgetOptions, isJointConnected } from '../../api/ressources/budget'
 import { useAdvances } from '../../api/ressources/budget-advances'
 import { toSortOptions, useToSort, useValidated, type Operation, type OperationList } from '../../api/ressources/budget-operations'
 import { advances as advanceTexts } from '../../textes/budget-advances'
@@ -65,6 +65,8 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
     const learned = understood(change)
     if (lastAnswered) setSaid({ kind: 'ready' })
     else if (learned) setSaid(learned)
+    // Rangée sans règle retenue, l'opération demandée n'est plus une question : la bulle revient à la liste.
+    else setSaid((current) => (current.kind === 'question' && current.operation.id === change.operation.id ? { kind: 'look' } : current))
   })
 
   const celebrate = async () => {
@@ -89,7 +91,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
   const count = household.length + personal.length
   const remaining = list ? toSay(list) : 0
   const pendingAtBank = budget?.to_sort.pending_at_bank ?? 0
-  const jointConnected = budget?.bank.state !== 'none'
+  const jointConnected = budget === undefined || isJointConnected(budget.bank)
   // Une liste vide se dit d'après le compte joint : la bulle attend son état plutôt que d'annoncer une phrase puis une autre.
   const reading = list === undefined || (isEmpty(list) && budgetPending)
 

@@ -80,6 +80,30 @@ describe('La carte « Banque »', () => {
     expect(await within(bank()).findByRole('link', { name: 'Renouveler' })).toBeInTheDocument()
   })
 
+  // Un accord donné à la banque dont le compte n'a pas été choisi (l'accès en place débranché entre-temps) : rien n'est branché ni lu.
+  const choosing = (grantedBy: { first_name: string; is_me: boolean }) => ({
+    connections: grantedBy.is_me ? [jointConnection({ state: 'choosing_account', read_state: null })] : [],
+    state: budgetState({ partner: { joined: true, first_name: grantedBy.is_me ? 'Léa' : 'Sam' }, bank: jointBank({ state: 'choosing_account', granted_by: grantedBy }) }),
+  })
+
+  it('un compte joint encore à choisir n’est pas « branché » : celui qui a donné l’accord finit son choix, ou rebranche', async () => {
+    await opens(choosing({ first_name: 'Sam', is_me: true }))
+    await waitFor(() => expect(bankText()).toContain('Caisse d’Épargne Bretagne Pays de Loire. Le compte joint reste à choisir.'))
+    expect(bankText()).not.toMatch(/branché par|reprendre|Accès donné/)
+    expect(within(bank()).getByRole('link', { name: 'Choisir le compte' })).toHaveAttribute('href', '/budget/banque/retour?issue=received&usage=joint&geste=new')
+    expect(within(bank()).getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
+    expect(within(bank()).queryByRole('link', { name: 'Renouveler' })).not.toBeInTheDocument()
+    expect(within(bank()).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument()
+  })
+
+  it('chez l’autre, un compte joint encore à choisir se dit, et se branche', async () => {
+    await opens(choosing({ first_name: 'Sam', is_me: false }))
+    await waitFor(() => expect(bankText()).toContain('Caisse d’Épargne Bretagne Pays de Loire. Sam n’a pas encore choisi le compte joint.'))
+    expect(bankText()).not.toMatch(/branché par|reprendre|Accès donné/)
+    expect(within(bank()).getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
+    expect(within(bank()).queryByRole('link', { name: 'Choisir le compte' })).not.toBeInTheDocument()
+  })
+
   it('sans banque, mène au branchement du compte joint', async () => {
     await opens({ connections: [], state: budgetState({ bank: { ...jointBank(), state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null } }) })
     await waitFor(() => expect(bankText()).toContain('Le compte joint n’est pas branché.'))
