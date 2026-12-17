@@ -328,7 +328,7 @@ export class MonthWorld {
     if (route === 'GET /budget/leftovers/current')
       return {
         status: 200,
-        json: { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null } satisfies Answer<'/api/v1/budget/leftovers/current', 'get'>,
+        json: { leftover: null, rule: 'ask', rule_proposal: null, rule_refusal: null, untaken_to_cushion: null } satisfies Answer<'/api/v1/budget/leftovers/current', 'get'>,
       }
     if (route === 'GET /budget/label-rules')
       return { status: 200, json: { items: [], next_cursor: null } satisfies Answer<'/api/v1/budget/label-rules', 'get'> }

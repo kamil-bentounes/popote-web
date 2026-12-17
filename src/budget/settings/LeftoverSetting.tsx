@@ -31,9 +31,9 @@ interface WithdrawalSend {
 
 /**
  * La ligne « Le reste du mois » des réglages (spec du monde Budget, § 10, § 12 et § 12.1) : la règle du foyer, puis le choix pour
- * la changer. Changer la règle est une proposition à l'autre, qui vaut à partir du point suivant ; elle ne se change pas tant
- * qu'une proposition sur la règle, ou sur le reste d'un mois, attend une réponse, ni en pause (`paused`, § 11.5). Une proposition
- * de budget ne la bloque pas : la décision du reste est une demande à part.
+ * la changer. Changer la règle est une proposition à l'autre, qui vaut à partir du point suivant ; son « non » se lit ici tant
+ * qu'on n'en a pas pris acte. Elle ne se change pas tant qu'une proposition sur la règle, ou sur le reste d'un mois, attend une
+ * réponse, ni en pause (`paused`, § 11.5). Une proposition de budget ne la bloque pas : la décision du reste est une demande à part.
  */
 export function LeftoverSetting({ partner, paused }: { partner: string; paused: boolean }) {
   const queryClient = useQueryClient()
@@ -62,7 +62,7 @@ export function LeftoverSetting({ partner, paused }: { partner: string; paused: 
     )
   }
 
-  const { rule, rule_proposal: ruleProposal } = current
+  const { rule, rule_proposal: ruleProposal, rule_refusal: ruleRefusal } = current
   const waiting = paused ? budgetSettings.paused : waitingOf(current, partner)
   const changeable = ruleProposal === null && waiting === null
   // Une proposition arrivée pendant le choix (relue avec le reste du budget) le referme : la règle ne se change plus.
@@ -91,6 +91,11 @@ export function LeftoverSetting({ partner, paused }: { partner: string; paused: 
               {budgetSettings.proposal.see}
             </Link>
           )}
+        </p>
+      )}
+      {ruleRefusal && (
+        <p>
+          <StrongPhrase phrase={budgetSettings.proposal.refused(partner, budgetSettings.proposal.leftoverRule(texts.choices[ruleRefusal.rule]))} />
         </p>
       )}
       {waiting !== null && <p className="text-note">{waiting}</p>}
