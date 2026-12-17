@@ -89,7 +89,7 @@ function FillMealsForm({ initial, busy, failed, onChoose }: { initial: FillMeals
     >
       {choices.map(({ name, checked, change }) => (
         <label key={name} className="bloc flex min-h-14 items-center gap-3 px-4 font-extrabold">
-          <input type="checkbox" className="size-7 accent-menthe" checked={checked} onChange={(event) => change(event.target.checked)} />
+          <input type="checkbox" className="size-7" checked={checked} onChange={(event) => change(event.target.checked)} />
           {name}
         </label>
       ))}

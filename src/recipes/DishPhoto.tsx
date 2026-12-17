@@ -18,7 +18,7 @@ export function DishPhotoChoice({ photo, chosen, onChoose }: { photo: Blob; chos
     <div className="flex items-center gap-3">
       <img ref={preview} alt={texts.picture} className="size-16 rounded-petit border-[length:var(--trait)] border-encre object-cover" />
       <label className="flex items-center gap-2">
-        <input type="checkbox" className="size-5 accent-encre" checked={chosen} onChange={(event) => onChoose(event.target.checked)} />
+        <input type="checkbox" className="size-5" checked={chosen} onChange={(event) => onChoose(event.target.checked)} />
         {texts.keep}
       </label>
     </div>

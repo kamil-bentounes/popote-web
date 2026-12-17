@@ -212,6 +212,8 @@ describe('« Poser le budget » : le partage', () => {
     fireEvent.change(slider('La part de Léa'), { target: { value: '25' } })
     expect([slider('Ta part').value, slider('La part de Léa').value]).toEqual(['75', '25'])
     expect(slider('La part de Léa').getAttribute('aria-valuetext')).toBe('25 %')
+    // La piste du curseur du système se remplit jusqu'à la poignée : la piste native de WebKit sur iPhone se voit à peine.
+    expect([slider('Ta part'), slider('La part de Léa')].map((range) => range.closest<HTMLElement>('.curseur-glissiere')?.style.getPropertyValue('--part'))).toEqual(['0.75', '0.25'])
     await computed()
     expect(parts()).toEqual(['Sam verse 803 € 31 % de son salaire', 'Léa verse 268 € 19 % de son salaire'])
     // Un seul calcul pour les deux gestes : celui de l'arrêt, à 75 %.

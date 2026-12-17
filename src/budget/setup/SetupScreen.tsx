@@ -53,7 +53,7 @@ export function SetupScreen() {
     setSeen({ step: setup.step, theme: setup.theme })
     if (seen !== undefined) {
       if (setup.step !== seen.step) setJustArrived(seen.step !== 'charges' && setup.step === 'charges')
-      setFinished(seen.step === 'charges' && setup.step === 'charges' && seen.theme !== null && setup.theme === seen.theme + 1 ? seen.theme : null)
+      setFinished(seen.step === 'charges' && setup.step === 'charges' && seen.theme !== null && setup.theme === themeAfter(seen.theme) ? seen.theme : null)
       if (seen.step === 'charges' && seen.theme !== null && setup.step === 'charges' && setup.theme === null) setThemesDoneHere(true)
       if (seen.step === 'charges' && setup.step === 'share') setJustValidated(true)
     }
@@ -123,12 +123,15 @@ export function SetupScreen() {
 
 const LAST_THEME = 7
 
+/** Le thème qui suit ; après le dernier, les oublis, où le brouillon n'a plus de thème. */
+const themeAfter = (theme: number) => (theme === LAST_THEME ? null : theme + 1)
+
 /**
- * Ce que Popote dit (§ 5.1 à § 5.4) : l'étape, puis la carte montrée ; le thème qui suit celui qu'on vient de finir dit ce que
- * pèse par mois chaque charge qui n'y tombe pas chaque mois ; un thème qui montre une charge dite ailleurs dit qu'elle l'a déjà ; le
- * dernier sans charge dite dit qu'on peut passer. Les oublis s'annoncent par « 7 thèmes passés » quand on vient de finir les thèmes,
- * et par ce qu'ils proposent quand on y revient ; un oubli posé qui ne tombe pas chaque mois dit ce qu'il pèse par mois. Le
- * récapitulatif validé dit le total, le temps de la fête.
+ * Ce que Popote dit (§ 5.1 à § 5.4) : l'étape, puis la carte montrée. Ce qui suit le thème qu'on vient de finir (le thème suivant,
+ * ou les oublis) dit d'abord ce que pèse par mois chaque charge de ce thème qui ne tombe pas chaque mois ; un thème qui montre une
+ * charge dite ailleurs dit qu'elle l'a déjà ; le dernier sans charge dite dit qu'on peut passer. Les oublis s'annoncent par
+ * « 7 thèmes passés » quand on vient de finir les thèmes, et par ce qu'ils proposent quand on y revient ; un oubli posé qui ne
+ * tombe pas chaque mois dit ce qu'il pèse par mois. Le récapitulatif validé dit le total, le temps de la fête.
  */
 function bubbleOf(
   setup: Setup,
@@ -150,22 +153,26 @@ function bubbleOf(
   if (shown === 'forgotten') {
     const noted = setup.charges.find((charge) => charge.id === forgottenNoted)
     if (noted && noted.period !== 'month') return texts.bubble.forgottenNoted(formatAmount(noted.monthly.amount_cents), noted.scope === 'shared')
-    return themesDoneHere ? texts.bubble.themesDone : texts.bubble.forgotten
+    return themesDoneHere ? afterThemeNoted(setup, finished, texts.bubble.themesDone) : texts.bubble.forgotten
   }
   if (shown === 'summary') return setup.charges.some((charge) => charge.scope === 'shared') ? texts.bubble.summary : texts.bubble.noSharedCharge
   const said = (theme: number) => setup.charges.some((charge) => charge.theme === theme)
   if (justArrived && shown === setup.theme && setup.theme === 1 && !said(1)) return texts.bubble.noted
   const opening = themeOpening(setup, catalog, shown, said)
-  if (finished !== null && shown === setup.theme) {
-    const noted = setup.charges.filter((charge) => charge.theme === finished)
-    const converted = noted.filter((charge) => charge.period !== 'month')
-    if (converted.length > 0) {
-      // Ce qui vient d'être noté, puis le thème qui s'ouvre : sans lui, la bulle ne dirait que le thème quitté.
-      const done = texts.bubble.themeNoted(noted.length, converted.map((charge) => ({ label: charge.label, perMonth: formatAmount(charge.monthly.amount_cents) })))
-      return { strong: done.strong, after: `${done.after ?? ''} ${opening.strong}${opening.after ?? ''}` }
-    }
-  }
-  return opening
+  return shown === setup.theme ? afterThemeNoted(setup, finished, opening) : opening
+}
+
+/**
+ * Ce qui vient d'être noté au thème qu'on a fini, s'il a une charge qui ne tombe pas chaque mois, puis ce qui s'ouvre (le thème
+ * suivant, ou les oublis) : sans l'un, la bulle tairait la conversion ; sans l'autre, elle ne dirait que le thème quitté.
+ */
+function afterThemeNoted(setup: Setup, finished: number | null, next: Phrase): Phrase {
+  if (finished === null) return next
+  const noted = setup.charges.filter((charge) => charge.theme === finished)
+  const converted = noted.filter((charge) => charge.period !== 'month')
+  if (converted.length === 0) return next
+  const done = texts.bubble.themeNoted(noted.length, converted.map((charge) => ({ label: charge.label, perMonth: formatAmount(charge.monthly.amount_cents) })))
+  return { strong: done.strong, after: `${done.after ?? ''} ${next.strong}${next.after ?? ''}` }
 }
 
 /** Ce que Popote dit en ouvrant un thème : son nom, et ce qu'il montre de déjà dit ailleurs ; le dernier, vide, se passe. */

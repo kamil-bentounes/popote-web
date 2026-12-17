@@ -179,7 +179,7 @@ function Check({ line, add, frozen }: { line: TicketLine; add: AddSheetState; fr
       <input
         type="checkbox"
         aria-label={texts.ticket.checked(line.name)}
-        className="size-6 accent-menthe"
+        className="size-6"
         checked={line.checked}
         disabled={frozen || (line.kind === 'change' && line.productId === null)}
         onChange={(event) => add.change(line.id, { checked: event.target.checked })}

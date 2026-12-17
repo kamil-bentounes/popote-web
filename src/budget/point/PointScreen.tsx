@@ -317,7 +317,7 @@ function Decide({ view, bubbleId, leftoverChoice, onLeftover, always, onAlways, 
         said={leftoverChoice && <StrongPhrase phrase={leftoverPhrase(question, leftoverChoice)} />}
       >
         <label className="flex min-h-11 items-center gap-2.5 self-start text-effet">
-          <input type="checkbox" className="size-5 accent-encre" checked={always} onChange={(event) => onAlways(event.target.checked)} />
+          <input type="checkbox" className="size-5" checked={always} onChange={(event) => onAlways(event.target.checked)} />
           {texts.leftover.always}
         </label>
       </Question>

@@ -384,6 +384,49 @@ describe('base.css', () => {
   it('ne redouble pas le mouvement réduit du système', () => {
     expect(lis('base.css')).not.toContain('prefers-reduced-motion')
   })
+
+  // WebKit sur iPhone peint la case vide d'une case à cocher ou d'un bouton radio natif en gris clair, rgb(205, 205, 205) : 1,59:1
+  // sur le papier, quel que soit `accent-color`. La base les dessine elle-même, au contour encre (WCAG 1.4.11).
+  describe('les cases à cocher et les boutons radio natifs', () => {
+    const declarations = (selecteur: string, media?: string) => {
+      const trouvees: Record<string, string> = {}
+      base.walkRules((regle) => {
+        const parent = regle.parent?.type === 'atrule' && (regle.parent as AtRule).name === 'media' ? (regle.parent as AtRule).params : undefined
+        if (parent === media && regle.selectors.includes(selecteur)) regle.walkDecls((decl) => void (trouvees[decl.prop] = decl.value))
+      })
+      return trouvees
+    }
+
+    it.each(['checkbox', 'radio'])('%s : sans l’apparence du navigateur, contour encre sur le papier', (type) => {
+      expect(declarations(`input[type="${type}"]`)).toMatchObject({
+        appearance: 'none',
+        border: 'var(--trait-fin) solid var(--color-encre)',
+        background: 'var(--color-papier)',
+      })
+    })
+
+    it('cochée, la case se remplit d’encre et porte une coche papier', () => {
+      expect(declarations('input[type="checkbox"]:checked')).toMatchObject({ background: 'var(--color-encre)' })
+      expect(declarations('input[type="checkbox"]:checked::before')).toMatchObject({ content: '""', background: 'var(--color-papier)' })
+      expect(declarations('input[type="checkbox"]:checked::before')['clip-path']).toMatch(/^polygon\(/)
+    })
+
+    it('coché, le bouton radio porte un point d’encre', () => {
+      expect(declarations('input[type="radio"]:checked').background).toMatch(/^radial-gradient\(.*var\(--color-encre\).*var\(--color-papier\)/)
+    })
+
+    it.each(['checkbox', 'radio'])('%s : l’anneau de focus du système', (type) => {
+      expect(declarations(`input[type="${type}"]:focus-visible`)).toMatchObject({
+        outline: '4px solid var(--color-encre)',
+        'outline-offset': '3px',
+        'box-shadow': '0 0 0 11px var(--color-jaune)',
+      })
+    })
+
+    it.each(['checkbox', 'radio'])('%s : en couleurs forcées, rendu au navigateur (les fonds y sont remplacés : la coche disparaîtrait)', (type) => {
+      expect(declarations(`input[type="${type}"]`, '(forced-colors: active)')).toEqual({ appearance: 'auto' })
+    })
+  })
 })
 
 describe('index.css compilé par Tailwind', () => {

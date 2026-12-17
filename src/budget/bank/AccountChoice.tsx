@@ -117,7 +117,7 @@ export function AccountChoice({ connection, purpose, onChosen }: { connection: B
                 value={account.id}
                 checked={selected.includes(account.id)}
                 onChange={() => pick(account.id)}
-                className="size-6 shrink-0 accent-encre"
+                className="size-6 shrink-0"
               />
               {budgetBank.accounts.endsWith(account.last4)}
             </label>
