@@ -124,7 +124,7 @@ test('« Autre » au clavier : les flèches font bouger les deux curseurs liés,
   await page.keyboard.press('ArrowRight')
   await expect(mine).toHaveValue('53')
   await expect(theirs).toHaveValue('47')
-  await expect(theirs).toHaveAttribute('aria-valuetext', '47 %')
+  await expect(theirs).toHaveAttribute('aria-valuetext', '47\u202f%')
   await expect(carte.getByText('Je calcule…')).toBeVisible()
   const confirm = carte.getByRole('button', { name: 'C’est bon' })
   await confirm.focus()

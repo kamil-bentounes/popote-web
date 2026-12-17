@@ -10,7 +10,7 @@ import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, transfer } from '../test/budget'
-import { proposal } from '../test/budget-settings'
+import { posedSetup, proposal } from '../test/budget-settings'
 import { MotionProvider } from '../ui/MotionProvider'
 import { holds } from './useBudgetWrites'
 import { nouvelleCle } from '../api/idempotence'
@@ -80,7 +80,7 @@ function fakeApi(initial: BudgetState) {
       api.reads++
       return HttpResponse.json(api.state)
     }),
-    http.get(`${API}/budget/setup`, () => HttpResponse.json({ plan_version: api.planVersion })),
+    http.get(`${API}/budget/setup`, () => HttpResponse.json(posedSetup({ plan_version: api.planVersion }))),
     write('transfers/:id/declarations'),
     write('transfers/:id/retractions'),
     write('transfers/:id/reminders'),
@@ -351,6 +351,29 @@ describe('le virement du mois', () => {
       expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
       expect(writeLine()).toBe('')
     })
+
+    it('Sam propose un changement entre-temps (`409 proposition_en_cours`) : le budget relu le montre, sans « Réessayer » qui serait refusé encore', async () => {
+      serveur.use(
+        http.get(`${API}/budget/proposals/current`, () =>
+          HttpResponse.json({ proposal: proposal({ id: PROPOSAL, i_am_author: false, author_seat_id: SAM_SEAT, author_name: 'Sam' }), last_answered: null }),
+        ),
+      )
+      const toConfirm = herView({ my_share: { state: 'to_confirm', amount: euros(37_200) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm' })
+      const { api, user } = await opens(toConfirm)
+      api.status.set('acceptances', 409)
+      api.codes.set('acceptances', 'proposition_en_cours')
+      api.state = {
+        ...toConfirm,
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        pending_for_me: { proposal: { id: PROPOSAL, kind: 'plan', author: { first_name: 'Sam', is_me: false }, created_at: '2026-12-01T08:00:00Z' }, advances_to_confirm: [] },
+      }
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(bubbleText()).toContain('Sam propose un changement.'))
+      expect(writeLine()).toBe('Un changement attend d’abord une réponse.')
+      expect(button('Réessayer')).toBeNull()
+      expect(button('Non')).not.toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(bubbleRegion()))
+    })
   })
 
   describe('une proposition reçue', () => {
@@ -378,6 +401,18 @@ describe('le virement du mois', () => {
       expect(api.sent).toEqual([{ path: `/budget/proposals/${PROPOSAL}/answers`, key: expect.stringMatching(KEY), body: { answer: 'refuse' } }])
       expect(rowTexts()).toEqual(before)
       await waitFor(() => expect(document.activeElement).toBe(bubbleRegion()))
+    })
+
+    // `custom_bps` est la part de la première place du budget (`/budget/setup`), Sam ici.
+    it('des parts « Autre » changées : la bulle dit la part de chacun, la mienne d’abord', async () => {
+      const share = { type: 'share_rule' as const, before: { rule: 'custom', custom_bps: 6_300 }, after: { rule: 'custom', custom_bps: 6_500 } }
+      serveur.use(
+        http.get(`${API}/budget/proposals/current`, () =>
+          HttpResponse.json({ proposal: proposal({ id: PROPOSAL, i_am_author: false, author_seat_id: LEA_SEAT, author_name: 'Léa', changes: [share] }), last_answered: null }),
+        ),
+      )
+      await opens(proposed())
+      await waitFor(() => expect(bubbleText()).toContain('Partage : toi 65 %, Léa 35 % au lieu de toi 63 %, Léa 37 %.'))
     })
 
     it('« D’accord » : la réponse part', async () => {

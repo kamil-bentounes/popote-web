@@ -253,9 +253,9 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     const region = within(await compteur())
 
     expect(bulle()).toHaveTextContent(usage.bubble)
-    expect(region.getByText(usage.remaining(62))).toBeInTheDocument()
+    expect(region.getByText(plain(usage.remaining(62)))).toBeInTheDocument()
     expect(region.getByText('Ça repart à 6 h.')).toBeInTheDocument()
-    expect(region.getByText(usage.remaining(80))).toBeInTheDocument()
+    expect(region.getByText(plain(usage.remaining(80)))).toBeInTheDocument()
     expect(region.getByText('Ça repart le 1er.')).toBeInTheDocument()
     expect(region.getByText(plain(usage.shared))).toBeInTheDocument()
     // La jauge se remplit de ce qui est pris : pleine, la limite est atteinte.
@@ -291,7 +291,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     monte()
     const region = within(await compteur())
     expect(jauge(usage.used.day)).toHaveClass('jauge--jaune')
-    expect(region.getByText(usage.remaining(19))).toBeInTheDocument()
+    expect(region.getByText(plain(usage.remaining(19)))).toBeInTheDocument()
     expect(jauge(usage.used.month)).not.toHaveClass('jauge--jaune')
   })
 
@@ -307,7 +307,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     expect(region.getByText(usage.reached.day)).toBeInTheDocument()
     expect(region.getByText('Je reviens à 6 h.')).toBeInTheDocument()
     expect(jauge(usage.used.month)).not.toHaveClass('jauge--rose')
-    expect(region.getByText(usage.remaining(40))).toBeInTheDocument()
+    expect(region.getByText(plain(usage.remaining(40)))).toBeInTheDocument()
     // Tout se règle encore à l'écran.
     expect(parle()).toBeEnabled()
     await verifieAxe(container)
@@ -380,7 +380,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     expect(parle()).toBeEnabled()
     illisible = false
     await user.click(region.getByRole('button', { name: etats.reessayer }))
-    expect(await region.findByText(usage.remaining(62))).toBeInTheDocument()
+    expect(await region.findByText(plain(usage.remaining(62)))).toBeInTheDocument()
     expect(lectures.limite).toBe(1)
   })
 })

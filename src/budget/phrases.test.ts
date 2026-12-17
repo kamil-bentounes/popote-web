@@ -106,9 +106,10 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
         bubble: bubble({ situation: 'plan_change_to_answer' }),
         pending_for_me: { proposal: { id: proposal().id, kind, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Sam', is_me: false } }, advances_to_confirm: [] },
       })
-    const fromSam = (changes: ProposedChange[], overrides: Partial<Proposal> = {}): ProposalDetail => ({
+    const fromSam = (changes: ProposedChange[], overrides: Partial<Proposal> = {}, firstSeat: string | null = null): ProposalDetail => ({
       kind: 'budget',
       proposal: proposal({ i_am_author: false, author_seat_id: SAM_SEAT, author_name: 'Sam', changes, effective_month: '2027-01-01', ...overrides }),
+      firstSeat,
     })
     const electricity = (cents: number, overrides: Parameters<typeof charge>[0] = {}) => chargeJson(charge({ amount: euros(cents), ...overrides }))
     const said = (changes: ProposedChange[]) => text(proposedBySam(), 'Léa', fromSam(changes))
@@ -152,6 +153,27 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
       ],
     ])('dit %s', (_case, change, sentence) => {
       expect(said([change])).toBe(`[Sam propose un changement.] ${sentence} À partir de janvier : toi 357 €, Sam 714 €. D’accord ?`)
+    })
+
+    // « Autre » : `custom_bps` est la part de la première place, Sam ici ; la bulle dit la part de chacun, la mienne d'abord.
+    it.each<[string, ProposedChange, string]>([
+      [
+        'des parts changées',
+        { type: 'share_rule', before: { rule: 'custom', custom_bps: 6_300 }, after: { rule: 'custom', custom_bps: 6_500 } },
+        'Partage : toi 35 %, Sam 65 % au lieu de toi 37 %, Sam 63 %.',
+      ],
+      [
+        'des parts posées à la place d’une règle',
+        { type: 'share_rule', before: { rule: 'income', custom_bps: null }, after: { rule: 'custom', custom_bps: 6_250 } },
+        'Partage : toi 37,5 %, Sam 62,5 % au lieu de « Selon les revenus ».',
+      ],
+    ])('dit %s, en pour cent de chacun', (_case, change, sentence) => {
+      expect(text(proposedBySam(), 'Léa', fromSam([change], {}, SAM_SEAT))).toBe(`[Sam propose un changement.] ${sentence} À partir de janvier : toi 357 €, Sam 714 €. D’accord ?`)
+    })
+
+    it('dit les parts de chacun quand la première place est la mienne', () => {
+      const change: ProposedChange = { type: 'share_rule', before: { rule: 'custom', custom_bps: 3_700 }, after: { rule: 'custom', custom_bps: 3_500 } }
+      expect(text(proposedBySam(), 'Léa', fromSam([change], {}, LEA_SEAT))).toContain('Partage : toi 35 %, Sam 65 % au lieu de toi 37 %, Sam 63 %.')
     })
 
     it('dit chaque changement, dans l’ordre de l’API, et élide le mois', () => {

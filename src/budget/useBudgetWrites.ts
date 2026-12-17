@@ -30,8 +30,10 @@ export type BudgetWish = BudgetWrite extends infer W ? (W extends BudgetWrite ? 
  * le budget après des reprises sans réponse, `uncertain` ne l'y a pas trouvée, `unverified` n'a pas pu relire, `refused` a reçu une
  * erreur de l'API, `stale` visait un virement ou un budget qui a changé depuis sa lecture (le budget relu montre la version à jour),
  * `closed` répondait à une proposition qui n'attend plus de réponse (retirée, ou déjà close) : rejouer n'y changerait rien.
+ * `proposed` disait « D'accord » à sa part alors qu'un changement attend une réponse : la part ne se confirme qu'une fois la
+ * proposition close, ou en l'acceptant (§ 12.1).
  */
-export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale' | 'closed'; write: BudgetWrite }
+export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale' | 'closed' | 'proposed'; write: BudgetWrite }
 
 /** Où va le focus une fois l'écriture notée : la ligne du virement de la personne, ou la bulle et son nouveau texte. */
 export type FocusTarget = { kind: 'transfer'; id: string } | { kind: 'bubble' }
@@ -151,10 +153,10 @@ export function useBudgetWrites() {
     await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
   }
 
-  // La proposition a été retirée (ou close) pendant que la personne la lisait : la bulle relue montre ce qui l'a remplacée, et le focus
-  // y va, puisque les boutons « Oui » et « Non » ont disparu.
-  const closed = async (write: BudgetWrite) => {
-    setFailure({ status: 'closed', write })
+  // `closed` : la proposition a été retirée (ou close) pendant que la personne la lisait. `proposed` : un changement a été proposé
+  // depuis la lecture. Les boutons lus ont disparu de la bulle relue, qui montre ce qui les a remplacés : le focus y va.
+  const reread = async (write: BudgetWrite, status: 'closed' | 'proposed') => {
+    setFailure({ status, write })
     await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     setFocus(focusAfter(write))
   }
@@ -174,7 +176,8 @@ export function useBudgetWrites() {
     onError: (error, write) => {
       if (error instanceof ErreurReseau) return check(write)
       if (error instanceof ErreurApi && STALE_CODES.has(error.code ?? '')) return stale(write)
-      if (write.kind === 'answer' && estRefus(error, 409, 'proposition_close')) return closed(write)
+      if (write.kind === 'answer' && estRefus(error, 409, 'proposition_close')) return reread(write, 'closed')
+      if (write.kind === 'accept' && estRefus(error, 409, 'proposition_en_cours')) return reread(write, 'proposed')
       if (write.kind === 'remind' && estRefus(error, 429, 'rappel_deja_envoye')) return alreadyReminded(write)
       setFailure({ status: 'refused', write })
       // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.

@@ -87,11 +87,11 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   }
 
   const pill = classes(
-    'pastille relative shrink-0 px-2.75 py-1.25 text-note font-extrabold shadow-dur-petit',
+    'pastille relative shrink-0 px-2.75 py-1.25 text-note font-extrabold not-focus-visible:shadow-dur-petit',
     // La zone d'appui dépasse le dessin : 44 px de haut au moins.
     "after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
     validated
-      ? 'bg-menthe-pale shadow-none'
+      ? 'bg-menthe-pale not-focus-visible:shadow-none'
       : operation.label === null
         ? 'bg-tomate-pale'
         : 'bg-papier',

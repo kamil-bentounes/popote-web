@@ -135,6 +135,9 @@
   .pastille-couleur[aria-pressed="true"] { outline: 3px solid var(--color-encre); outline-offset: 3px; }
   .pastille-couleur[aria-disabled="true"] { opacity: 0.35; border-style: dashed; box-shadow: none; cursor: not-allowed; }
   .pastille-couleur:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+  /* Une pastille qu'on touche (l'étiquette d'une opération) : son ombre, utilitaire, ne vaut que hors focus (`not-focus-visible:`),
+     sans quoi la couche des utilitaires effacerait le halo. */
+  .pastille:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
 
   /* Le tableau (`Table`) : des en-têtes en petites lettres grises, une ligne par entrée sous un filet, un montant au bout. */
   .tableau { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-effet); }

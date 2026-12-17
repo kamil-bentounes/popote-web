@@ -31,6 +31,7 @@ export const budgetTransfer = {
     stale: 'Ton virement a changé entre-temps\u202f: le voici à jour.',
     planStale: 'Le budget a changé entre-temps\u202f: le voici à jour.',
     closed: 'Cette proposition n’attend plus de réponse.',
+    proposed: 'Un changement attend d’abord une réponse.',
     retry: 'Réessayer',
   },
 } as const

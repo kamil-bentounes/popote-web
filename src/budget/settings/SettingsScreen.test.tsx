@@ -89,7 +89,7 @@ describe('Les réglages du budget', () => {
     expect(screen.getByRole('region', { name: 'Banque' }).compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Changer/ })).not.toBeInTheDocument()
     const share = rowButton('Partage')
-    await waitFor(() => expect(share).toHaveAccessibleDescription('Selon les revenus\u202f: Sam 65 %, Léa 35 %'))
+    await waitFor(() => expect(share).toHaveAccessibleDescription('Selon les revenus\u202f: Sam 65\u202f%, Léa 35\u202f%'))
     expect(rowSummary('Revenus')).toBe('2 600 € et 1 400 € nets par mois')
     expect(rowSummary('Charges à deux')).toBe('3 charges, 1 070 € par mois')
     expect(rowButton('Charges perso')).toHaveAccessibleDescription('Les charges de chacun')
