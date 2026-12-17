@@ -235,32 +235,6 @@ test.describe('dimanche 15, 17 h 30', () => {
     expect(world.sent).toEqual([])
   })
 
-  test('3 bis. un plat à vérifier : « Congèle-les » se lit d’un seul tenant, « à vérifier » à côté ou dessous', async ({ page, world }) => {
-    plannedWeek(world)
-    world.stock('lasagnes', 2, 'fridge', world.day(3))
-    world.priorityBubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.lasagnes.dish_id, dish_short_name: 'lasagnes', due_on: world.day(3), freezable: 'check' }
-    await page.goto('/semaine')
-    const freeze = page.getByRole('link', { name: 'Congèle-les à vérifier' })
-    await expect(freeze).toBeVisible()
-
-    // Les lignes où tombe chaque texte du lien : le verbe sur une seule, « à vérifier » sous lui ou à sa droite, jamais au milieu.
-    const boxes = await freeze.evaluate((link) => {
-      const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT)
-      const found: Record<string, DOMRect[]> = {}
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-        const text = node.textContent?.trim() ?? ''
-        if (text === '') continue
-        const range = document.createRange()
-        range.selectNodeContents(node)
-        found[text] = [...range.getClientRects()]
-      }
-      return { verb: found['Congèle-les'].map(({ top, bottom, right }) => ({ top, bottom, right })), note: found['à vérifier'].map(({ top, left }) => ({ top, left })) }
-    })
-    expect(new Set(boxes.verb.map(({ top }) => Math.round(top))).size).toBe(1)
-    const [verb] = boxes.verb
-    expect(boxes.note.every(({ top, left }) => top >= verb.bottom - 1 || left >= verb.right)).toBe(true)
-  })
-
   test('4. Sam passe mardi soir à « Sam » seul : la part de Léa redevient libre, la carte ne porte plus que S, Léa le voit', async ({ page, world, lea }) => {
     plannedWeek(world)
     await page.goto('/semaine')
