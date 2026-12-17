@@ -9,8 +9,12 @@ const isOne = (count: number) => plurals.select(count) === 'one'
 /** « de novembre », « d’octobre » : l'élision devant une voyelle. */
 const of = (word: string) => (/^[aeiouàâäéèêëîïôöùûü]/i.test(word) ? `d’${word}` : `de ${word}`)
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** « les 60 € de novembre » : un reste, que la bulle dit refusé. */
+const leftoverOf = (amount: string, months: string) => `les ${amount} ${of(months)}`
 
 export const point = {
+  /** Ce que dit la bulle de l'écran Budget quand l'autre refuse ma réponse au reste (« Léa a dit non pour les 60 € de novembre. »). */
+  refusedLeftover: leftoverOf,
   heading: (month: string) => `Le point ${of(month)}`,
   /** Le titre avant la réponse, quand le mois n'est pas encore connu. */
   headingLoading: 'Le point',
@@ -41,7 +45,7 @@ export const point = {
       after: ` Le virement ${of(nextMonth)} sera prêt le ${day === 1 ? '1er' : day}.`,
     }),
     proposed: (partner: string): Phrase => ({ strong: `C’est proposé à ${partner}.` }),
-    refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour les ${amount} ${of(months)}.` }),
+    refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour ${leftoverOf(amount, months)}.` }),
     /** Hors spec : la proposition de « Verser plus », sur le modèle de celle du reste ; sans parts quand l'API ne les donne plus. */
     payMoreProposal: (author: string, amount: string, month: string, shares: string | null): Phrase => ({
       strong: `${author} propose\u202f:`,
