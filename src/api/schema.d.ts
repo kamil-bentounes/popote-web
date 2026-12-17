@@ -8302,12 +8302,12 @@ export interface components {
         Counts: {
             /**
              * Done
-             * @description Les lignes cochées.
+             * @description Les lignes cochées de cette liste.
              */
             done: number;
             /**
              * Total
-             * @description Les lignes des rayons, cochées comprises.
+             * @description Les lignes de cette liste dans les rayons, cochées comprises ; une coche gardée un jour après que sa session est rangée n'en est plus.
              */
             total: number;
         };
@@ -9260,12 +9260,17 @@ export interface components {
         /** DraftStep */
         DraftStep: {
             /** Appliance Type */
-            appliance_type: ("four" | "plaques") | null;
+            appliance_type: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Checks
              * @description Ce qui est « à vérifier » ; vide une fois l'étape relue.
              */
             checks: components["schemas"]["CheckCode"][];
+            /**
+             * Hands Minutes
+             * @description Une étape sans toi : les gestes écrits avant son attente (`minutes`). Nulle sans gestes.
+             */
+            hands_minutes: number | null;
             /**
              * Id
              * Format: uuid
@@ -17861,7 +17866,12 @@ export interface components {
         /** RecipeStep */
         RecipeStep: {
             /** Appliance Type */
-            appliance_type: ("four" | "plaques") | null;
+            appliance_type: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
+            /**
+             * Hands Minutes
+             * @description Une étape sans toi : les gestes faits avant son attente (`minutes`), à l'échelle des parts choisies. Nulle sans gestes.
+             */
+            hands_minutes: number | null;
             /**
              * Learned From
              * @description Durée apprise par le foyer (`time_origin = learned`) : le nombre de mesures retenues.
@@ -17891,7 +17901,7 @@ export interface components {
         RecipeTimes: {
             /**
              * For You
-             * @description Tes gestes et ce qui est à surveiller, en minutes.
+             * @description Tes gestes et ce qui est à surveiller, gestes d'une étape sans toi compris, en minutes.
              */
             for_you: number | null;
             /**
@@ -19695,7 +19705,7 @@ export interface components {
              * @description Ce que coûteront les articles à acheter, d'après les derniers prix du foyer (moins de 12 mois) ; nulle dès qu'un article alimentaire n'a pas de prix.
              */
             estimate_cents: number | null;
-            /** @description Le rayon de la dernière coche d'une autre personne, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
+            /** @description Le rayon de la dernière coche d'une autre personne sur cette liste, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
             last_aisle_of_other: components["schemas"]["LastAisleOfOther"] | null;
         };
         /** ShoppingOffer */
@@ -19738,6 +19748,11 @@ export interface components {
             device_os: "windows" | "macos" | "linux" | "android" | "ios" | "autre";
             /** Error Refs */
             error_refs: string[];
+            /**
+             * Has Image
+             * @description Une image est jointe : `GET /me/bug-reports/{id}/image` la rend. Fausse une fois réparé ou clos.
+             */
+            has_image: boolean;
             /**
              * Id
              * Format: uuid
@@ -20067,7 +20082,7 @@ export interface components {
         /** StepEdit */
         StepEdit: {
             /** Appliance Type */
-            appliance_type?: ("four" | "plaques") | null;
+            appliance_type?: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Id
              * Format: uuid
