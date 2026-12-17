@@ -10,6 +10,7 @@ import { Enter } from '../ui/Enter'
 import { HoldButton } from '../ui/HoldButton'
 import { Retour } from '../ui/icones'
 import { Screen } from '../ui/Screen'
+import { useCoarsePointer } from '../ui/useCoarsePointer'
 import { PreuveRecente } from './PreuveRecente'
 
 type Preuve = { faite: boolean; expiree: boolean; generation: number }
@@ -48,6 +49,7 @@ export function GesteSensible({
   agit,
 }: GesteSensibleProps) {
   const { data: moi } = useMoi()
+  const auDoigt = useCoarsePointer()
   const [preuve, setPreuve] = useState<Preuve>({ faite: false, expiree: false, generation: 0 })
   const [alerte, setAlerte] = useState<string>()
   // Met le bouton en pause, ce qui seul empêche un second maintien. Posé dans le geste même, et non lu de la mutation : une panne immédiate
@@ -107,7 +109,7 @@ export function GesteSensible({
         </Enter>
         <Enter rang={4} className="flex flex-col gap-2">
           <HoldButton label={maintiens} doneLabel={fait} preuveFaite={preuve.faite} occupe={enCours} onHold={() => void lance()} />
-          <p className="text-center text-note text-gris">{textes.gardeLeDoigt}</p>
+          <p className="text-center text-note text-gris">{auDoigt ? textes.gardeLeDoigt : textes.gardeLeClic}</p>
           {alerte && (
             <p role="alert" className="text-center text-erreur">
               {alerte}
