@@ -950,6 +950,18 @@ describe('Ce que le jour offre encore', () => {
     expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
   })
 
+  it('un repas passé par « Je ne sais plus » reste à noter : « Noter ce repas » ouvre sa carte', async () => {
+    const card: CatchUpCard = { day: YESTERDAY, meal: 'dinner', slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null }
+    const skipped = dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ needs_noting: false, skipped: true }) } })
+    dayApi({ days: { [SAM]: [skipped] }, cards: [card] })
+    const { user } = await opens()
+
+    await user.click(await within(block('Soir')).findByRole('button', { name: texts.day.noteMeal }))
+
+    const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
+    expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
+  })
+
   it('« Noter ce repas » noté, la feuille dit que ce repas est fait, sans parler des autres repas à rattraper', async () => {
     const card = (meal: 'lunch' | 'dinner', when: string): CatchUpCard => ({ day: when, meal, slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null })
     dayApi({ cards: [card('dinner', day(-2)), card('dinner', YESTERDAY)] })
