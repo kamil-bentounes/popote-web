@@ -414,6 +414,20 @@ describe('l’écran « À ranger »', () => {
     expect(plain(row('CB SUPERMARCHE DU PORT').textContent)).toBe('CB SUPERMARCHE DU PORT −63,40 € lundi 30 novembre estimé Courses')
   })
 
+  it('une liste qui couvre deux mois : une ligne d’un autre mois que celui du budget dit son mois', async () => {
+    await opens({
+      toSort: operationList({
+        household: [
+          operation({ date: '2026-11-06', counted_month: '2026-11' }),
+          operation({ id: '00000000-0000-4000-8000-000000000b31', bank_label: 'CB BOULANGERIE', date: '2026-10-06', counted_month: '2026-10' }),
+        ],
+      }),
+      pendingAtBank: 0,
+    })
+    expect(plain(row('CB SUPERMARCHE DU PORT').textContent)).toBe('CB SUPERMARCHE DU PORT −63,40 € vendredi 6 estimé Courses')
+    expect(plain(row('CB BOULANGERIE').textContent)).toBe('CB BOULANGERIE −63,40 € mardi 6 octobre estimé Courses')
+  })
+
   it('dit un crédit « reçu » au lecteur d’écran, son « + » à l’œil', async () => {
     await opens({
       toSort: operationList({ household: [leaTransfer] }),
@@ -918,6 +932,17 @@ describe('l’écran « À ranger »', () => {
       await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
       expect(plain(labelOf('CB BURGER EXPRESS 2341').textContent)).toBe('Courses')
       expect(within(row('CB BURGER EXPRESS 2341')).queryByRole('button', { name: 'Réessayer' })).toBeNull()
+      expect(api.sent).toHaveLength(1)
+    })
+
+    it('un 412 dit la liste périmée : elle se relit, et les opérations que l’autre a rangées entre-temps s’en vont', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household
+        .filter((one) => one.bank_label !== 'CB SUPERMARCHE DU PORT')
+        .map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), estimated: false } : one))
+      await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
+      await waitFor(() => expect(within(toSortList()).queryByText('CB SUPERMARCHE DU PORT')).toBeNull())
       expect(api.sent).toHaveLength(1)
     })
 
@@ -1679,6 +1704,20 @@ describe('les avances dans « À ranger » (§ 9)', () => {
     await opens({ toSort: operationList({ household: [doubled, otherBill] }), doublePayments: [conflict({ operation_id: martin.id, label: 'Internet' })] })
     await within(row('VIR SEPA M. MARTIN')).findByText('Payée deux fois ?')
     expect(within(row('PRLV SEPA ENERGIE')).queryByText('Payée deux fois ?')).toBeNull()
+  })
+
+  it('dans « Les dernières opérations », le joint, mon compte et les avances d’un autre mois disent leur mois', async () => {
+    const october = { date: '2026-10-17', counted_month: '2026-10', status: 'validated' as const, version: 3 }
+    await opens({
+      validated: [operation({ id: '00000000-0000-4000-8000-000000000b41', ...october }), mine({ id: '00000000-0000-4000-8000-000000000b42', bank_label: 'CB PHARMACIE DU PONT', ...october })],
+      advances: [advance({ incurred_on: '2026-10-17' })],
+    })
+    const section = await latest()
+    expect(within(section).getAllByText(/samedi 17/).map((day) => day.textContent)).toEqual([
+      'samedi 17 octobre · Électricité, Internet, Assurance habitation, payée par toi',
+      'samedi 17 octobre',
+      'samedi 17 octobre',
+    ])
   })
 
   it('l’avance du mois se lit dans « Les dernières opérations » et s’annule après confirmation', async () => {
