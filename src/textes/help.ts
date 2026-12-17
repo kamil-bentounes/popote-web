@@ -47,6 +47,8 @@ export const help = {
     dailyQuota: { title: 'C’est noté pour aujourd’hui.', text: 'Reviens demain, ou ajoute un mot à un signalement en cours.' },
     tooManyOpen: { title: 'Tu as déjà cinq signalements en cours.', text: 'Ajoute un mot à l’un d’eux, ou attends qu’il soit traité.' },
   },
+  /** Le serveur traite encore le même envoi : il est peut-être parti, et le rejouer ne fait pas de doublon. */
+  unsure: { title: 'Pas sûr qu’il soit parti.', text: 'Appuie de nouveau sur «\u202fEnvoyer\u202f»\u202f: il ne partira pas deux fois.' },
 
   sent: {
     stamp: 'Envoyé',

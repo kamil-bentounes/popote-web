@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState, type Ref, type SetStateAction } from 'react'
 import { autreMembre, foyerOptions } from '../../api/ressources/foyer'
 import { goalPreviewOptions, myGoalsOptions, type MyGoals, type PerMeal } from '../../api/ressources/goals'
 import { phraseDErreur } from '../../etats/phrase-erreur'
@@ -10,7 +10,7 @@ import { Button } from '../../ui/Button'
 import { Confetti } from '../../ui/Confetti'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
-import { Slider } from '../../ui/Slider'
+import { Slider, type SliderField } from '../../ui/Slider'
 import { Stamp } from '../../ui/Stamp'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
 import { HelpCard, HelpWords, ProposalActions, type HelpStep } from './GoalHelp'
@@ -46,9 +46,8 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
   const helpChip = useRef<HTMLButtonElement>(null)
   const energyHandle = useRef<HTMLInputElement>(null)
   const proteinHandle = useRef<HTMLInputElement>(null)
-  const energyField = useRef<HTMLInputElement>(null)
-  const proteinField = useRef<HTMLInputElement>(null)
-  const [refusedFields, setRefusedFields] = useState({ energy: false, protein: false })
+  const energyField = useRef<SliderField>(null)
+  const proteinField = useRef<SliderField>(null)
   // Remonter les champs efface une saisie refusée, même quand la valeur posée est celle d'avant (« Je prends », « Comme avant »).
   const [fieldsRevision, setFieldsRevision] = useState(0)
   const [help, setHelp] = useState<HelpStep | null>(null)
@@ -73,7 +72,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
     focusAfterHelp.current = null
   }, [help])
 
-  const choose = (next: GoalValues) => {
+  const choose = (next: SetStateAction<GoalValues>) => {
     change.dismiss()
     setTouched(true)
     setValues(next)
@@ -89,9 +88,11 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
     setFieldsRevision((revision) => revision + 1)
   }
   const saveOrShowRefused = () => {
-    if (refusedFields.energy) energyField.current?.focus()
-    else if (refusedFields.protein) proteinField.current?.focus()
-    else change.ask(values)
+    const energy = energyField.current === null ? values.energy : energyField.current.read()
+    const protein = proteinField.current === null ? values.protein : proteinField.current.read()
+    if (energy === null) energyField.current?.focus()
+    else if (protein === null) proteinField.current?.focus()
+    else change.ask({ energy, protein })
   }
   const closeHelp = (focus: 'save' | 'help') => {
     focusAfterHelp.current = focus
@@ -147,8 +148,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           outOfRangeMessage={texts.energy.between(energyBounds.min, energyBounds.max)}
           error={refusedGoal === 'energy_kcal' ? texts.energy.between(energyBounds.min, energyBounds.max) : undefined}
           tone={latest || touched ? 'tomate' : 'gris'}
-          onChange={(energy) => choose({ ...values, energy })}
-          onRefusedChange={(energy) => setRefusedFields((refused) => ({ ...refused, energy }))}
+          onChange={(energy) => choose((current) => ({ ...current, energy }))}
           ref={energyHandle}
           fieldRef={energyField}
         />
@@ -163,8 +163,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           outOfRangeMessage={texts.protein.between(proteinBounds.min, proteinBounds.max)}
           error={refusedGoal === 'protein_g' ? texts.protein.between(proteinBounds.min, proteinBounds.max) : undefined}
           tone={latest || touched ? 'ciel' : 'gris'}
-          onChange={(protein) => choose({ ...values, protein })}
-          onRefusedChange={(protein) => setRefusedFields((refused) => ({ ...refused, protein }))}
+          onChange={(protein) => choose((current) => ({ ...current, protein }))}
           ref={proteinHandle}
           fieldRef={proteinField}
         />

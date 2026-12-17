@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, expectNoHorizontalScroll, test } from './garde.ts'
-import { QUIET_POPOTE } from './aides/popote.ts'
+import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const DANS_SEPT_JOURS = new Date(Date.now() + 7 * 86_400_000).toISOString()
@@ -188,6 +188,26 @@ test('copier le lien : le presse-papiers le reçoit, et le bloc le dit à côté
   expect(texte!.y - (bouton!.y + bouton!.height)).toBeLessThan(80)
   await expect(copier).toBeFocused()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(LIEN)
+})
+
+test('copier le lien au téléphone, deux prénoms longs : la phrase paraît sous la barre « Parle-moi », l’écran la remonte pour qu’elle se lise en entier', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'seul Chromium laisse un essai lire le presse-papiers')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  // 844 px moins la barre d'adresse du navigateur : la hauteur que la page a vraiment sur le téléphone.
+  await page.setViewportSize({ width: 390, height: 740 })
+  const samAuLongPrenom = { ...SAM, first_name: 'Samuel-Alexandre-Maximilien-Jo' }
+  await simuleLApi(page, { membres: [samAuLongPrenom], invitations: [invitationDeLea({ first_name: 'Léa-Marie-Chantal-Bernadette-X' })] })
+  await page.goto('/foyer')
+  const copier = page.getByRole('button', { name: 'Copier le lien' })
+  await expect(copier).toBeVisible()
+  // Sam est allé au bas de la page : le bouton est juste au-dessus de la barre, et rien ne défile tout seul.
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(async () => isClearOfPopote(page, (await copier.boundingBox())!)).toBe(true)
+  await copier.click()
+  const confirmation = page.getByRole('status').filter({ hasText: 'Lien copié.' })
+  await expect(confirmation).toBeVisible()
+  await expect.poll(async () => isClearOfPopote(page, (await confirmation.boundingBox())!)).toBe(true)
+  await expect(copier).toBeFocused()
 })
 
 test('Sam retire Léa : « Retirer du foyer » sous son bloc, la preuve par code, 2 s de maintien ; sa place est libre et la bulle le dit', async ({ page, problemes }) => {

@@ -659,6 +659,27 @@ test('notre foyer : le nom, les deux avatars, la palette ouverte, à 320 px comm
   await expect(avatar.locator('.avatar')).toHaveClass(/avatar--ciel/)
 })
 
+test('notre foyer : un nom de 40 lettres sans espace, permis, reste dans la bulle qui l’annonce', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await simuleLApi(page)
+  const long = 'Lesgourmandsdelaruedeslilastroisiemeetag'
+  let renomme = false
+  await page.route('**/api/v1/household', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fulfill({ json: renomme ? { ...FOYER, name: long, custom_name: long, name_version: 1 } : FOYER })
+    renomme = true
+    await route.fulfill({ json: { custom_name: long, name_version: 1, patch: { cards: {}, server_now: '2026-11-20T18:00:00Z' } } })
+  })
+  await page.goto('/reglages/foyer')
+  await page.getByRole('button', { name: 'Changer le nom' }).click()
+  await page.getByRole('textbox', { name: 'Le nom du foyer' }).fill(long)
+  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  const bulle = page.getByTestId('bulle-foyer')
+  await expect(bulle).toHaveText(`Le foyer s’appelle maintenant ${long}.`)
+  const { clientWidth, scrollWidth } = await bulle.evaluate((element) => ({ clientWidth: element.clientWidth, scrollWidth: element.scrollWidth }))
+  expect(scrollWidth, 'le nom ne sort pas de la bulle').toBeLessThanOrEqual(clientWidth)
+  await expectNoHorizontalScroll(page)
+})
+
 test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « Supprimer mon compte » au-dessus de la barre', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await simuleLApi(page)

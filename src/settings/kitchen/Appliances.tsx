@@ -3,7 +3,7 @@ import type { Appliance } from '../../api/ressources/kitchen'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
-import { Slider } from '../../ui/Slider'
+import { Slider, type SliderField } from '../../ui/Slider'
 import { applianceName, applianceRank } from './appliance-names'
 import type { KitchenWriter } from './useKitchenWriter'
 import { refusalText } from './refusal'
@@ -126,8 +126,7 @@ interface CapacityFormProps {
 /** Le nombre qu'un appareil prend à la fois, de 1 à 8, écrit à « C'est bon ». */
 function CapacityForm({ appliance, writer, onWritten }: CapacityFormProps) {
   const [capacity, setCapacity] = useState(appliance.capacity ?? appliance.default_capacity)
-  const [fieldRefused, setFieldRefused] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<SliderField>(null)
   const confirmButton = useRef<HTMLButtonElement>(null)
   const { pending, failure } = writer
   const sending = pending?.kind === 'appliance'
@@ -135,12 +134,13 @@ function CapacityForm({ appliance, writer, onWritten }: CapacityFormProps) {
   const unit = unitOf(appliance.code, capacity) ?? textes.atOnce
 
   const confirm = () => {
+    const typed = field.current === null ? capacity : field.current.read()
     // Le champ refusé ne montre plus la valeur d'avant : l'écrire serait écrire autre chose que ce qu'on lit.
-    if (fieldRefused) {
+    if (typed === null) {
       field.current?.focus()
       return
     }
-    writer.send({ kind: 'appliance', code: appliance.code, owned: true, capacity }, (kitchen) => {
+    writer.send({ kind: 'appliance', code: appliance.code, owned: true, capacity: typed }, (kitchen) => {
       const written = kitchen.appliances.find(({ code }) => code === appliance.code)
       if (written !== undefined) onWritten(written)
     })
@@ -162,7 +162,6 @@ function CapacityForm({ appliance, writer, onWritten }: CapacityFormProps) {
         outOfRangeMessage={textes.capacityRange}
         error={refused === undefined ? undefined : refusalText(refused)}
         onChange={setCapacity}
-        onRefusedChange={setFieldRefused}
         fieldRef={field}
       />
       <Button ref={confirmButton} variant="jaune" busy={sending} pause={pending !== undefined && !sending} onClick={confirm}>

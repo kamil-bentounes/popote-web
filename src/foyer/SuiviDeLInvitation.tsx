@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ErreurApi, estRefus, TropDeDemandes } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
@@ -13,6 +13,7 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { LinkButton } from '../ui/LinkButton'
 import { Steps } from '../ui/Steps'
+import { useMouvementReduit } from '../ui/useMouvementReduit'
 
 /** L'API refuse le quatrième renvoi (`429 renvois_epuises`) : passé trois, « Renvoyer » ne part plus. */
 const RENVOIS_MAX = 3
@@ -46,6 +47,9 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surRetiree }:
   const boutonAnnuler = useRef<HTMLButtonElement>(null)
   const boutonNon = useRef<HTMLButtonElement>(null)
   const champDuLien = useRef<HTMLInputElement>(null)
+  const confirmation = useRef<HTMLOutputElement>(null)
+  const messageDAlerte = useRef<HTMLParagraphElement>(null)
+  const reduit = useMouvementReduit()
   // `busy` ne retient le bouton qu'au rendu suivant : deux appuis dans le même instant passeraient tous les deux, d'où ces gardes.
   const renvoiEnVol = useRef(false)
   const lienEnVol = useRef(false)
@@ -53,6 +57,16 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surRetiree }:
   const plusDeRenvoi = epuisee || invitation.resend_count >= RENVOIS_MAX
   const expiree = invitation.status === 'expired'
   const renvoiEnAvant = expiree || invitation.renewal_requested_at !== null
+
+  // Au téléphone, les gestes sont au bas de la page, juste au-dessus de la barre « Parle-moi » : ce qu'ils disent paraît dessous, et
+  // remonte sous les yeux. Le focus reste sur le bouton.
+  const montre = useEffectEvent((element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest', behavior: reduit ? 'instant' : 'smooth' }))
+  useEffect(() => {
+    if (lienCopie) montre(confirmation.current)
+  }, [lienCopie])
+  useEffect(() => {
+    if (alerte) montre(messageDAlerte.current)
+  }, [alerte])
 
   // Le presse-papiers refusé : le lien s'affiche, choisi et sélectionné, prêt pour un copier à la main.
   useEffect(() => {
@@ -176,7 +190,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surRetiree }:
         )}
       </div>
       {/* Posée d'avance et vide : une région `status` qui naît avec son texte n'est pas toujours annoncée. La marge annule l'écart du bloc. */}
-      <output className="block empty:-mt-3">{lienCopie && textes.lienCopie}</output>
+      <output ref={confirmation} className="block empty:-mt-3">{lienCopie && textes.lienCopie}</output>
       {confirme && (
         <fieldset>
           <legend className="mb-2.5">{textes.annulerLInvitation(nom)}</legend>
@@ -195,7 +209,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surRetiree }:
         <Field ref={champDuLien} label={textes.lienACopier} value={lienACopier} readOnly autoComplete="off" onFocus={(evenement) => evenement.currentTarget.select()} />
       )}
       {alerte && (
-        <p role="alert" className="text-erreur">
+        <p ref={messageDAlerte} role="alert" className="text-erreur">
           {alerte}
         </p>
       )}

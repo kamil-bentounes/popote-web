@@ -404,7 +404,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await verifieAxe(container)
 
       await user.click(within(grille).getByRole('button', { name: 'Ciel' }))
-      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done)))
+      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done.mine)))
       expect(envois).toEqual([{ url: '/api/v1/household/members/p1/color', body: { color_slot: 3 }, key: expect.stringMatching(/^".+"$/), ifMatch: null }])
       await waitFor(() => expect(couleurDe('Sam')).toBe('ciel'))
       expect(screen.queryByRole('group', { name: textes.color.legend('Sam') })).not.toBeInTheDocument()
@@ -423,7 +423,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       expect(screen.getByRole('group', { name: textes.color.legend('Sam') })).toBeInTheDocument()
     })
 
-    it('chacun peut changer la couleur de l’autre', async () => {
+    it('chacun peut changer la couleur de l’autre ; la marmite parle alors de l’autre', async () => {
       const { envois, note } = api()
       serveur.use(
         http.put(`${API}/household/members/:id/color`, async ({ request }) => {
@@ -440,6 +440,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await user.click(within(grille).getByRole('button', { name: 'Lilas' }))
       await waitFor(() => expect(envois).toHaveLength(1))
       expect(envois[0]?.url).toBe('/api/v1/household/members/p2/color')
+      await waitFor(() => expect(bulle()).toBe(plain('Ça lui va bien\u202f!')))
     })
 
     it('ouvrir l’autre palette ferme la première : une seule à la fois', async () => {
@@ -498,7 +499,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await user.click(bouton('Orange'))
       await waitFor(() => expect(envois).toHaveLength(1))
       libere()
-      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done)))
+      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done.mine)))
       expect(envois).toHaveLength(1)
     })
 
@@ -520,7 +521,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       expect(await screen.findByRole('alert', {}, APRES_LES_REPRISES)).toHaveTextContent(erreurs.reseau)
       coupe = false
       await user.click(bouton('Rose'))
-      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done)))
+      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done.mine)))
       expect(new Set(envois.map((envoi) => envoi.key)).size).toBe(1)
     }, APRES_LES_REPRISES.timeout + 2000)
   })

@@ -64,7 +64,7 @@ export function HouseholdScreen() {
 
   const colorOutcome = (member: HouseholdMember) => (slot: ColorSlot) => ({
     onChosen: () => {
-      setSpeech({ after: textes.color.done })
+      setSpeech({ after: member.is_me ? textes.color.done.mine : textes.color.done.theirs })
       setPalette(undefined)
       avatarButtons.current.get(member.id)?.focus()
     },

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
+import { useFocusFirstInvalid } from '../../ui/useFocusFirstInvalid'
 import { suggestGoals, WEIGHT, type Activity, type Aim, type Suggestion } from './suggestion'
 import type { MyGoals } from '../../api/ressources/goals'
 
@@ -79,6 +80,7 @@ function WeightCounter({ onPropose }: { onPropose: (weight: number) => void }) {
   const group = useFocusOnArrival<HTMLFieldSetElement>()
   const [typed, setTyped] = useState(String(WEIGHT.start))
   const [refused, setRefused] = useState(false)
+  const { form, refused: focusRefused } = useFocusFirstInvalid<HTMLFormElement>()
   const weight = readWeight(typed)
   const valid = weight >= WEIGHT.min && weight <= WEIGHT.max
 
@@ -88,12 +90,16 @@ function WeightCounter({ onPropose }: { onPropose: (weight: number) => void }) {
   }
   const propose = (event: FormEvent) => {
     event.preventDefault()
-    if (valid) onPropose(weight)
-    else setRefused(true)
+    if (valid) {
+      onPropose(weight)
+      return
+    }
+    setRefused(true)
+    focusRefused()
   }
 
   return (
-    <form onSubmit={propose} noValidate>
+    <form ref={form} onSubmit={propose} noValidate>
       <fieldset ref={group} tabIndex={-1} className="bloc p-4">
         <legend id={`${id}-question`} className="titre float-left mb-3 w-full font-semibold">
           {texts.weight.question}
