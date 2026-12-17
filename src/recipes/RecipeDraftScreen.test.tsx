@@ -69,6 +69,7 @@ const GRATIN: ReadyDraft = {
       text: 'Coupe les courgettes',
       nature: 'hands',
       minutes: 10,
+      hands_minutes: null,
       time_origin: 'written',
       appliance_type: null,
       temperature_c: null,
@@ -79,6 +80,7 @@ const GRATIN: ReadyDraft = {
       text: 'Enfourne',
       nature: 'alone',
       minutes: 40,
+      hands_minutes: null,
       time_origin: 'estimated',
       appliance_type: 'four',
       temperature_c: 400,
@@ -89,6 +91,7 @@ const GRATIN: ReadyDraft = {
       text: 'Laisse reposer',
       nature: null,
       minutes: null,
+      hands_minutes: null,
       time_origin: null,
       appliance_type: null,
       temperature_c: null,
@@ -204,6 +207,15 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
       '2 Enfourne sans toi 40 min estimé à vérifier',
       '3 Laisse reposer combien de temps ?',
     ])
+  })
+
+  it('une étape sans toi qui commence par des gestes les dit avant son attente', async () => {
+    const oven = GRATIN.steps[1]!
+    fakeApi({ ...GRATIN, steps: [{ ...oven, text: 'Mets les courgettes au plat et enfourne', hands_minutes: 6 }] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(lines(steps())).toEqual(['1 Mets les courgettes au plat et enfourne 6 min de gestes, puis sans toi 40 min estimé à vérifier'])
   })
 
   it('les valeurs restent « à calculer » tant qu’une question reste posée', async () => {
@@ -1515,6 +1527,52 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(stepButton('Enfourne')).toHaveFocus()
     expect(lineButton('de l’huile')).toHaveAccessibleName(/^de l’huile/)
     expect(sent).toEqual([])
+  })
+
+  it('ce qu’on écrit dans une ligne ouverte ne se jette pas sans le demander : « Continuer d’écrire » le garde, « Jeter » ouvre l’autre ligne', async () => {
+    fakeApi(GRATIN)
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(within(ticket()).getByRole('button', { name: 'Ajouter une étape' }))
+    await user.type(field('L’étape'), 'Parsemer de persil.')
+    await user.click(stepButton('Enfourne'))
+    expect(editor()).toHaveAccessibleName('Ajouter une étape')
+    const question = within(editor()).getByRole('group', { name: 'Pas encore enregistré. Je jette ce que tu as écrit\u202f?' })
+    expect(within(question).getByRole('button', { name: 'Continuer d’écrire' })).toHaveFocus()
+
+    await user.click(within(question).getByRole('button', { name: 'Continuer d’écrire' }))
+    expect(within(editor()).queryByRole('group', { name: /^Pas encore enregistré/ })).toBeNull()
+    expect(field('L’étape')).toHaveFocus()
+    expect(field('L’étape')).toHaveValue('Parsemer de persil.')
+
+    await user.click(lineButton('de l’huile'))
+    await user.click(within(editor()).getByRole('button', { name: 'Jeter' }))
+    expect(editor()).toHaveAccessibleName('Corriger «\u00a0de l’huile\u00a0»')
+    expect(field('La ligne')).toHaveFocus()
+
+    await user.click(stepButton('Enfourne'))
+    expect(editor()).toHaveAccessibleName('Corriger l’étape 2')
+    expect(sent).toEqual([])
+  })
+
+  it('déplacer une étape pendant qu’une ligne écrite est ouverte le demande aussi ; « Jeter » la déplace', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3, steps: [GRATIN.steps[1]!, GRATIN.steps[0]!, GRATIN.steps[2]!] })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(within(ticket()).getByRole('button', { name: 'Ajouter une étape' }))
+    await user.type(field('L’étape'), 'Parsemer de persil.')
+    within(steps()).getByRole('button', { name: 'Déplacer l’étape 1' }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(sent).toEqual([])
+    expect(field('L’étape')).toHaveValue('Parsemer de persil.')
+
+    await user.click(within(editor()).getByRole('button', { name: 'Jeter' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect((sent[0]!.body as typeof AS_SENT).steps).toEqual([ENFOURNE, COUPE, REPOSE])
   })
 
   it('une étape se corrige : le geste, la durée, la nature, l’appareil et sa température', async () => {

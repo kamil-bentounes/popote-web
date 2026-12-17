@@ -97,7 +97,8 @@ export const fridge = {
     /** Une part rangée sans les valeurs de sa recette : l'API compte 0, le jeton ne l'écrit pas. */
     unknownValues: 'valeurs inconnues',
     state: { freezer: 'au congélateur', taken_out: 'sortie', to_discard: 'à jeter' },
-    planned: (meal: string) => `prévue ${meal}`,
+    /** `owner` : le prénom du membre dont c'est le repas ; nul pour le mien ou pour un membre sans prénom, comme `fromMeal`. */
+    planned: (meal: string, owner: string | null) => (owner === null ? `prévue ${meal}` : `prévue ${meal} pour ${owner}`),
     gone: 'Ce plat n’est plus là.',
     unread: 'Je n’ai pas pu lire ce plat.',
     retry: 'Réessayer',
@@ -314,9 +315,9 @@ export const fridge = {
     error: {
       name: 'Écris son nom.',
       parts: 'De 1 à 50 parts.',
-      quantity: 'De 0,1 à 1 000.',
+      quantity: 'De 0,1 à 100 000.',
       unitWithoutQuantity: 'Dis combien, avec l’unité.',
-      left: 'De 0 à 1 000.',
+      left: 'De 0 à 100 000.',
       kcal: 'De 0 à 5 000 kcal, sans virgule.',
       protein: 'De 0 à 500 g.',
       pastDate: 'Cette date est passée.',

@@ -129,6 +129,7 @@ function mount() {
       </QueryClientProvider>
     </StrictMode>,
   )
+  return routeur
 }
 
 const plain = (text: string | null | undefined) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -145,14 +146,19 @@ const shelf = (place: 'fridge' | 'freezer' | 'pantry') => plain(document.getElem
 
 /** Ouvre le frigo sur le coin du produit, et touche le produit. */
 async function touches(user: ReturnType<typeof userEvent.setup>, place: 'fridge' | 'pantry' = 'pantry') {
-  mount()
+  const routeur = mount()
   await user.click(await screen.findByRole('tab', { name: texts.place[place] }))
-  await user.click(await within(document.getElementById(panelId(place))!).findByRole('button', { name: /^Café/ }))
+  await touchesAgain(user, place)
+  return routeur
 }
 
+const touchesAgain = async (user: ReturnType<typeof userEvent.setup>, place: 'fridge' | 'pantry' = 'pantry') =>
+  user.click(await within(document.getElementById(panelId(place))!).findByRole('button', { name: /^Café/ }))
+
 async function opens(user: ReturnType<typeof userEvent.setup>, place: 'fridge' | 'pantry' = 'pantry') {
-  await touches(user, place)
+  const routeur = await touches(user, place)
   await within(sheet()).findByRole('textbox', { name: texts.product.quantity })
+  return routeur
 }
 
 describe('La feuille d’un produit (§ 11.4)', () => {
@@ -166,6 +172,21 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(within(sheet()).getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual(['fridge', 'freezer', 'pantry'])
     expect(within(sheet()).getByLabelText(texts.product.dueOn)).toHaveValue('2027-02-28')
     expect(await verifieAxe(sheet())).toEqual([])
+  })
+
+  it('le retour arrière du navigateur ferme la feuille et laisse sur le frigo ; fermée autrement, elle ne laisse pas de retour à faire', async () => {
+    answers()
+    const user = userEvent.setup()
+    const routeur = await opens(user)
+
+    act(() => routeur.history.back())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(routeur.state.location.pathname).toBe('/frigo')
+
+    await touchesAgain(user)
+    fireEvent(await screen.findByRole('dialog', { name: 'Café' }), new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(routeur.history.canGoBack()).toBe(false))
   })
 
   it('« Bon jusqu’au » nomme le dernier bon jour : l’API compte le jour où il cesse de l’être, la feuille passe de l’un à l’autre', async () => {
@@ -254,6 +275,43 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await user.click(button(texts.product.save))
 
     await waitFor(() => expect(received.changes).toEqual([{ quantity: 2 }]))
+  })
+
+  it('un produit au-delà de mille (2 400 g) : la date seule s’enregistre', async () => {
+    const received = answers({ detail: coffee({ quantity: 2400 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    fireEvent.change(within(sheet()).getByLabelText(texts.product.dueOn), { target: { value: '2027-01-31' } })
+    await user.click(button(texts.product.save))
+
+    await waitFor(() => expect(received.changes).toEqual([{ due_on: '2027-02-01' }]))
+  })
+
+  it('un produit au-delà de mille (2 400 g) : « Un de moins » donne 2 399', async () => {
+    const received = answers({ detail: coffee({ quantity: 2400 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    await user.click(button(texts.product.less))
+    expect(quantity()).toHaveValue('2399')
+    await user.click(button(texts.product.save))
+
+    await waitFor(() => expect(received.changes).toEqual([{ quantity: 2399 }]))
+  })
+
+  it('au-delà de 100 000, ce que l’API range au plus : rien ne part, le champ dit les bornes et « Un de plus » s’éteint', async () => {
+    const received = answers({ detail: coffee({ quantity: 100_000 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    expect(button(texts.product.more)).toHaveAttribute('aria-disabled', 'true')
+    await user.clear(quantity())
+    await user.type(quantity(), '100 000,5')
+    await user.click(button(texts.product.save))
+
+    expect(quantity()).toHaveAccessibleDescription('De 0,1 à 100 000.')
+    expect(received.changes).toEqual([])
   })
 
   it('rien de changé : « Enregistrer » ferme la feuille sans rien écrire', async () => {

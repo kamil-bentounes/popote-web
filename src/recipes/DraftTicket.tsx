@@ -10,7 +10,8 @@ import { IngredientForm, ServingsForm, StepForm, TitleForm } from './DraftEditor
 import { formatDuration, formatQuantity } from './format'
 import { writesItsQuantity } from './lineText'
 import { InventedBand, Values } from './RecipeFacts'
-import { STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
+import { HandsBefore, STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
+import { UnsavedEditContext, type UnsavedEdit } from './unsavedEdit'
 
 const ROW = 'flex items-start gap-3 border-b-2 border-dashed border-filet py-2.5 last:border-b-0'
 const NATURE = { hands: 'pastille--menthe', watch: '', alone: 'pastille--lilas' } as const
@@ -61,7 +62,8 @@ const UNMARKED = { toBuy: NOTHING, changed: { title: false, lines: NOTHING } }
  * texte venu de la source est rendu comme du texte (§ 8.6).
  *
  * Tout s'y corrige (§ 8.4) : toucher une ligne l'ouvre, et une étape se glisse ou se déplace aux flèches. Rien ne change avant la
- * réponse de l'API : le brouillon relu, sur une version neuve, referme ce qui était ouvert, et le focus revient où on en était.
+ * réponse de l'API : le brouillon relu, sur une version neuve, referme ce qui était ouvert, et le focus revient où on en était. Une ligne
+ * ouverte où l'on a écrit demande avant d'être jetée, quand on en touche une autre ou qu'on déplace une étape.
  *
  * Une recette inventée porte son bandeau, « à acheter » sur ses lignes et, après un ajustement, ce qui a changé éclairé (§ 8.5).
  */
@@ -70,6 +72,8 @@ export function DraftTicket({ draft, busy, onEdit, marks = UNMARKED }: DraftTick
   const [open, setOpen] = useState<{ target: Target; version: number } | null>(null)
   const editing = open?.version === draft.version ? open.target : null
   const focusAfter = useRef<Target | null>(null)
+  const written = useRef(false)
+  const [leaving, setLeaving] = useState<{ then: () => void } | null>(null)
 
   useEffect(() => {
     if (editing !== null || focusAfter.current === null) return
@@ -77,63 +81,88 @@ export function DraftTicket({ draft, busy, onEdit, marks = UNMARKED }: DraftTick
     focusAfter.current = null
   }, [draft.version, editing])
 
-  const edit = (target: Target) => {
-    focusAfter.current = null
-    setOpen({ target, version: draft.version })
+  /** Ce qui fermerait la ligne ouverte attend la réponse à « Je jette ce que tu as écrit ? » quand on y a écrit. */
+  const leave = (then: () => void) => {
+    if (editing !== null && written.current) setLeaving({ then })
+    else then()
   }
+  const forget = () => {
+    written.current = false
+    setLeaving(null)
+  }
+  const edit = (target: Target) =>
+    leave(() => {
+      forget()
+      focusAfter.current = null
+      setOpen({ target, version: draft.version })
+    })
   const close = (target: Target) => {
+    forget()
     focusAfter.current = target
     setOpen(null)
+  }
+  const unsaved: UnsavedEdit = {
+    changed: () => {
+      written.current = true
+    },
+    asking: leaving !== null,
+    keep: () => setLeaving(null),
+    discard: () => {
+      forget()
+      leaving?.then()
+    },
   }
   const send = (next: FullEdit, focus: Target) => {
     if (onEdit(next)) focusAfter.current = focus
   }
   const current = asEdit(draft)
-  const shared = { busy, editing, edit, close, current, send, changed: marks.changed.lines }
+  const shared = { busy, editing, edit, close, leave, current, send, changed: marks.changed.lines }
 
   return (
-    <article ref={ticket} aria-label={texts.ticket} className="bloc flex flex-col gap-4 p-5">
-      {draft.source === 'invented' && <InventedBand className="rounded-petit">{invention.untested}</InventedBand>}
-      <div className="flex flex-col gap-2">
-        {/* `wrap-anywhere`, pas `break-words` : avec ce dernier, le bouton prend la largeur du plus long mot, et un titre sans espace déborde. */}
-        <h1 className="titre text-titre-l wrap-anywhere">
-          {editing === 'title' ? (
-            (draft.title ?? texts.untitled)
-          ) : (
-            <button
-              type="button"
-              data-edit="title"
-              className={classes(TOUCHABLE, marks.changed.title && CHANGED)}
-              onClick={() => edit('title')}
-            >
-              {draft.title ?? texts.untitled}
-              {marks.changed.title && <span className="sr-seul"> {invention.changedTitle}</span>}
-            </button>
+    <UnsavedEditContext value={unsaved}>
+      <article ref={ticket} aria-label={texts.ticket} className="bloc flex flex-col gap-4 p-5">
+        {draft.source === 'invented' && <InventedBand className="rounded-petit">{invention.untested}</InventedBand>}
+        <div className="flex flex-col gap-2">
+          {/* `wrap-anywhere`, pas `break-words` : avec ce dernier, le bouton prend la largeur du plus long mot, et un titre sans espace déborde. */}
+          <h1 className="titre text-titre-l wrap-anywhere">
+            {editing === 'title' ? (
+              (draft.title ?? texts.untitled)
+            ) : (
+              <button
+                type="button"
+                data-edit="title"
+                className={classes(TOUCHABLE, marks.changed.title && CHANGED)}
+                onClick={() => edit('title')}
+              >
+                {draft.title ?? texts.untitled}
+                {marks.changed.title && <span className="sr-seul"> {invention.changedTitle}</span>}
+              </button>
+            )}
+          </h1>
+          {editing === 'title' && (
+            <TitleForm
+              title={draft.title}
+              busy={busy}
+              onSave={(title) => send({ ...current, title }, 'title')}
+              onCancel={() => close('title')}
+            />
           )}
-        </h1>
-        {editing === 'title' && (
-          <TitleForm
-            title={draft.title}
-            busy={busy}
-            onSave={(title) => send({ ...current, title }, 'title')}
-            onCancel={() => close('title')}
-          />
-        )}
-        {editing === 'servings' ? (
-          <ServingsForm
-            servings={draft.servings}
-            busy={busy}
-            onSave={(servings) => send({ ...current, servings }, 'servings')}
-            onCancel={() => close('servings')}
-          />
-        ) : (
-          <Servings draft={draft} onEdit={() => edit('servings')} />
-        )}
-      </div>
-      <Ingredients lines={draft.ingredients} toBuy={marks.toBuy} {...shared} />
-      <Steps steps={draft.steps} {...shared} />
-      <DraftValues draft={draft} />
-    </article>
+          {editing === 'servings' ? (
+            <ServingsForm
+              servings={draft.servings}
+              busy={busy}
+              onSave={(servings) => send({ ...current, servings }, 'servings')}
+              onCancel={() => close('servings')}
+            />
+          ) : (
+            <Servings draft={draft} onEdit={() => edit('servings')} />
+          )}
+        </div>
+        <Ingredients lines={draft.ingredients} toBuy={marks.toBuy} {...shared} />
+        <Steps steps={draft.steps} {...shared} />
+        <DraftValues draft={draft} />
+      </article>
+    </UnsavedEditContext>
   )
 }
 
@@ -143,6 +172,7 @@ interface Editing {
   current: FullEdit
   edit: (target: Target) => void
   close: (target: Target) => void
+  leave: (then: () => void) => void
   send: (next: FullEdit, focus: Target) => void
   changed: ReadonlySet<string>
 }
@@ -286,7 +316,7 @@ function IngredientLine({ line, toBuy, changed }: { line: DraftIngredient; toBuy
   )
 }
 
-function Steps({ steps, busy, editing, current, edit, close, send, changed }: Editing & { steps: DraftStep[] }) {
+function Steps({ steps, busy, editing, current, edit, close, leave, send, changed }: Editing & { steps: DraftStep[] }) {
   const headingId = useId()
   const helpId = useId()
   const add: Target = 'step:add'
@@ -324,7 +354,7 @@ function Steps({ steps, busy, editing, current, edit, close, send, changed }: Ed
                       target={`move:${step.id}`}
                       rank={index + 1}
                       helpId={helpId}
-                      onMove={(offset) => move(index, Math.min(Math.max(index + offset, 0), steps.length - 1))}
+                      onMove={(offset) => leave(() => move(index, Math.min(Math.max(index + offset, 0), steps.length - 1)))}
                     />
                     <button
                       type="button"
@@ -442,6 +472,7 @@ function StepLine({ step, rank, changed }: { step: DraftStep; rank: number; chan
           {changed && <span className="sr-seul"> {invention.changed}</span>}
         </span>
         <span className={STEP_FACTS}>
+          <HandsBefore minutes={step.hands_minutes} />
           {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{recipeSheet.nature[step.nature]}</span>}
           {step.minutes === null ? (
             <span className={DOUBT}>{texts.howLong}</span>

@@ -309,6 +309,9 @@ export function ShoppingScreen() {
         <output className="flex flex-col gap-1 text-note">
           {!online && <span>{texts.offline.lastRead}</span>}
           {waiting && <span>{texts.offline.stay}</span>}
+          {writes.waitingAdds(online).map((name, rank) => (
+            <span key={`${rank}-${name}`}>{texts.offline.addWaiting(name)}</span>
+          ))}
         </output>
         {list === undefined ? (
           <div aria-hidden="true" className="flex flex-col gap-3 pt-14">

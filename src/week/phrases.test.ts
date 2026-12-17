@@ -61,6 +61,7 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
     expect(said(unplaced).strong).toBe('2 parts d’œufs mimosa')
     expect(said({ ...unplaced, dish_short_name: 'hachis' }).strong).toBe('2 parts de hachis')
     expect([texts.partOf('Anaïs'), texts.partOf('Léa')]).toEqual(['part d’Anaïs', 'part de Léa'])
+    expect([texts.partOf('Yaël'), texts.partOf('Yves')]).toEqual(['part de Yaël', 'part d’Yves'])
   })
 
   it('4. des repas pas notés : hier, un autre jour, ou depuis le plus ancien', () => {

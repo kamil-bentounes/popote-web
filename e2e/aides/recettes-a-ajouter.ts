@@ -54,6 +54,7 @@ export const ready = (overrides: Partial<ReadyDraft> = {}): ReadyDraft => ({
       text: 'Coupe les courgettes en rondelles.',
       nature: 'hands',
       minutes: 10,
+      hands_minutes: null,
       time_origin: 'written',
       appliance_type: null,
       temperature_c: null,

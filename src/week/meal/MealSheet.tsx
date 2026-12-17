@@ -100,7 +100,7 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   return (
     <Panel change={change}>
       <p className="bloc flex min-h-14 flex-col justify-center px-4 py-2">
-        <span className="font-extrabold">{entry.text}</span>
+        <span className="font-extrabold wrap-break-word hyphens-auto">{entry.text}</span>
         {entry.details.length > 0 && <span className="text-note text-gris">{entry.details.join(' · ')}</span>}
       </p>
       {choosesFor && (
@@ -260,10 +260,15 @@ function Dishes({ target, personIds, week, busy, onChoose }: { target: MealTarge
   )
 }
 
-/** « Autre chose » : « Resto », « Sandwich », « Chez des amis », ou un mot (bords retirés, 80 signes au plus). */
+/**
+ * « Autre chose » : « Resto », « Sandwich », « Chez des amis », ou un mot (bords retirés, 80 caractères au plus). Un mot trop long se
+ * dit et ne part pas, plutôt que d'être coupé en silence au milieu d'un mot.
+ */
 function OtherThing({ hold, onChoose }: { hold: Hold; onChoose: (from: string, label: string) => void }) {
   const [word, setWord] = useState('')
   const label = word.trim()
+  // Le serveur compte les caractères, pas les unités UTF-16 de `length` : un emoji en vaut un, et non deux.
+  const tooLong = Array.from(label).length > WORD_MAX_LENGTH
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -277,11 +282,19 @@ function OtherThing({ hold, onChoose }: { hold: Hold; onChoose: (from: string, l
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          if (label !== '') onChoose('word', label)
+          if (label !== '' && !tooLong) onChoose('word', label)
         }}
       >
-        <Field label={texts.meal.word} autoComplete="off" maxLength={WORD_MAX_LENGTH} value={word} onChange={(event) => setWord(event.target.value)} />
-        <Button type="submit" {...hold('word')} disabled={label === ''}>
+        <Field
+          label={texts.meal.word}
+          autoComplete="off"
+          // Une marge au-delà de la borne : un mot trop long se dit, plutôt que d'être coupé sans un mot au collage.
+          maxLength={WORD_MAX_LENGTH * 2}
+          erreur={tooLong ? texts.meal.wordTooLong : undefined}
+          value={word}
+          onChange={(event) => setWord(event.target.value)}
+        />
+        <Button type="submit" {...hold('word')} disabled={label === '' || tooLong}>
           {texts.meal.confirm}
         </Button>
       </form>

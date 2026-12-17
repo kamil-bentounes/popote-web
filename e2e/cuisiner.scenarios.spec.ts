@@ -42,7 +42,7 @@ import {
   toStore,
 } from './aides/ecrans-cuisiner.ts'
 import { COOK, kitchen, network, plan, STEPS } from './aides/plan-et-cuisine.ts'
-import { expect, test } from './garde.ts'
+import { expect, expectNoHorizontalScroll, test } from './garde.ts'
 
 // Les scénarios au clic du monde Cuisiner (spec § 20, critères 1 à 20), joués de bout en bout dans le navigateur contre la fausse API de
 // `aides/cuisiner.ts`, aux réponses fixées. Les critères 3 (« Le dire ») et 5 à 7 (photo, texte collé, « avec mon frigo ») attendent leurs
@@ -407,6 +407,33 @@ test('11. « J’ai fini » avec un ingrédient qui compte, puis « Enlève-les 
 })
 
 const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
+
+test('à 390 px, un invité au prénom de 40 lettres sans espace (la limite du champ) : sa pastille passe à la ligne et tient dans sa section, « × » compris', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const unexpected: string[] = []
+  const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
+  await connect(page, SAM, [...api.handlers, ...plan(api, sessionId(1)).handlers], unexpected)
+  await page.goto(`/cuisiner/session/${sessionId(1)}/plan`)
+  const name = 'Anastasia'.repeat(5).slice(0, 40)
+
+  await cooks(page).getByRole('button', { name: 'Quelqu’un d’autre' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Quelqu’un d’autre' })
+  await sheet.getByRole('textbox', { name: 'Son prénom' }).fill(name)
+  await sheet.getByRole('button', { name: 'Ajouter' }).click()
+  await expect(sheet).toBeHidden()
+
+  const pill = cooks(page).getByRole('button', { name: `Retirer ${name}` })
+  const right = async (target: Locator) => {
+    const edges = await target.boundingBox()
+    return edges!.x + edges!.width
+  }
+  expect(await right(pill), 'la pastille').toBeLessThanOrEqual(await right(cooks(page)))
+  expect(await right(pill.locator('svg')), 'le « × »').toBeLessThanOrEqual(await right(pill))
+  await expectNoHorizontalScroll(page)
+  expect(unexpected).toEqual([])
+})
 
 test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({ page }) => {
   const unexpected: string[] = []

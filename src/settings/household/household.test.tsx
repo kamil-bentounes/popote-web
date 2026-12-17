@@ -485,6 +485,25 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       expect(couleurDe('Léa')).toBe('ciel')
     })
 
+    it('la couleur choisie pour Léa vient d’être donnée à Sam : la marmite le dit à Sam, pas « Sam vient de prendre cette couleur »', async () => {
+      const { relira } = api()
+      serveur.use(
+        http.put(`${API}/household/members/:id/color`, () => {
+          relira({ ...FOYER, members: [{ ...MOI, color_slot: 6 }, LEA] })
+          return probleme(409, 'couleur_prise')
+        }),
+      )
+      const user = userEvent.setup()
+      monte()
+      await titre()
+      await user.click(bouton(textes.color.open('Léa')))
+      await user.click(bouton('Lilas'))
+
+      await waitFor(() => expect(bulle()).toBe(plain('C’est maintenant ta couleur. Choisis-en une autre.')))
+      expect(couleurDe('Sam')).toBe('lilas')
+      expect(couleurDe('Léa')).toBe('menthe')
+    })
+
     it('Léa a changé de couleur depuis la lecture : « La couleur de Léa vient de changer. », et l’écran montre celle gardée', async () => {
       const { envois, note, relira } = api()
       serveur.use(

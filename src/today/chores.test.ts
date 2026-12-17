@@ -30,6 +30,7 @@ describe('la chose à faire, dans la bulle (§ 4.2)', () => {
     ['décongelée le premier du mois', discard(1, '2026-11-01'), 'Une part de chili décongelée depuis le 1er novembre\u202f: à jeter.'],
     ['des parts à sortir pour demain midi', takeOut(2, '2026-11-14', 'lunch'), 'Sors 2 parts de chili pour demain midi.'],
     ['un nom avec sa majuscule, élidé devant une voyelle', { ...takeOut(2, '2026-11-14', 'lunch'), dish_short_name: 'Omelette' }, 'Sors 2 parts d’omelette pour demain midi.'],
+    ['un « y » devant une voyelle ne s’élide pas', { ...takeOut(2, '2026-11-14', 'lunch'), dish_short_name: 'Yaourt glacé' }, 'Sors 2 parts de yaourt glacé pour demain midi.'],
     ['une seule, pour demain soir', takeOut(1, '2026-11-14', 'dinner'), 'Sors une part de chili pour demain soir.'],
     ['pour ce soir', takeOut(2, FRIDAY, 'dinner'), 'Sors 2 parts de chili pour ce soir.'],
     ['pour ce midi', takeOut(2, FRIDAY, 'lunch'), 'Sors 2 parts de chili pour ce midi.'],

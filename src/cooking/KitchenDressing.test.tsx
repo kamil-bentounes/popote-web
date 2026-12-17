@@ -347,6 +347,23 @@ describe('Deux téléphones (§ 12.1)', () => {
     expect(api.writes).toHaveLength(1)
   })
 
+  it('la feuille ouverte quand l’autre change le partage : son « C’est noté » part sur la version de l’ouverture, et n’écrit rien', async () => {
+    const { api, user } = open()
+    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage de «\u00a0Lasagnes\u00a0»' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes\u202f: combien pour chacun\u202f?' })
+
+    api.change(LASAGNES, { split: { [SAM_ID]: 3, [LEA_ID]: 1 } })
+    await act(() => vi.advanceTimersByTimeAsync(DRESSING_POLL_MS))
+    // Relu sous la feuille : la carte dit déjà le partage de l'autre, la feuille garde ses comptes.
+    await screen.findByText(/^Sam : 3 × /)
+    await user.click(within(sheet).getByRole('button', { name: 'Une de moins pour Léa' }))
+    await user.click(within(sheet).getByRole('button', { name: 'C’est noté' }))
+
+    await waitFor(() => expect(said()).toBe('Le dressage vient de changer. Regarde, et recommence.'))
+    expect(api.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"v7"'])
+    expect(api.current().recipes[0]?.split).toEqual({ [SAM_ID]: 3, [LEA_ID]: 1 })
+  })
+
   it('ce que fait l’autre se voit : le dressage se relit', async () => {
     const { api } = open()
     await card('Lasagnes · 4 barquettes')

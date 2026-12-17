@@ -1,26 +1,47 @@
 import type { PlacementProposal } from '../../api/ressources/placement'
 import type { Week } from '../../api/ressources/week'
 import type { Phrase } from '../../textes/budget'
-import { week as texts } from '../../textes/week'
+import { week as texts, type Who } from '../../textes/week'
 import { formatWeekdayIn, offsetFrom } from '../days'
+import { momentIn } from '../meal/phrases'
 import { inEatingOrder } from './plan'
 import type { PlacementStep } from './usePlacement'
 
 const dayIn = (today: string, day: string) => texts.dayWord(offsetFrom(today, day), formatWeekdayIn(today, day))
 
-/** « Vos dîners jusqu'à jeudi. Le frigo d'abord, le congélateur ensuite. Ça te va ? » */
-export function recapPhrase(proposal: PlacementProposal, { today, people }: Week): Phrase {
+/**
+ * « Vos dîners jusqu'à jeudi. Le frigo d'abord, le congélateur ensuite. Ça te va ? » ; un seul repas se dit tel quel : « Ce soir,
+ * gratin pour vous deux. Ça te va ? ».
+ */
+export function recapPhrase(proposal: PlacementProposal, week: Week): Phrase {
+  const { today } = week
   const placed = inEatingOrder(proposal)
+  const last = placed.at(-1)
+  if (last === undefined) return { strong: texts.placement.nothing }
+  if (placed.every((assignment) => assignment.day === last.day && assignment.meal === last.meal)) {
+    const eatersByDish = new Map<string, string[]>()
+    for (const { dish, person_id } of placed) eatersByDish.set(dish.short_name, [...(eatersByDish.get(dish.short_name) ?? []), person_id])
+    const alone = week.people.length <= 1
+    const servings = [...eatersByDish].map(([dish, eaters]) => ({ dish, who: alone ? null : whoOf(eaters, week) }))
+    return texts.placement.recapOneMeal(momentIn(today, last.day, last.meal), servings)
+  }
   const meals = new Set(placed.map((assignment) => assignment.meal))
-  const last = placed.at(-1)?.day ?? today
   const fromFreezer = placed.some((assignment) => assignment.portion_state === 'freezer')
   const fromFridge = placed.some((assignment) => assignment.portion_state !== 'freezer')
   return texts.placement.recap(
     meals.size === 2 ? 'both' : meals.has('lunch') ? 'lunch' : 'dinner',
-    people.length <= 1,
-    dayIn(today, last),
+    whoOf([...new Set(placed.map((assignment) => assignment.person_id))], week),
+    last.day === today ? momentIn(today, last.day, last.meal) : dayIn(today, last.day),
     fromFridge && fromFreezer,
   )
+}
+
+/** Qui reçoit les parts : moi, l'autre membre, ou nous deux ; un ancien membre, sans nom à dire, compte avec le foyer. */
+function whoOf(personIds: readonly string[], { me, people }: Week): Who {
+  if (personIds.length !== 1) return { kind: 'both' }
+  if (personIds[0] === me) return { kind: 'me' }
+  const firstName = people.find((person) => person.person_id === personIds[0])?.first_name
+  return firstName === undefined ? { kind: 'both' } : { kind: 'other', firstName }
 }
 
 type WontLast = PlacementProposal['wont_last'][number]
@@ -92,10 +113,10 @@ export function placementPhrase(step: PlacementStep, week: Week): Phrase | null 
     }
     case 'empty': {
       if (step.proposal.left_free.length === 0) return { strong: texts.placement.nothing }
-      if (lastingFree(step.proposal).length > 0) return { strong: texts.placement.noRoom(dayIn(week.today, step.proposal.horizon)) }
-      // Toutes tournent avant l'horizon : aucun repas vide avant la date de la dernière, sinon elle y serait.
+      if (lastingFree(step.proposal).length > 0) return texts.placement.noRoom(dayIn(week.today, step.proposal.horizon))
+      // Toutes tournent avant l'horizon : aucun repas à remplir de libre avant la date de la dernière, sinon elle y serait.
       const latest = step.proposal.wont_last.reduce((last, { due_on }) => (due_on > last ? due_on : last), week.today)
-      return { strong: texts.placement.noRoomBefore(dayIn(week.today, latest)) }
+      return texts.placement.noRoomBefore(dayIn(week.today, latest))
     }
     case 'done':
       return texts.placement.done(firstToTakeOut(step.proposal))

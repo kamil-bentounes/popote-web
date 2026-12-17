@@ -6,6 +6,7 @@ import { week as texts } from '../../textes/week'
 import { useNothingToSay } from '../../today/useNothingToSay'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
+import { useBackCloses } from '../../ui/useBackCloses'
 import { formatWeekdayIn } from '../days'
 import { momentIn } from '../meal/phrases'
 import { SaySheet } from '../meal/SaySheet'
@@ -39,6 +40,7 @@ export function CatchUpSheet({
   afterClose?: () => void
 }) {
   const name = catchUpName(week, personId)
+  useBackCloses('catchUp', open, onClose)
   return (
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={name === null ? texts.catchUp.title : texts.catchUp.titleFor(name)}>
       <CatchUpCards week={week} personId={personId} only={only} onClose={onClose} />
