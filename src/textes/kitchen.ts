@@ -382,7 +382,8 @@ export const kitchen = {
     equalShares: 'parts égales',
     estimated: 'estimé',
     weighed: 'pesé',
-    valuesUnknown: 'Valeurs inconnues\u202f: parts égales.',
+    /** « parts égales » seulement quand personne n'a posé le partage : sinon le partage posé fait les poids. */
+    valuesUnknown: (splitPosed: boolean) => (splitPosed ? 'Valeurs inconnues.' : 'Valeurs inconnues\u202f: parts égales.'),
     toWeigh: 'Je ne sais pas ce que pèse ce plat\u202f: pèse-le, je partage ensuite.',
     complement: (grams: string) => `Pour toi\u202f: + ${grams} de skyr, il manque des protéines.`,
     light: (proposed: number, containers: number): Phrase => ({

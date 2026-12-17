@@ -907,7 +907,7 @@ Popote : « **On dresse !** 10 barquettes. » Une carte par recette cuite :
   « Pour toi : + 100 g de skyr, il manque des protéines. » (arrondi à 25 g ; l'aliment se règle dans les réglages
   du foyer). C'est une information : rien n'est créé.
 - Une recette sans valeurs connues se dresse quand même, à poids égaux, et le dit : « Valeurs inconnues : parts
-  égales. »
+  égales. » Un partage posé à la main fait les poids : la carte dit alors « Valeurs inconnues. », sans « parts égales ».
 
 ### 12.2 Où ranger
 

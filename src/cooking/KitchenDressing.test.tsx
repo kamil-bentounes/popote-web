@@ -85,6 +85,15 @@ describe('Dresser (§ 12.1)', () => {
     expect(lasagnes.textContent).not.toContain('selon vos objectifs')
   })
 
+  it('une recette sans valeurs connues au partage posé à la main ne dit pas « parts égales »', async () => {
+    open([recipe(LASAGNES, { values_unknown: true, containers: 40, estimated_g: 1410, split: { [SAM_ID]: 39, [LEA_ID]: 1 } })])
+
+    const lasagnes = await card('Lasagnes · 40 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 39 × 35 g · Léa : 45 g · estimé'))).toBeInTheDocument()
+    expect(within(lasagnes).getByText('Valeurs inconnues.')).toBeInTheDocument()
+    expect(lasagnes.textContent).not.toContain('parts égales')
+  })
+
   it('personne n’a d’objectifs : la carte dit « parts égales », jamais « selon vos objectifs »', async () => {
     open([recipe(LASAGNES, { by_goals: false, estimated_g: 1200 })])
 
