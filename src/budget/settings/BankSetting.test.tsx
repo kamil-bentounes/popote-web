@@ -96,6 +96,21 @@ describe('La carte « Banque »', () => {
     expect(within(bank()).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument()
   })
 
+  it('une reprise laissée au choix du compte se finit, le joint de l’autre toujours branché : « Choisir le compte » reprend la reprise', async () => {
+    const leas = jointConnection({ id: '00000000-0000-4000-8000-0000000000c1', owner: { first_name: 'Léa', is_me: false }, can_manage: false })
+    const mine = jointConnection({ id: '00000000-0000-4000-8000-0000000000c2', state: 'choosing_account', read_state: null })
+    await opens({
+      connections: [leas, mine],
+      state: budgetState({ partner: { joined: true, first_name: 'Léa' }, bank: jointBank({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: true }) }),
+    })
+    await waitFor(() => expect(bankText()).toContain('Compte joint, branché par Léa. Tu peux le reprendre.'))
+    expect(await within(bank()).findByRole('link', { name: 'Choisir le compte' })).toHaveAttribute(
+      'href',
+      `/budget/banque/retour?issue=received&usage=joint&geste=take_over&remplace=${leas.id}`,
+    )
+    expect(within(bank()).getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
+  })
+
   it('chez l’autre, un compte joint encore à choisir se dit, et se branche', async () => {
     await opens(choosing({ first_name: 'Sam', is_me: false }))
     await waitFor(() => expect(bankText()).toContain('Caisse d’Épargne Bretagne Pays de Loire. Sam n’a pas encore choisi le compte joint.'))
