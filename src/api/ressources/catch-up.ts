@@ -17,11 +17,16 @@ export type IneligibleReason = components['schemas']['IneligiblePortion']['reaso
 type WeekPatch = CatchUpAnswered['week_patch']
 type Problem = components['schemas']['ProblemeDuRattrapage']
 
-/** Les cartes d'un membre du foyer (soi compris), de la plus ancienne à la plus récente. Elles changent à chaque réponse : rien n'est gardé. */
-export const catchUpOptions = (personId: string) =>
+/**
+ * Les cartes d'un membre du foyer (soi compris), de la plus ancienne à la plus récente ; avec `only`, la carte de ce seul repas, même
+ * laissé en « Je ne sais plus ». Elles changent à chaque réponse : rien n'est gardé. La clé d'un seul repas est sous celle du membre :
+ * relire ses cartes la relit aussi.
+ */
+export const catchUpOptions = (personId: string, only?: Pick<CatchUpCard, 'day' | 'meal'>) =>
   queryOptions({
-    queryKey: ['catch-up', personId],
-    queryFn: ({ signal }) => lit(client.GET('/api/v1/me/catch-up', { params: { query: { for_person_id: personId } }, signal })),
+    queryKey: only === undefined ? ['catch-up', personId] : ['catch-up', personId, only.day, only.meal],
+    queryFn: ({ signal }) =>
+      lit(client.GET('/api/v1/me/catch-up', { params: { query: { for_person_id: personId, day: only?.day, meal: only?.meal } }, signal })),
     gcTime: 0,
   })
 
