@@ -369,7 +369,7 @@ function MeDeconnecter() {
       }
     }
     await forgetEveryKitchen()
-    oublieLaSession()
+    oublieLaSession('fermee')
     await navigate({ to: '/entrer', replace: true })
     queryClient.clear()
   }
