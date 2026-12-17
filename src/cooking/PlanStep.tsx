@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { useSession, type SessionRecipe } from '../api/ressources/cooking'
 import { useFoyer, type MembreDuFoyer } from '../api/ressources/foyer'
 import { crewOptions, currentPlanOptions, type CrewChange, type PlanRefusal } from '../api/ressources/plan'
@@ -13,7 +14,7 @@ import { recipes as recipeTexts } from '../textes/recipes'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
-import { Minus, Plus } from '../ui/icones'
+import { Croix, Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
@@ -327,6 +328,7 @@ interface CooksProps {
 /** Qui cuisine : les membres du foyer, allumés ou non, puis les autres ; quatre au plus. */
 function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }: CooksProps) {
   const list = useRef<HTMLUListElement>(null)
+  const someoneElse = useRef<HTMLButtonElement>(null)
   const full = change.cooks.length >= COOKS_MAX
   // Un invité ne porte pas le prénom d'un autre cuisinier : l'API le refuserait, et la frise aurait deux lignes du même nom.
   const cookingNames = members.flatMap((member) => (isCooking(change, member.id) && member.first_name ? [member.first_name] : []))
@@ -340,14 +342,15 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
       <ul ref={list} className="flex flex-wrap gap-2">
         {members.map((member) => {
           const on = isCooking(change, member.id)
+          const toggled = toggleMember(change, member, memberIds)
           return (
             <li key={member.id}>
               <Button
                 size="petit"
                 variant={on ? 'jaune' : 'blanc'}
                 aria-pressed={on}
-                pause={busy || (!on && full)}
-                onClick={() => onChange(toggleMember(change, member.id, memberIds))}
+                pause={busy || toggled.cooks.length > COOKS_MAX}
+                onClick={() => onChange(toggled)}
               >
                 {memberName(member)}
               </Button>
@@ -356,14 +359,25 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
         })}
         {guestsOf(change).map((guest, rank) => (
           <li key={`${rank}-${guest.name}`}>
-            <Button size="petit" variant="jaune" aria-pressed pause={busy} onClick={() => onChange(removeGuest(change, rank))}>
+            <Button
+              size="petit"
+              variant="jaune"
+              aria-label={texts.removeGuest(guest.name)}
+              pause={busy}
+              onClick={() => {
+                // La pastille retirée emporte le focus : il va à « Quelqu'un d'autre », qui revient s'il manquait.
+                flushSync(() => onChange(removeGuest(change, rank)))
+                someoneElse.current?.focus()
+              }}
+            >
               {guest.name}
+              <Croix className="size-4" />
             </Button>
           </li>
         ))}
         {!full && (
           <li>
-            <Button size="petit" variant="blanc" pause={busy} onClick={() => setAdding(true)}>
+            <Button ref={someoneElse} size="petit" variant="blanc" pause={busy} onClick={() => setAdding(true)}>
               <Plus className="size-5" />
               {texts.someoneElse}
             </Button>
