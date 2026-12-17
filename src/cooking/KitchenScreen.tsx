@@ -58,14 +58,14 @@ const MORE =
  * une pour chacun, chacune avec son « Fait » (lue de la cuisine de son cuisinier). « … » dit aussi « Je m'en vais », qu'un autre
  * cuisinier s'en va, qu'un appareil est pris ou qu'il est libre (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille
  * ouverte ; et lance un minuteur à la demande (§ 11.3). Sous la bulle, chaque téléphone dit ce qu'un appareil pris fait attendre, et
- * propose de le rallumer ou d'enlever ces recettes. Parti, « Je suis là ! », sous l'avancement, remet qui tient le téléphone en
- * cuisine, sans reprendre une pause. « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la
- * session » et « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que
- * l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19), avec les noms de la session et de ses recettes : sans les
- * prénoms du foyer, qui se liront au retour du réseau, ni « Aider », qui demande le réseau. Ce que l'appareil ne permet pas se dit en
- * bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro, ou mains libres (allumé dans « … », un seul appareil
- * de la session à la fois), pour dire un geste ou poser une question (§ 11.5). Sur PC (§ 15), l'écran posé dans la cuisine est partagé
- * d'office : une colonne par cuisinier, les minuteurs à droite.
+ * propose de le rallumer ou d'enlever ces recettes. Parti, ou laissé hors de l'équipage, « Je suis là ! », sous l'avancement, met
+ * qui tient le téléphone en cuisine, sans reprendre une pause. « Pause », dans « … » aussi, remplace les cartes par la pause,
+ * minuteurs gardés ; « Arrêter la session » et « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6).
+ * Sans réseau, il continue sur ce que l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19), avec les noms de
+ * la session et de ses recettes : sans les prénoms du foyer, qui se liront au retour du réseau, ni « Aider », qui demande le réseau.
+ * Ce que l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro, ou mains
+ * libres (allumé dans « … », un seul appareil de la session à la fois), pour dire un geste ou poser une question (§ 11.5). Sur PC
+ * (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les minuteurs à droite.
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -110,7 +110,6 @@ export function KitchenScreen() {
   const shownAsLines = shared ? [] : kitchen.others.filter((cook) => !isMyGuest(cook))
   // L'offre retirée entre-temps (une étape a repris ailleurs) ferme sa feuille : elle ne se rouvrira pas seule.
   if (finishing && kitchen.forced_finish === null) setFinishing(false)
-  const myAbsentCookId = kitchen.my_absent_cook_id
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
   // Le retour pendant la pause se dit dans la pause : la bulle ne le redit pas.
@@ -150,8 +149,8 @@ export function KitchenScreen() {
         onRemove={gestures.remove}
       />
 
-      {myAbsentCookId !== null && (
-        <Button variant="jaune" busy={gestures.busy} onClick={() => gestures.arriveMyself(myAbsentCookId)}>
+      {myCookId === null && (
+        <Button variant="jaune" busy={gestures.busy} onClick={gestures.arriveMyself}>
           {texts.arrive}
         </Button>
       )}
@@ -689,6 +688,8 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
       return texts.notices.timer(formatDuration(notice.minutes))
     case 'too_many_timers':
       return texts.notices.tooManyTimers
+    case 'crew_full':
+      return texts.notices.crewFull
     case 'voice':
       return notice.phrase
   }
