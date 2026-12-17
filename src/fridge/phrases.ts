@@ -124,7 +124,8 @@ export function portionChorePhrase(chore: PortionChore, today: string): Phrase {
     case 'discard': {
       // Sortie du congélateur, la part se dit décongelée depuis sa sortie ; sinon, périmée depuis sa date.
       const thawedOn = chore.origin === 'taken_out' ? chore.taken_out_on : null
-      return texts.bubble.discard(count, chore.dish_short_name, formatDayMonth(thawedOn ?? chore.due_on), thawedOn !== null)
+      const since = thawedOn ?? chore.due_on
+      return texts.bubble.discard(count, chore.dish_short_name, since === today ? null : formatDayMonth(since), thawedOn !== null)
     }
     case 'ask_eaten':
       return texts.bubble.askEaten(count, chore.dish_short_name, texts.mealOn(formatWeekdayIn(today, chore.meal.day), chore.meal.meal))

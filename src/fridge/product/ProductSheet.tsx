@@ -39,7 +39,7 @@ export function ProductSheet({ productId, label, onLeave }: ProductSheetProps) {
           </button>
         </div>
       ) : sheet.form === null ? (
-        <p className="text-texte">{texts.loading}</p>
+        <p className="text-texte">{sheet.waiting ? texts.offline : texts.loading}</p>
       ) : (
         <ProductContent sheet={sheet} />
       )}
