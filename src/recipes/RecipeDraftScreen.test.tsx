@@ -1517,6 +1517,34 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(sent).toEqual([])
   })
 
+  it('ce qu’on écrit dans une ligne ouverte ne se jette pas sans le demander : « Continuer d’écrire » le garde, « Jeter » ouvre l’autre ligne', async () => {
+    fakeApi(GRATIN)
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(within(ticket()).getByRole('button', { name: 'Ajouter une étape' }))
+    await user.type(field('L’étape'), 'Parsemer de persil.')
+    await user.click(stepButton('Enfourne'))
+    expect(editor()).toHaveAccessibleName('Ajouter une étape')
+    const question = within(editor()).getByRole('group', { name: 'Pas encore enregistré. Je jette ce que tu as écrit\u202f?' })
+    expect(within(question).getByRole('button', { name: 'Continuer d’écrire' })).toHaveFocus()
+
+    await user.click(within(question).getByRole('button', { name: 'Continuer d’écrire' }))
+    expect(within(editor()).queryByRole('group', { name: /^Pas encore enregistré/ })).toBeNull()
+    expect(field('L’étape')).toHaveFocus()
+    expect(field('L’étape')).toHaveValue('Parsemer de persil.')
+
+    await user.click(lineButton('de l’huile'))
+    await user.click(within(editor()).getByRole('button', { name: 'Jeter' }))
+    expect(editor()).toHaveAccessibleName('Corriger «\u00a0de l’huile\u00a0»')
+    expect(field('La ligne')).toHaveFocus()
+
+    await user.click(stepButton('Enfourne'))
+    expect(editor()).toHaveAccessibleName('Corriger l’étape 2')
+    expect(sent).toEqual([])
+  })
+
   it('une étape se corrige : le geste, la durée, la nature, l’appareil et sa température', async () => {
     fakeApi(GRATIN, { ...GRATIN, version: 3 })
     const sent = edits()
