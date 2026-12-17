@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { Week } from '../../api/ressources/week'
 import { fridge } from '../../textes/fridge'
 import { week as texts } from '../../textes/week'
@@ -7,7 +7,7 @@ import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
 import { Button } from '../../ui/Button'
 import { replacementOf } from '../taken/replacement'
 import type { PartTaken } from '../taken/usePartTaken'
-import { proposalNotes } from './phrases'
+import { proposalNotes, type ProposalNote } from './phrases'
 import { hasChoices, type Placement, type PlacementFailure } from './usePlacement'
 
 const LINE_TEXTS = {
@@ -26,12 +26,55 @@ export function PlacementNotes({ placement }: { placement: Placement }) {
       {notes.length > 0 && (
         <ul data-notes className="bloc flex flex-col gap-1 px-3 py-2 text-note">
           {notes.map((note) => (
-            <li key={note}>{note}</li>
+            <Note key={note.text} note={note} />
           ))}
         </ul>
       )}
       <WriteLine placement={placement} />
     </div>
+  )
+}
+
+/** « Non » laisse la phrase seule : le bouton touché s'en va, le focus reste sur la note. */
+function Note({ note }: { note: ProposalNote }) {
+  const [declined, setDeclined] = useState(false)
+  const item = useRef<HTMLLIElement>(null)
+  const freeze = declined ? null : note.freeze
+  return (
+    <li ref={item} tabIndex={-1} className="outline-none">
+      <span>{freeze === null ? note.text : `${note.text} ${texts.placement.freezeQuestion(freeze.count)}`}</span>
+      {freeze !== null && (
+        <span className="mt-1 mb-1 flex flex-wrap gap-2">
+          <FreezeLink dishId={freeze.dish.dish_id} count={freeze.count} toCheck={freeze.freezable === 'check'} size="petit" />
+          <Button
+            variant="blanc"
+            size="petit"
+            onClick={() => {
+              setDeclined(true)
+              item.current?.focus()
+            }}
+          >
+            {texts.placement.dontFreeze}
+          </Button>
+        </span>
+      )}
+    </li>
+  )
+}
+
+/** « Congèle-les » : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9) ; rien ne s'écrit d'ici. */
+function FreezeLink({ dishId, count, toCheck, size }: { dishId: string; count: number; toCheck: boolean; size: 'normal' | 'petit' }) {
+  return (
+    <Link to="/frigo/plat/$dishId" params={{ dishId }} state={{ freezeFree: true }} className={size === 'petit' ? 'bouton bouton--blanc bouton--petit' : 'bouton bouton--blanc'}>
+      {texts.placement.freezeThem(count)}
+      {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
+      {toCheck && (
+        <>
+          {' '}
+          <span className="text-note text-gris">{fridge.toCheck}</span>
+        </>
+      )}
+    </Link>
   )
 }
 
@@ -77,18 +120,7 @@ export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { we
           <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
             {texts.placement.placeThese(bubble.count)}
           </Button>
-          {bubble.freezable !== 'no' && (
-            <Link to="/frigo/plat/$dishId" params={{ dishId: bubble.dish_id }} state={{ freezeFree: true }} className="bouton bouton--blanc">
-              {texts.placement.freezeThem(bubble.count)}
-              {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
-              {bubble.freezable === 'check' && (
-                <>
-                  {' '}
-                  <span className="text-note text-gris">{fridge.toCheck}</span>
-                </>
-              )}
-            </Link>
-          )}
+          {bubble.freezable !== 'no' && <FreezeLink dishId={bubble.dish_id} count={bubble.count} toCheck={bubble.freezable === 'check'} size="normal" />}
         </>
       )}
       {step.kind === 'idle' && bubble.kind === 'uncaught_meals' && (

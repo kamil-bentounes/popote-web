@@ -189,6 +189,9 @@ export const week = {
       return isOne(count) ? `Il reste une part ${ofDish(dish)} ${where}.` : `Il reste ${count} parts ${ofDish(dish)} ${where}.`
     },
     wontLast: (count: number, dish: string) => (isOne(count) ? `Une part ${ofDish(dish)} ne tiendra pas.` : `${count} parts ${ofDish(dish)} ne tiendront pas.`),
+    /** « **2 parts de lasagnes ne tiendront pas.** Je les congèle ? » avec « Congèle-les » et « Non », quand « Congeler » est permis. */
+    freezeQuestion: (count: number) => (isOne(count) ? 'Je la congèle\u202f?' : 'Je les congèle\u202f?'),
+    dontFreeze: 'Non',
     /** La spec écrit « Le gratin ne se congèle pas. » : l'article du plat n'est pas connu (proposé). */
     notFreezable: 'Ce plat ne se congèle pas.',
   },

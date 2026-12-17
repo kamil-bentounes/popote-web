@@ -23,18 +23,24 @@ export function recapPhrase(proposal: PlacementProposal, { today, people }: Week
   )
 }
 
+type WontLast = PlacementProposal['wont_last'][number]
+
+/** Une note de la proposition ; `freeze` : des parts qui ne tiendront pas et que « Congeler » permet, d'où « Je les congèle ? ». */
+export type ProposalNote = { text: string; freeze: WontLast | null }
+
 /**
  * Ce que la proposition dit en plus (§ 5.1) : les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas. Un membre
  * par défaut ne se dit que s'il reçoit une part : sinon, ses soirs ne sont pas remplis.
  */
-export function proposalNotes(proposal: PlacementProposal): string[] {
+export function proposalNotes(proposal: PlacementProposal): ProposalNote[] {
   const served = new Set(proposal.assignments.map((assignment) => assignment.person_id))
+  const said = (text: string): ProposalNote => ({ text, freeze: null })
   return [
-    ...proposal.defaults_for.filter((member) => served.has(member.person_id)).map((member) => texts.placement.defaultsFor(member.first_name)),
-    ...lastingFree(proposal).map((free) => texts.placement.leftFree(free.count, free.dish.short_name, free.state)),
-    ...proposal.wont_last.map(({ count, dish, freezable }) => {
-      const line = texts.placement.wontLast(count, dish.short_name)
-      return freezable === 'no' ? `${line} ${texts.placement.notFreezable}` : line
+    ...proposal.defaults_for.filter((member) => served.has(member.person_id)).map((member) => said(texts.placement.defaultsFor(member.first_name))),
+    ...lastingFree(proposal).map((free) => said(texts.placement.leftFree(free.count, free.dish.short_name, free.state))),
+    ...proposal.wont_last.map((wont) => {
+      const line = texts.placement.wontLast(wont.count, wont.dish.short_name)
+      return wont.freezable === 'no' ? said(`${line} ${texts.placement.notFreezable}`) : { text: line, freeze: wont }
     }),
   ]
 }
