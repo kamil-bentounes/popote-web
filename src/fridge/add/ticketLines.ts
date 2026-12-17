@@ -132,10 +132,15 @@ export const photoLinesOf = (items: readonly PhotoRecapProduct[]): NewLine[] =>
     alreadyThere: item.already_there,
   }))
 
-/** Un nombre écrit à la française (« 1,5 ») ; `null` si ce n'en est pas un. */
+// Les milliers se séparent d'une espace, simple, insécable ou fine insécable (celle que l'appli écrit elle-même : « 1 000 »).
+const FRENCH_NUMBER = /^(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d+))?$/
+
+/** Un nombre écrit à la française (« 1,5 », « 1 000 ») ; `null` si ce n'en est pas un. */
 export function numberOf(text: string): number | null {
-  const trimmed = text.trim().replace(',', '.')
-  return /^\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : null
+  const match = FRENCH_NUMBER.exec(text.trim())
+  if (match === null) return null
+  const [, whole, decimals] = match
+  return Number(`${whole!.replace(/\D/g, '')}.${decimals ?? '0'}`)
 }
 
 const within = (value: number | null, min: number, max: number) => value !== null && value >= min && value <= max
