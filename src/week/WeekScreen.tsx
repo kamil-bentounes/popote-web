@@ -12,6 +12,7 @@ import { Fleche } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
@@ -115,6 +116,8 @@ export function WeekScreen() {
     flushSync(stopMove)
     document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(moving.day, moving.meal.meal, moving.entry.key))}"]`)?.focus()
   }, [moving, stopMove])
+  // Le retour arrière ferme depuis un effet, où `flushSync` ne peut rien : la ligne redevient un bouton, puis prend le focus.
+  useBackCloses('move', moving !== null, () => queueMicrotask(cancelMove))
   const { grab, carrying, over, carriedCardRef } = useCardDrag({ moving: moving !== null, pickUp: mealChange.pickUp, putBack: cancelMove })
 
   // Le repas changé : le focus va à la ligne de ceux que le changement touche ; sans elle (« Moi seulement » la cache, le repas est
