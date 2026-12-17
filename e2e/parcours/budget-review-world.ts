@@ -307,7 +307,7 @@ export class ReviewWorld {
       proposer: { first_name: this.ruleProposal.author.firstName, is_me: this.ruleProposal.author === me },
       rule: this.ruleProposal.rule,
     }
-    return { leftover: this.seenQuestion(me), rule: this.rule, rule_proposal: ruleProposal, untaken_to_cushion: null }
+    return { leftover: this.seenQuestion(me), rule: this.rule, rule_proposal: ruleProposal, rule_refusal: null, untaken_to_cushion: null }
   }
 
   /** La proposition, sur le reste ou sur sa règle, à laquelle `me` doit répondre. */

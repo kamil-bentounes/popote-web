@@ -325,19 +325,36 @@ describe('« J’ai fini » (§ 9.5)', () => {
     expect(bubbleText()).not.toBe('Cette ligne vient de changer. Regarde, et réessaie.')
   })
 
-  it('« Je repasserai », puis « Non, j’en ai » à la dernière question : le focus revient à « J’ai fini », qui les a posées', async () => {
+  it('« Enlève-les », puis « Non, j’en ai » à la dernière question : le focus revient à « J’ai fini », qui les a posées', async () => {
     const onions = { ...ONIONS, needs: [need(1)] }
     fakeShopping(server, shoppingList({ produce: [SPINACH, onions, MILK] }), { matters: ['food:epinards', 'food:oignons'] })
     fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes'), retained(2, 'Curry')] })])
     const { user } = await opens()
     await user.click(finish())
-    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 3.' })).getByRole('button', { name: 'Je repasserai' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 3.' })).getByRole('button', { name: 'Enlève-les' }))
 
     await user.click(within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' })).getByRole('button', { name: 'Non, j’en ai' }))
     await user.click(within(await screen.findByRole('dialog', { name: 'Sans oignons, pas de curry.' })).getByRole('button', { name: 'Non, j’en ai' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     await waitFor(() => expect(finish()).toHaveFocus())
+  })
+
+  // § 9.4 : « Je repasserai », la ligne reste à prendre, marquée « à reprendre », et la session ne devient pas prête. Demander d'enlever
+  // la recette, avec « Non, j'en ai » pour seul autre choix, mettait dans « Déjà chez toi » ce qu'on comptait aller chercher.
+  it('« Je repasserai » avec des ingrédients qui comptent : aucune question, ils restent « à reprendre » et la session attend', async () => {
+    const onions = { ...ONIONS, needs: [need(1)] }
+    const shop = fakeShopping(server, shoppingList({ produce: [SPINACH, onions, MILK] }), { matters: ['food:epinards', 'food:oignons'] })
+    const cooking = fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes'), retained(2, 'Curry')] })])
+    const { user } = await opens()
+    await user.click(finish())
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 3.' })).getByRole('button', { name: 'Je repasserai' }))
+
+    await waitFor(() => expect(bubbleText()).toBe('Noté, tu repasseras. 3 articles restent à reprendre.'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(lineText('Oignons')).toContain('à reprendre')
+    expect(shop.writes.map((write) => write.body)).toEqual([{ mode: 'keep_them' }])
+    expect(cooking.writes).toEqual([])
   })
 
   it('deux sessions en courses : « J’ai fini » vaut pour chacune, sous sa clé', async () => {

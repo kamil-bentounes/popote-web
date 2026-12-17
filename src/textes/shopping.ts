@@ -55,6 +55,11 @@ export const shopping = {
       strong: 'On peut cuisiner\u202f!',
       after: left === 0 ? '' : ` ${left} ${isOne(left) ? 'article reste' : 'articles restent'} sur ta liste.`,
     }),
+    /** Proposé : « Je repasserai » quand des ingrédients qui comptent restent ; la session attend (§ 9.4). */
+    kept: (left: number): Phrase => ({
+      strong: 'Noté, tu repasseras.',
+      after: ` ${left} ${isOne(left) ? 'article reste' : 'articles restent'} à reprendre.`,
+    }),
     /** Proposé, sur le modèle de « Cette ligne vient de changer. » : le remplaçant n'est plus sûr (une allergie dite entre-temps). */
     substituteRefused: { strong: 'Ce remplaçant ne va plus.', after: ' Regarde, et réessaie.' } satisfies Phrase,
     /** « Remplacer » quand Popote a atteint sa limite du jour (§ 4.7). */

@@ -13,6 +13,7 @@ describe('la phrase de la tuile Semaine (§ 4.5)', () => {
     ['deux repas ou plus après celui du moment, le premier demain', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'curry' }] }, 'Demain\u202f: chili, puis curry'],
     ['seuls les deux premiers sont cités', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-15', meal: 'dinner', kind: 'portion', short_name: 'curry' }, { day: '2026-11-16', meal: 'dinner', kind: 'portion', short_name: 'dahl' }] }, 'Demain\u202f: chili, puis curry'],
     ['un seul', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'chili' }] }, 'Demain\u202f: chili'],
+    ['les deux prochains sont le même plat : il se dit une fois', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'blanquette' }, { day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'blanquette' }] }, 'Demain\u202f: blanquette'],
     [
       'les noms perdent leur majuscule au milieu de la phrase, un sigle la garde',
       { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'Soupe de potiron' }, { day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'BLT' }] },

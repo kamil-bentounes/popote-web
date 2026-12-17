@@ -165,6 +165,14 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(within(tokenList()).getAllByRole('listitem')[1]!.querySelector('svg')).not.toBeNull()
   })
 
+  it('le jeton d’une part prévue aujourd’hui, demain ou hier le dit ainsi, comme la semaine : un nom de jour se lirait la semaine prochaine', async () => {
+    const plannedOn = (day: string, meal: 'lunch' | 'dinner') => dishPortion({ for_person_id: SAM, planned_on: { day, meal, person_id: SAM, slot_version: 1 } })
+    await opensCurry('/frigo', curryDetail({ portions: [plannedOn('2026-11-15', 'dinner'), plannedOn('2026-11-16', 'lunch'), plannedOn('2026-11-14', 'dinner'), plannedOn('2026-11-18', 'lunch')] }))
+    await within(sheet()).findByRole('list', { name: texts.dish.portions })
+
+    expect(tokens().map((token) => token.replace(/^.*, /, ''))).toEqual(['prévue ce soir', 'prévue demain midi', 'prévue hier soir', 'prévue mercredi midi'])
+  })
+
   it('une part dressée pour un membre sans prénom le dit, sans initiale', async () => {
     serveur.use(http.get(`${API}/household`, () => HttpResponse.json({ ...HOUSEHOLD, members: [HOUSEHOLD.members[0], { ...HOUSEHOLD.members[1], first_name: null }] })))
     await opensCurry('/frigo', curryDetail({ portions: [dishPortion({ for_person_id: LEA })] }))
@@ -362,9 +370,13 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
   type Answer = () => Response | Promise<Response>
 
-  /** Ce que l'API reçoit et répond : les parts qu'un geste prendrait, le geste (la fiche relue après lui), son annulation. */
-  function gestureApi(options: { selection?: (count: number) => DishPortion[]; gesture?: Answer; cancellation?: Answer } = {}) {
+  /**
+   * Ce que l'API reçoit et répond : les parts qu'un geste prendrait, l'aperçu d'une correction du jour de cuisson, le geste (la fiche
+   * relue après lui), son annulation.
+   */
+  function gestureApi(options: { selection?: (count: number) => DishPortion[]; preview?: (cookedOn: string) => Response | Promise<Response>; gesture?: Answer; cancellation?: Answer } = {}) {
     const selections: string[] = []
+    const previews: { cookedOn: string; portionIds: string[] }[] = []
     const sent: { route: string; key: string | null; body: Record<string, unknown> }[] = []
     const cancellations: { gestureId: string; key: string | null }[] = []
     serveur.use(
@@ -373,6 +385,12 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
         const count = Number(query.get('count'))
         selections.push(`${query.get('gesture')} ${count}`)
         return HttpResponse.json({ portions: chosen(...(options.selection?.(count) ?? [MINE, HERS].slice(0, count))) })
+      }),
+      http.get(`${API}/dishes/:dishId/correction-preview`, ({ request }) => {
+        const query = new URL(request.url).searchParams
+        const cookedOn = String(query.get('cooked_on'))
+        previews.push({ cookedOn, portionIds: query.getAll('portion_id') })
+        return options.preview?.(cookedOn) ?? HttpResponse.json({ released_meals: [] })
       }),
       http.post(`${API}/dishes/:dishId/:route`, async ({ request, params }) => {
         sent.push({ route: String(params.route), key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
@@ -386,7 +404,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
         )
       }),
     )
-    return { selections, sent, cancellations }
+    return { selections, previews, sent, cancellations }
   }
 
   const gestures = texts.gestures
@@ -1320,11 +1338,13 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       expect(await within(sheet()).findByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'true')
       expect(api.selections).toEqual(['correct 2'])
       expect(chips('Cuisinées quel jour\u202f?')).toEqual(['samedi 14', 'vendredi 13', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
-      // Rien ne part tant qu'aucun jour n'est choisi.
+      // Rien ne part tant qu'aucun jour n'est choisi, pas même l'aperçu.
       await user.click(button('Corriger 2 parts'))
       expect(api.sent).toEqual([])
+      expect(api.previews).toEqual([])
 
       await user.click(button('vendredi 13'))
+      await waitFor(() => expect(api.previews).toEqual([{ cookedOn: '2026-11-13', portionIds: [MINE.portion_id, HERS.portion_id] }]))
       expect(chips('Cuisinées quel jour\u202f?')).toEqual(['samedi 14', 'vendredi 13 ✓', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
       // Changer le nombre garde le jour choisi.
       await user.click(button(gestures.less))
@@ -1343,19 +1363,91 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       expect(said()).toBe('')
     })
 
-    it('un jour de cuisson qui rend une part prévue déjà à jeter : la fiche dit le repas qu’elle quitte (§ 4.2, § 9)', async () => {
+    it('un jour de cuisson qui rend une part prévue déjà à jeter : la fiche dit avant, puis après, le repas qu’elle quitte (§ 4.2, § 9)', async () => {
       const left = { day: '2026-11-17', meal: 'dinner', person_id: LEA } satisfies ReleasedMeal
-      correctionApi({
+      const api = correctionApi({
         selection: () => [PLANNED],
+        preview: (cookedOn) => HttpResponse.json({ released_meals: cookedOn === '2026-11-09' ? [left] : [] }),
         gesture: () => HttpResponse.json({ dish: curryDetail({ portions: [MINE] }), week_patch: {}, released_meals: [left] }),
       })
       const { user } = await opensWith(PLANNED, MINE)
 
       await corrects(user, 'Le jour de cuisson')
       await user.click(await within(sheet()).findByRole('button', { name: 'lundi 9' }))
+
+      expect(await within(sheet()).findByText('Je la retire du mardi soir de Léa.')).toBeInTheDocument()
+      expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'false')
+      // Un jour qui ne la rend pas à jeter avant son repas ne dit plus rien.
+      await user.click(button('samedi 14'))
+      await waitFor(() => expect(api.previews.map(({ cookedOn }) => cookedOn)).toEqual(['2026-11-09', '2026-11-14']))
+      await waitFor(() => expect(within(sheet()).queryByText('Je la retire du mardi soir de Léa.')).toBeNull())
+      await user.click(button('lundi 9'))
+      await within(sheet()).findByText('Je la retire du mardi soir de Léa.')
       await user.click(button('Corriger 1 part'))
 
       await waitFor(() => expect(said()).toBe('C’est corrigé. Je la retire du mardi soir de Léa.'))
+      expect(api.previews.every(({ portionIds }) => portionIds.join() === PLANNED.portion_id)).toBe(true)
+    })
+
+    it('tant que l’aperçu du jour choisi n’est pas lu, la correction attend : elle ne part pas sans l’avoir dit', async () => {
+      const api = correctionApi({
+        selection: () => [PLANNED],
+        preview: async () => {
+          await delay('infinite')
+          return HttpResponse.json({ released_meals: [] })
+        },
+      })
+      const { user } = await opensWith(PLANNED, MINE)
+      await corrects(user, 'Le jour de cuisson')
+
+      await user.click(await within(sheet()).findByRole('button', { name: 'lundi 9' }))
+      await waitFor(() => expect(api.previews).toHaveLength(1))
+      await user.click(button('Corriger 1 part'))
+
+      expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'true')
+      expect(api.sent).toEqual([])
+    })
+
+    it.each([
+      ['refusé (le serveur refusera aussi la correction)', () => problem(422)],
+      ['en panne', () => problem(500)],
+    ])('un aperçu %s ne bloque pas la correction : elle part, et dit après ce qu’elle a vidé', async (_case, preview) => {
+      const left = { day: '2026-11-17', meal: 'dinner', person_id: LEA } satisfies ReleasedMeal
+      const api = correctionApi({
+        selection: () => [PLANNED],
+        preview,
+        gesture: () => HttpResponse.json({ dish: curryDetail({ portions: [MINE] }), week_patch: {}, released_meals: [left] }),
+      })
+      const { user } = await opensWith(PLANNED, MINE)
+      await corrects(user, 'Le jour de cuisson')
+      await user.click(await within(sheet()).findByRole('button', { name: 'lundi 9' }))
+      await waitFor(() => expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'false'))
+
+      await user.click(button('Corriger 1 part'))
+
+      await waitFor(() => expect(said()).toBe('C’est corrigé. Je la retire du mardi soir de Léa.'))
+      expect(api.sent).toHaveLength(1)
+    })
+
+    it('hors ligne, l’aperçu ne retient pas la correction : elle attend le réseau comme tout geste, puis dit ce qu’elle a vidé', async () => {
+      const left = { day: '2026-11-17', meal: 'dinner', person_id: LEA } satisfies ReleasedMeal
+      const api = correctionApi({
+        selection: () => [PLANNED],
+        gesture: () => HttpResponse.json({ dish: curryDetail({ portions: [MINE] }), week_patch: {}, released_meals: [left] }),
+      })
+      const { user } = await opensWith(PLANNED, MINE)
+      await corrects(user, 'Le jour de cuisson')
+      await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
+      onlineManager.setOnline(false)
+
+      await user.click(button('lundi 9'))
+      await user.click(button('Corriger 1 part'))
+
+      expect(await within(sheet()).findByText(gestures.write.pending)).toBeInTheDocument()
+      expect(api.previews).toEqual([])
+      onlineManager.setOnline(true)
+      await waitFor(() => expect(said()).toBe('C’est corrigé. Je la retire du mardi soir de Léa.'))
+      expect(api.sent).toHaveLength(1)
     })
 
     it.each([

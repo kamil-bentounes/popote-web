@@ -153,7 +153,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
       await untilSaid(headline)
     }
     // « + Quelqu'un d'autre » parti, le focus va à celle qu'il a ajoutée.
-    expect(screen.getByRole('button', { name: 'Zoé', pressed: true })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Retirer Zoé' })).toHaveFocus()
     expect(screen.queryByRole('button', { name: 'Quelqu’un d’autre' })).not.toBeInTheDocument()
     expect(screen.getByText('Quatre cuisiniers au plus.')).toBeInTheDocument()
     expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({
@@ -200,6 +200,52 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await untilSaid('1 h 35 à 3')
     expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({
       cooks: [{ person_id: SAM.id }, { name: 'Tom' }, { name: 'Léa' }],
+    })
+  })
+
+  it('le membre allumé après un invité de son prénom en prend la place, même à quatre', async () => {
+    const { api, user } = open()
+    await card('Sam')
+    await user.click(screen.getByRole('button', { name: 'Léa', pressed: true }))
+    for (const name of ['Tom', 'Zoé', 'lea']) {
+      await user.click(screen.getByRole('button', { name: 'Quelqu’un d’autre' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
+      await user.type(within(sheet).getByRole('textbox', { name: 'Son prénom' }), name)
+      await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Léa', pressed: false }))
+    expect(screen.getByRole('button', { name: 'Léa', pressed: true })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retirer lea' })).not.toBeInTheDocument()
+    await user.click(prepare())
+    await untilSaid('1 h 30 à 4')
+    expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({
+      cooks: [{ person_id: SAM.id }, { person_id: LEA.id }, { name: 'Tom' }, { name: 'Zoé' }],
+    })
+  })
+
+  it('la pastille d’un invité dit qu’elle le retire, et le focus va ensuite à « Quelqu’un d’autre »', async () => {
+    const { api, user } = open()
+    await card('Sam')
+    for (const name of ['Tom', 'Zoé']) {
+      await user.click(screen.getByRole('button', { name: 'Quelqu’un d’autre' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
+      await user.type(within(sheet).getByRole('textbox', { name: 'Son prénom' }), name)
+      await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    expect(screen.queryByRole('button', { name: 'Quelqu’un d’autre' })).not.toBeInTheDocument()
+    const tom = screen.getByRole('button', { name: 'Retirer Tom' })
+    expect(tom).not.toHaveAttribute('aria-pressed')
+
+    await user.click(tom)
+    expect(screen.queryByRole('button', { name: 'Retirer Tom' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quelqu’un d’autre' })).toHaveFocus()
+    await user.click(prepare())
+    await untilSaid('1 h 35 à 3')
+    expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({
+      cooks: [{ person_id: SAM.id }, { person_id: LEA.id }, { name: 'Zoé' }],
     })
   })
 
@@ -390,7 +436,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     api.pose({ cooks: [{ person_id: SAM.id }, { name: 'Tom' }], appliances: crew().appliances })
     await user.click(prepare())
     await untilSaid('Le menu ou les cuisiniers viennent de changer : voici ce qui est posé.')
-    expect(await screen.findByRole('button', { name: 'Tom', pressed: true })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Retirer Tom' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Léa', pressed: false })).toBeInTheDocument()
     expect(planOf(api.writes)).toEqual([])
   })

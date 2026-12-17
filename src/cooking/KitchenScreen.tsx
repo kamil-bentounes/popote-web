@@ -520,7 +520,8 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
 
 /**
  * Un autre cuisinier à l'écran : un cuisinier sans compte ajouté sur ce téléphone, ou un autre membre sur l'écran partagé. Sa cuisine se
- * relit comme la nôtre ; tant qu'elle ne se lit pas (ou que l'API la refuse), sa carte vient des autres, sans « Fait ».
+ * relit comme la nôtre ; tant qu'elle ne se lit pas (ou que l'API la refuse), sa carte vient des autres, sans « Fait ». Celle d'un
+ * cuisinier sans compte ajouté par l'autre membre ne se demande pas : l'API la refuse toujours.
  */
 function OtherCookSlot({
   id,
@@ -529,7 +530,7 @@ function OtherCookSlot({
   recipes,
   gestures,
 }: { id: string; cook: OtherCook; name: string } & Pick<CookSlotProps, 'recipes' | 'gestures'>) {
-  const own = useQuery(kitchenOptions(id, cook.cook_id))
+  const own = useQuery({ ...kitchenOptions(id, cook.cook_id), enabled: cook.person_id !== null || isMyGuest(cook) })
   if (own.data === undefined) return <SharedCard owner={name} card={cook.current} />
   return (
     <CookSlot

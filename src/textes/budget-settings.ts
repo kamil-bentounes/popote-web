@@ -175,6 +175,7 @@ export const budgetSettings = {
     refused: (name: string, what: string | null): Phrase => ({ strong: `${name} a dit non`, after: what === null ? '.' : ` pour ${what}.` }),
     myIncome: (amount: string) => `ton revenu à ${amount}`,
     shareRule: (rule: string) => `le partage «\u202f${rule}\u202f»`,
+    leftoverRule: (choice: string) => `le reste «\u202f${choice}\u202f»`,
     charge: (label: string, amount: string | null) => `la charge «\u202f${label}\u202f»${amount === null ? '' : ` à ${amount}`}`,
     newCharge: (label: string) => `la nouvelle charge «\u202f${label}\u202f»`,
     removedCharge: (label: string) => `retirer «\u202f${label}\u202f»`,

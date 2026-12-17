@@ -73,6 +73,8 @@ export const plan = {
   me: 'Moi',
   otherPerson: 'L’autre personne',
   someoneElse: 'Quelqu’un d’autre',
+  /** Proposé : la pastille d'un invité, qui le retire. */
+  removeGuest: (name: string) => `Retirer ${name}`,
   /** Proposé : la feuille de « + Quelqu'un d'autre ». */
   guest: {
     title: 'Quelqu’un d’autre',

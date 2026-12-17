@@ -138,6 +138,7 @@ export async function simuleLApi(context: BrowserContext) {
       const relue = { ...CURRY, portions: CURRY.portions.map((portion) => (prises.has(portion.portion_id) ? sortie(portion) : portion)) }
       return route.fulfill({ status: 201, json: { outcome: 'done', gesture_id: GESTE, undo_until: '2026-11-15T19:00:30Z', dish: relue, week_patch: {}, released_meals: [], offers: [] } })
     }
+    if (chemin === `${fiche}/correction-preview`) return route.fulfill({ json: { released_meals: [] } })
     if (chemin === `${fiche}/corrections` && route.request().method() === 'POST') {
       const { cooked_on } = route.request().postDataJSON() as { cooked_on: string }
       return route.fulfill({ json: { dish: { ...CURRY, dish: { ...CURRY.dish, cooked_on } }, released_meals: [], week_patch: {} } })

@@ -334,6 +334,19 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(grid.children).toHaveLength(2)
   })
 
+  it('sur l’écran partagé, l’invité de l’autre membre a sa carte, sans que sa cuisine soit demandée : l’API la refuserait', async () => {
+    setViewport(DESKTOP)
+    const hisGuest: OtherCook = { cook_id: TOM, person_id: null, display_name: null, current: { step_id: 't1', label_code: null, text: 'Lave la salade.' } }
+    const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [hisGuest] }) } })
+    await gesture('Émince 3 oignons.')
+
+    const his = await cardOf('Lave la salade.')
+    expect(within(his).getByText('À quelqu’un')).toBeInTheDocument()
+    await nextRead()
+    await nextRead()
+    expect(api.reads.filter((read) => read.cookId === TOM)).toEqual([])
+  })
+
   it('la cuisine finie sur l’autre téléphone mène au rangement dès la relecture suivante', async () => {
     const { api, sessions, routeur } = open({ screens: { me: kitchen({ current: card('c1') }) } })
     await gesture('Émince 3 oignons.')

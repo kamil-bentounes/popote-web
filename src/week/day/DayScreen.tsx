@@ -30,10 +30,13 @@ type Block = Meal | 'rest'
 // Une première lecture qui échoue va à la frontière de la route ; une relecture qui échoue garde ce qui est montré.
 const firstReadOnly = (_error: Error, query: { state: { data: unknown } }) => query.state.data === undefined
 
-/** Le détail d'un jour (§ 6), pour moi ou l'autre membre du foyer : ses jauges, ses trois blocs, et ce qui s'y change encore. */
-export function DayScreen({ date }: { date: string }) {
+/**
+ * Le détail d'un jour (§ 6), pour moi ou l'autre membre du foyer : ses jauges, ses trois blocs, et ce qui s'y change encore. Il s'ouvre
+ * sur `person` (le bilan qu'on lisait) s'il est du foyer, sinon sur moi.
+ */
+export function DayScreen({ date, person }: { date: string; person: string | undefined }) {
   const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
-  const title = useDayTitle(week, date)
+  const title = useDayTitle(week, date, person)
   const titleRef = useRef<HTMLHeadingElement>(null)
   return (
     <Screen className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 p-4">
@@ -46,15 +49,22 @@ export function DayScreen({ date }: { date: string }) {
           {title}
         </h1>
       </header>
-      {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} titleRef={titleRef} />}
+      {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} person={person} titleRef={titleRef} />}
     </Screen>
   )
 }
 
-/** Le titre du jour ; marqué « je ne note pas » (§ 16), il le dit. Il lit mon jour, celui que `DayOf` montre d'abord. */
-function useDayTitle(week: Week | undefined, date: string) {
-  const marked = useQuery({ ...dayOptions(date, week?.me ?? ''), enabled: week !== undefined, select: (read) => read.marked }).data === true
-  const title = formatLongDay(date)
+/** Celui dont le jour s'ouvre : celui que l'adresse nomme s'il est du foyer, sinon moi. */
+const firstShown = (week: Week, person: string | undefined) => (person !== undefined && week.people.some((member) => member.person_id === person) ? person : week.me)
+
+/**
+ * Le titre du jour ; marqué « je ne note pas » (§ 16), il le dit. Il lit le jour que `DayOf` montre d'abord. La semaine est lue avant la
+ * route : sans elle, le jour se dit sans son année.
+ */
+function useDayTitle(week: Week | undefined, date: string, person: string | undefined) {
+  const shown = week === undefined ? '' : firstShown(week, person)
+  const marked = useQuery({ ...dayOptions(date, shown), enabled: week !== undefined, select: (read) => read.marked }).data === true
+  const title = formatLongDay(date, week?.today ?? date)
   return marked ? texts.day.markedTitle(title) : texts.day.title(title)
 }
 
@@ -62,15 +72,15 @@ function useDayTitle(week: Week | undefined, date: string) {
  * Le même détail sur PC (§ 12), en panneau collé à droite par-dessus la grille, qui reste à sa place. `onLeave` part une fois le panneau
  * refermé (son bouton, Échap ou le fond) : c'est la route qui dit où revenir.
  */
-export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void }) {
+export function DayPanel({ date, person, onLeave }: { date: string; person: string | undefined; onLeave: () => void }) {
   const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
   const [open, setOpen] = useState(true)
-  const title = useDayTitle(week, date)
+  const title = useDayTitle(week, date, person)
   const titleRef = useRef<HTMLHeadingElement>(null)
   return (
     <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={title} titleRef={titleRef}>
       <div className="mt-4 flex flex-col gap-4">
-        {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} titleRef={titleRef} />}
+        {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} person={person} titleRef={titleRef} />}
       </div>
       <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
         {texts.backToWeek}
@@ -79,8 +89,8 @@ export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void 
   )
 }
 
-function DayOf({ week, date, titleRef }: { week: Week; date: string; titleRef: RefObject<HTMLHeadingElement | null> }) {
-  const [personId, setPersonId] = useState(week.me)
+function DayOf({ week, date, person, titleRef }: { week: Week; date: string; person: string | undefined; titleRef: RefObject<HTMLHeadingElement | null> }) {
+  const [personId, setPersonId] = useState(() => firstShown(week, person))
   const options = dayOptions(date, personId)
   const read = useQuery({ ...options, throwOnError: firstReadOnly }).data
   const blockIds = useId()

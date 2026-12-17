@@ -171,8 +171,10 @@ export const week = {
     /** Ce qu'un lecteur d'écran lit d'une carte de l'aperçu, pas encore écrite (proposé). */
     proposed: 'proposé',
     weekChanged: { strong: 'La semaine a changé.', after: ' Je refais ma proposition.' },
-    /** Proposé : rien à placer, ou rien qui rentre. */
+    /** Proposé : aucune part à placer. */
     nothing: 'Je n’ai rien à placer.',
+    /** Proposé : des parts, mais aucun repas vide pour elles jusqu'au dernier jour rempli. */
+    noRoom: (until: string) => `Je ne trouve aucun repas vide d’ici ${until}.`,
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',

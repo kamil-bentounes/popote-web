@@ -796,6 +796,14 @@ describe('Le reste du mois', () => {
     expect(leftover()).toHaveFocus()
   })
 
+  it('le « non » de Léa à ma proposition : la ligne le dit, et la règle se change à nouveau', async () => {
+    const { container } = await opens({ leftover: currentLeftover({ rule_refusal: { id: RULE_PROPOSAL, rule: 'cushion' } }) })
+    await waitFor(() => expect(settingText('Le reste du mois')).toContain('Léa a dit non pour le reste « Le garder en coussin ».'))
+    expect(settingText('Le reste du mois')).toContain('On vous le demande chaque mois.')
+    expect(within(leftover()).getByRole('button', { name: 'Le reste du mois' })).toBeInTheDocument()
+    await verifieAxe(container)
+  })
+
   it('celle de Léa : l’écran la dit et mène à l’écran Budget pour répondre ; la règle ne se change pas', async () => {
     const { container } = await opens({ leftover: currentLeftover({ rule_proposal: theirsRule }) })
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('Léa propose « Le déduire ».'))

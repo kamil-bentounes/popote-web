@@ -59,6 +59,7 @@ export const routesProtegees = [
   'GET /api/v1/cooking/state',
   'GET /api/v1/days/{day}',
   'GET /api/v1/dishes/{dish_id}',
+  'GET /api/v1/dishes/{dish_id}/correction-preview',
   'GET /api/v1/dishes/{dish_id}/selections',
   'GET /api/v1/food-references',
   'GET /api/v1/foods',

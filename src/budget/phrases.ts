@@ -1,11 +1,10 @@
 import type { BudgetState } from '../api/ressources/budget'
 import type { LeftoverChoice } from '../api/ressources/budget-leftover'
-import type { Proposal } from '../api/ressources/budget-proposals'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { budgetSettings } from '../textes/budget-settings'
 import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatMonths, formatReadAt, parisHour } from './calendar'
-import { proposalDetailPhrase, refusedChange, type ProposalDetail } from './proposalChanges'
+import { proposalDetailPhrase, type ProposalDetail } from './proposalChanges'
 
 // L'API choisit la situation de la bulle et l'état de la tuile (B1) ; ici, on ne fait que les écrire. Aucun tri, aucun calcul.
 
@@ -16,9 +15,9 @@ const unsigned = (cents: number) => formatAmount(Math.abs(cents))
 
 /**
  * `proposal` : la proposition que la bulle attend, lue en entier (`usePendingProposal`) ; sans elle, la bulle n'en dit que l'auteur.
- * `refused` : ma proposition que l'autre a refusée (`useRefusedProposal`) ; sans elle, la bulle dit seulement qui a dit non.
+ * `refused` : ce que l'autre a refusé dans ma proposition (`useRefusedChange`) ; sans lui, la bulle dit seulement qui a dit non.
  */
-export function bubblePhrase(state: BudgetState, myName: string | null, proposal?: ProposalDetail, refused?: Proposal): Phrase | null {
+export function bubblePhrase(state: BudgetState, myName: string | null, proposal?: ProposalDetail, refused: string | null = null): Phrase | null {
   const bubble = state.bubble
   if (bubble === null) return null
   const partner = nameOf(state.partner)
@@ -37,7 +36,7 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
     case 'plan_change_to_answer':
       return proposalPhrase(state, proposal)
     case 'proposal_refused':
-      return budgetSettings.proposal.refused(partner, refused ? refusedChange(refused) : null)
+      return budgetSettings.proposal.refused(partner, refused)
     case 'month_review':
       return texts.bubble.monthReview(formatMonth(bubble.month ?? state.month))
     case 'transfer_due':

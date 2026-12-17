@@ -444,19 +444,29 @@ export class FridgeWorld {
     for (const portion of portions) this.change(portion, { place: 'fridge', taken_out_on: this.today, due_on: this.day(1) })
   }
 
-  /** Une autre cuisson décale la date de chaque part d'autant. */
-  /** Une part que le nouveau jour de cuisson rend déjà à jeter pour son repas le quitte (§ 4.2), et la réponse le dit. */
-  private recook(dishId: string, portions: readonly Portion[], cooked_on: string): Schemas['ReleasedMeal'][] {
-    const dish = this.dish(dishId)
-    const shift = daysBetween(dish.cooked_on, cooked_on)
-    dish.cooked_on = cooked_on
-    return portions.flatMap((portion) => {
+  /**
+   * Une autre cuisson décale la date de chaque part d'autant ; une part qu'elle rend déjà à jeter pour son repas le quitte (§ 4.2).
+   * L'aperçu le dit sans rien changer (§ 9).
+   */
+  private recooked(dishId: string, portions: readonly Portion[], cooked_on: string) {
+    const shift = daysBetween(this.dish(dishId).cooked_on, cooked_on)
+    return portions.map((portion) => {
       const due_on = addDays(portion.due_on, shift)
-      const expired = portion.planned_on !== null && portion.planned_on.day >= due_on
-      const released = expired ? this.released([portion]) : []
-      this.change(portion, expired ? { due_on, planned_on: null } : { due_on })
-      return released
+      return { portion, due_on, expired: portion.planned_on !== null && portion.planned_on.day >= due_on }
     })
+  }
+
+  private correctionPreview(dishId: string, portionIds: readonly string[], cooked_on: string): Schemas['CorrectionPreview'] {
+    const recooked = this.recooked(dishId, portionIds.flatMap((id) => this.find(id) ?? []), cooked_on)
+    return { released_meals: this.released(recooked.flatMap(({ portion, expired }) => (expired ? [portion] : []))) }
+  }
+
+  private recook(dishId: string, portions: readonly Portion[], cooked_on: string): Schemas['ReleasedMeal'][] {
+    const recooked = this.recooked(dishId, portions, cooked_on)
+    const released = this.released(recooked.flatMap(({ portion, expired }) => (expired ? [portion] : [])))
+    this.dish(dishId).cooked_on = cooked_on
+    for (const { portion, due_on, expired } of recooked) this.change(portion, expired ? { due_on, planned_on: null } : { due_on })
+    return released
   }
 
   private cancelGesture(gestureId: string) {
@@ -550,6 +560,8 @@ export class FridgeWorld {
     if (path === '/me/catch-up') return { meals: [] }
     const selections = /^\/dishes\/([^/]+)\/selections$/.exec(path)
     if (selections !== null) return this.selections(selections[1]!, query.get('gesture') as GestureName, Number(query.get('count')))
+    const preview = /^\/dishes\/([^/]+)\/correction-preview$/.exec(path)
+    if (preview !== null) return this.correctionPreview(preview[1]!, query.getAll('portion_id'), query.get('cooked_on')!)
     const dish = /^\/dishes\/([^/]+)$/.exec(path)
     if (dish !== null) return this.detail(dish[1]!) ?? undefined
     return undefined

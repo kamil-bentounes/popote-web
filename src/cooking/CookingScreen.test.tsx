@@ -128,7 +128,7 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
       fakeCooking(server, [session(1, { state: 'menu' })], { bubble: { situation: 'menu', session_id: sessionId(1), servings: 4, target: 10 } })
       const { user, routeur } = await opens()
       await user.click(screen.getByRole('button', { name: 'Nouvelle session' }))
-      const question = await dialog('Tu as déjà un menu en cours.')
+      const question = await dialog('Un menu est déjà en cours.')
       expect(question).toHaveTextContent('Je le reprends, ou j’en ouvre un autre ?')
       expect(within(question).getByRole('link', { name: 'Je le reprends' }).getAttribute('href')).toBe(`/cuisiner/session/${sessionId(1)}/menu`)
       await user.click(within(question).getByRole('link', { name: 'J’en ouvre un autre' }))
