@@ -375,8 +375,8 @@ export const week = {
     nothing: 'Rien de noté.',
     /** Un bloc d'un jour à venir, sans ligne ni plat : comme la carte de la semaine. */
     nothingPlanned: 'Rien de prévu.',
-    /** Proposé : un repas sans ligne qui a son plat prévu (§ 6 : un jour à venir n'a que ses repas prévus). */
-    planned: (dish: string) => `Prévu\u202f: ${dish}`,
+    /** Proposé : un repas sans ligne qui a son plat prévu (§ 6 : un jour à venir n'a que ses repas prévus), et l'état de sa part. */
+    planned: (dish: string, state: string | null = null) => `Prévu\u202f: ${dish}${state === null ? '' : `, ${state}`}`,
     /** « 150 g », « 1 pot », « 3 pots » : l'unité de l'aliment s'accorde, pas les grammes. */
     quantity: (amount: number, unit: string) => `${number.format(amount)} ${unit === 'g' || isOne(amount) ? unit : pluralOf(unit)}`,
     values: (kcal: number, protein: number) => `${number.format(kcal)} kcal · ${number.format(protein)} g de protéines`,

@@ -9,6 +9,7 @@ import type { Day, DayLine, LineChanged, LineRemoved, MealPatch } from '../../ap
 import type { DishDetail } from '../../api/ressources/dish'
 import type { FridgeDish } from '../../api/ressources/fridge'
 import type { MealEntryCancelled, NewMealEntry } from '../../api/ressources/today'
+import type { Week } from '../../api/ressources/week'
 import { estCleIdempotence } from '../../api/idempotence'
 import { etats } from '../../textes/etats'
 import { today as todayTexts } from '../../textes/today'
@@ -137,13 +138,14 @@ function dayApi(
     change?: (body: LineChange) => Response
     remove?: () => Response
     cards?: readonly CatchUpCard[]
+    week?: Week
   } = {},
 ) {
   const { days = { [SAM]: [dayRead()] } } = options
   const reads: URL[] = []
   const sent: Sent[] = []
   serveur.use(
-    http.get(`${API}/me/week`, () => HttpResponse.json(week())),
+    http.get(`${API}/me/week`, () => HttpResponse.json(options.week ?? week())),
     http.get(`${API}/days/:day`, ({ request }) => {
       const url = new URL(request.url)
       reads.push(url)
@@ -436,6 +438,44 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(within(block('Soir')).getByText(plain(texts.day.planned('Resto')))).toBeVisible()
     expect(within(block('Midi')).queryByText(texts.day.nothing)).toBeNull()
     expect(within(block('Midi')).queryByRole('link', { name: texts.day.planMeal })).toBeNull()
+  })
+
+  it('la part prévue dit son état comme la carte de la semaine : « encore congelée », « à sortir ce soir »', async () => {
+    const tomorrow = day(1)
+    const curry = portion('curry')
+    const planned = { lunch: mealBlock({ state: 'planned', plan: curry }), dinner: mealBlock({ state: 'planned', plan: other('Resto') }), rest: { lines: [] } }
+    const frozen = week({
+      meals: {
+        1: {
+          lunch: [{ people: [SAM], state: 'planned', plan: curry, label: { code: 'to_take_out', day: day(0) } }],
+          dinner: [{ people: [SAM], state: 'planned', plan: other('Resto') }],
+        },
+      },
+    })
+    dayApi({ week: frozen, days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: planned })] } })
+    await opens(tomorrow, 'Lundi 16 novembre')
+
+    expect(within(block('Midi')).getByText('Prévu : curry, à sortir ce soir')).toBeVisible()
+    expect(within(block('Soir')).getByText(plain(texts.day.planned('Resto')))).toBeVisible()
+  })
+
+  it('« encore congelée » sur le soir d’aujourd’hui, et sur ma seule case quand l’autre mange autre chose', async () => {
+    const soup = portion('soupe')
+    const planned = { lunch: mealBlock(), dinner: mealBlock({ state: 'planned', plan: soup }), rest: { lines: [] } }
+    const frozen = week({
+      meals: {
+        0: {
+          dinner: [
+            { people: [LEA], state: 'planned', plan: portion('quiche', { dish_id: '00000000-0000-4000-8000-0000000000d9' }) },
+            { people: [SAM], state: 'planned', plan: soup, label: { code: 'still_frozen' } },
+          ],
+        },
+      },
+    })
+    dayApi({ week: frozen, days: { [SAM]: [dayRead({ day: day(0), blocks: planned })] } })
+    await opens(day(0), 'Dimanche 15 novembre')
+
+    expect(within(block('Soir')).getByText('Prévu : soupe, encore congelée')).toBeVisible()
   })
 
   it('au-delà de 7 jours, tout se lit et rien ne se change', async () => {

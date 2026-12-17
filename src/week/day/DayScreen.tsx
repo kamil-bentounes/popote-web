@@ -18,7 +18,7 @@ import { EatMore } from '../eat-more/EatMore'
 import { momentIn, restIn } from '../meal/phrases'
 import { SaySheet } from '../meal/SaySheet'
 import { WriteLine } from '../meal/WriteLine'
-import { planName } from '../phrases'
+import { labelText, planName } from '../phrases'
 import { PersonToggle } from '../Toggle'
 import { EstimateSheet } from './EstimateSheet'
 import { isEditable, LineSheet } from './LineSheet'
@@ -246,6 +246,17 @@ const blockHeadingId = (blockIds: string, block: Block) => `${blockIds}-${block}
 /** La part prévue au repas : ce qu'on dit avoir mangé la remplace (§ 5.5). */
 const plannedPortion = (slot: Day['blocks'][Meal]['meal']) => (slot.plan?.kind === 'portion' ? slot.plan.portion_id : null)
 
+/** L'état de la part prévue, que le jour ne lit pas : celui de la carte de la semaine (« encore congelée », « à sortir ce soir »). */
+function plannedState(week: Week, read: Day, meal: Meal): string | null {
+  const plan = read.blocks[meal].meal.plan
+  if (plan?.kind !== 'portion') return null
+  const card = week.days
+    .find((weekDay) => weekDay.day === read.day)
+    ?.meals.find((weekMeal) => weekMeal.meal === meal)
+    ?.cards.find((candidate) => candidate.kind === 'portion' && candidate.dish_id === plan.dish.dish_id && candidate.person_ids.includes(read.person_id))
+  return card?.label && card.label.code !== 'eaten' ? labelText(card.label, week.today) : null
+}
+
 function DayView({
   read,
   week,
@@ -285,6 +296,7 @@ function DayView({
           block={block}
           headingId={blockHeadingId(blockIds, block)}
           read={read}
+          plannedState={block === 'rest' ? null : plannedState(week, read, block)}
           name={name}
           writable={writable}
           busy={writes.busy}
@@ -335,6 +347,7 @@ function BlockView({
   block,
   headingId,
   read,
+  plannedState,
   name,
   writable,
   busy,
@@ -343,6 +356,7 @@ function BlockView({
   block: Block
   headingId: string
   read: Day
+  plannedState: string | null
   name: string | null
   writable: boolean
   busy: boolean
@@ -365,7 +379,7 @@ function BlockView({
           ))}
         </ul>
       ) : nothingEaten ? null : plan !== null ? (
-        <p className="wrap-anywhere">{texts.day.planned(planName(plan))}</p>
+        <p className="wrap-anywhere">{texts.day.planned(planName(plan), plannedState)}</p>
       ) : (
         <p className="text-note">{read.future ? texts.day.nothingPlanned : texts.day.nothing}</p>
       )}
