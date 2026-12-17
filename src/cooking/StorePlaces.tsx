@@ -11,6 +11,7 @@ const texts = kitchen.storing
 
 export type Place = 'fridge' | 'freezer'
 const PLACES = ['fridge', 'freezer'] as const
+const FRIDGE_ONLY = ['fridge'] as const
 const OTHER: Record<Place, Place> = { fridge: 'freezer', freezer: 'fridge' }
 const ICON = { fridge: Frigo, freezer: Flocon }
 
@@ -27,15 +28,18 @@ interface StorePlacesProps {
   recipeIds: readonly string[]
   titleOf: (recipeId: string) => string
   nameOf: (personId: string) => string
+  /** Faux : cuit il y a plus de deux jours, tout est au frigo, et ses jetons n'en bougent plus. */
+  freezerOffered: boolean
   /** Une barquette de `placements[rank]` passe dans l'autre colonne. */
   onMove: (rank: number, to: Place) => void
 }
 
 /**
  * Les deux colonnes de « Où je les range ? » (§ 12.2) : un jeton par barquette, la couleur de sa recette et l'initiale de sa personne.
- * Un jeton touché, ou glissé sur l'autre colonne, y passe ; le focus le suit, pour qu'un clavier enchaîne les jetons sans se perdre.
+ * Un jeton touché, ou glissé sur l'autre colonne, y passe ; le focus le suit, pour qu'un clavier enchaîne les jetons sans se perdre. Sans
+ * congélateur offert, il ne reste que le frigo, et des jetons qui ne se touchent pas.
  */
-export function StorePlaces({ placements, recipeIds, titleOf, nameOf, onMove }: StorePlacesProps) {
+export function StorePlaces({ placements, recipeIds, titleOf, nameOf, freezerOffered, onMove }: StorePlacesProps) {
   const headings = useId()
   // Un objet neuf par déplacement : le même jeton déplacé deux fois reprend le focus deux fois.
   const [moved, setMoved] = useState<{ rank: number; to: Place } | null>(null)
@@ -49,8 +53,8 @@ export function StorePlaces({ placements, recipeIds, titleOf, nameOf, onMove }: 
   const grab = useTokenDrag(move)
 
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {PLACES.map((place) => {
+    <div className={classes('grid gap-3', freezerOffered && 'grid-cols-2')}>
+      {(freezerOffered ? PLACES : FRIDGE_ONLY).map((place) => {
         const Icon = ICON[place]
         return (
           <div
@@ -70,20 +74,30 @@ export function StorePlaces({ placements, recipeIds, titleOf, nameOf, onMove }: 
                   const name = nameOf(placement.person_id)
                   const count = placement[place]
                   const last = index === count - 1
+                  const look = classes(TOKEN, recipeColor(recipeIds, placement.recipe_id))
                   return (
                     <li key={`${rank}-${index}`}>
-                      <button
-                        type="button"
-                        ref={last && moved?.rank === rank && moved.to === place ? movedToken : undefined}
-                        aria-label={
-                          place === 'fridge' ? texts.toFreezer(title, name, index + 1, count) : texts.toFridge(title, name, index + 1, count)
-                        }
-                        className={classes(TOKEN, recipeColor(recipeIds, placement.recipe_id))}
-                        onClick={() => move(rank, OTHER[place])}
-                        onPointerDown={(event) => grab(rank, place, event)}
-                      >
-                        {initiale(name)}
-                      </button>
+                      {freezerOffered ? (
+                        <button
+                          type="button"
+                          ref={last && moved?.rank === rank && moved.to === place ? movedToken : undefined}
+                          aria-label={
+                            place === 'fridge' ? texts.toFreezer(title, name, index + 1, count) : texts.toFridge(title, name, index + 1, count)
+                          }
+                          className={look}
+                          onClick={() => move(rank, OTHER[place])}
+                          onPointerDown={(event) => grab(rank, place, event)}
+                        >
+                          {initiale(name)}
+                        </button>
+                      ) : (
+                        <>
+                          <span aria-hidden="true" className={look}>
+                            {initiale(name)}
+                          </span>
+                          <span className="sr-only">{texts.token(title, name, index + 1, count)}</span>
+                        </>
+                      )}
                     </li>
                   )
                 }),
