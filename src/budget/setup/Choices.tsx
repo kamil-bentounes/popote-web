@@ -41,7 +41,7 @@ export function Choices<Value extends string | number>({
           <label
             key={option.value}
             className={classes(
-              'grid min-h-11 flex-1 cursor-pointer place-items-center rounded-[12px] border-[length:var(--trait-fin)] border-encre px-1 text-pastille font-extrabold has-focus-visible:outline-4 has-focus-visible:outline-offset-2 has-focus-visible:outline-encre',
+              'grid min-h-11 flex-1 cursor-pointer place-items-center rounded-[12px] border-[length:var(--trait-fin)] border-encre px-1 py-1 text-center text-pastille font-extrabold has-focus-visible:outline-4 has-focus-visible:outline-offset-2 has-focus-visible:outline-encre',
               option.value === value ? 'bg-jaune' : 'bg-papier',
             )}
           >
