@@ -35,16 +35,22 @@ export const isCooking = (change: CrewChange, personId: string) => cookingMember
 
 export const guestsOf = (change: CrewChange): GuestCook[] => change.cooks.filter(isGuest)
 
-/** Un membre du foyer allumé ou éteint. */
-export function toggleMember(change: CrewChange, personId: string, memberIds: readonly string[]): CrewChange {
-  const members = cookingMembers(change)
-  if (!members.delete(personId)) members.add(personId)
-  return { ...change, cooks: inScreenOrder(members, guestsOf(change), memberIds) }
-}
-
 /** Un prénom tel que l'API le compare (`public.nom_comparable`) : sans casse ni accents, apostrophes unifiées, blancs réduits. */
 export const comparableName = (name: string) =>
   name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim()
+
+/**
+ * Un membre du foyer allumé ou éteint. Allumé, il prend la place de l'invité de son prénom, ajouté quand il ne cuisinait pas : l'API
+ * refuserait deux fois le même prénom.
+ */
+export function toggleMember(change: CrewChange, member: { id: string; first_name: string | null }, memberIds: readonly string[]): CrewChange {
+  const members = cookingMembers(change)
+  const switchedOn = !members.delete(member.id)
+  const name = switchedOn && member.first_name ? comparableName(member.first_name) : null
+  if (switchedOn) members.add(member.id)
+  const guests = guestsOf(change).filter((guest) => comparableName(guest.name) !== name)
+  return { ...change, cooks: inScreenOrder(members, guests, memberIds) }
+}
 
 /** Quelqu'un d'autre, un prénom sans compte, après les autres. */
 export const addGuest = (change: CrewChange, name: string): CrewChange => ({ ...change, cooks: [...change.cooks, { name }] })
