@@ -65,7 +65,7 @@ export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { we
       {step.kind === 'idle' && bubble.kind === 'fresh_portions' && (
         <>
           <Button busy={busy} onClick={() => placement.place(null)}>
-            {texts.placement.placeThem}
+            {texts.placement.placeThem(bubble.count)}
           </Button>
           <Button variant="blanc" busy={busy} onClick={() => placement.answer('manual', week.fresh.cursor)}>
             {texts.placement.myself}
@@ -75,11 +75,11 @@ export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { we
       {step.kind === 'idle' && bubble.kind === 'unplaced_portions' && (
         <>
           <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
-            {texts.placement.placeThese}
+            {texts.placement.placeThese(bubble.count)}
           </Button>
           {bubble.freezable !== 'no' && (
             <Link to="/frigo/plat/$dishId" params={{ dishId: bubble.dish_id }} state={{ freezeFree: true }} className="bouton bouton--blanc">
-              {texts.placement.freezeThem}
+              {texts.placement.freezeThem(bubble.count)}
               {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
               {bubble.freezable === 'check' && (
                 <>

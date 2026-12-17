@@ -44,10 +44,23 @@ const ETAT = {
 }
 const ETAT_SANS_FOYER = { ...ETAT, household: null, cards: { ...CARTES, goals: null, kitchen: null, household: null } }
 
+const LIMITE = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 80,
+  remaining_month_pct: 90,
+  day_back_at: null,
+  month_back_at: null,
+  warn_below_pct: 20,
+}
+
 /** L'API des réglages ; le relevé garde chaque lecture du foyer, pour dire ce que l'écran n'a PAS demandé. */
-function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as () => Response, etat = ETAT as object } = {}) {
+function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as () => Response, etat = ETAT as object, popote = 'normal' } = {}) {
   const lus: string[] = []
   serveur.use(
+    http.get(`${API}/assistant/limite`, () => HttpResponse.json(popote === 'rest' ? { ...LIMITE, available: false, mode: 'rest', cause: 'day' } : LIMITE)),
     http.get(`${API}/me`, () => HttpResponse.json(moi)),
     http.get(`${API}/me/settings`, () => HttpResponse.json(etat)),
     http.get(`${API}/household`, ({ request }) => {
@@ -129,6 +142,15 @@ describe('/reglages : les réglages et leurs cartes', () => {
       [textes.lines.about, '/reglages/a-propos'],
     ])
     await verifieAxe(container)
+  })
+
+  it('Popote se repose : la bulle dit seulement « Tout se règle ici. », sans inviter à le lui dire', async () => {
+    api({ popote: 'rest' })
+    monte()
+    await titre()
+    const bulle = screen.getByText(textes.bubble.strong).closest('.bulle')!
+    await waitFor(() => expect(bulle).not.toHaveTextContent(textes.bubble.after))
+    expect(bulle.textContent?.trim()).toBe(textes.bubble.strong)
   })
 
   it('montre le nom choisi dans « Notre foyer » et la couleur de chacun, la sienne jusque dans le grand avatar (R6)', async () => {

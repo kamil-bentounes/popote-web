@@ -21,7 +21,7 @@ interface Envoi {
  * `410 invitation_utilisee` de l'API. Échu (`echu`), il rend `410 invitation_expiree` avec le prénom de l'hôte. Le relevé garde ce que les
  * pages ont envoyé, l'adresse de chaque requête comprise.
  */
-async function simuleLApi(context: BrowserContext, { echu = false } = {}) {
+async function simuleLApi(context: BrowserContext, { echu = false, invite = LIEN.invited_first_name } = {}) {
   const envoyes: Envoi[] = []
   const adresses: string[] = []
   let accepte = false
@@ -33,7 +33,7 @@ async function simuleLApi(context: BrowserContext, { echu = false } = {}) {
     if (chemin === '/api/v1/invitations/inspections' && echu) {
       return route.fulfill({ status: 410, contentType: PROBLEME, json: { title: 'x', code: 'invitation_expiree', host_first_name: 'Sam' } })
     }
-    if (chemin === '/api/v1/invitations/inspections') return route.fulfill({ json: LIEN })
+    if (chemin === '/api/v1/invitations/inspections') return route.fulfill({ json: { ...LIEN, invited_first_name: invite } })
     if (chemin === '/api/v1/invitations/renewal-requests') return route.fulfill({ status: 202, json: { message: 'x' } })
     if (chemin === '/api/v1/invitations/acceptances') {
       if (accepte) return route.fulfill({ status: 410, contentType: PROBLEME, json: { title: 'x', code: 'invitation_utilisee' } })
@@ -141,6 +141,18 @@ test('aucune violation axe, et toute zone touchable fait 44 px au moins, sur « 
     await page.getByRole('heading', { name: titre, level: 1 }).waitFor()
     await verifieLaPage(page, titre)
   }
+})
+
+test('un prénom de 29 lettres sans espace (permis jusqu’à 30) passe à la ligne dans sa colonne : la page ne défile pas de côté', async ({ page, context }) => {
+  const long = 'Léaanastasiadelamontagnebleue'
+  await simuleLApi(context, { invite: long })
+  await page.goto(`/invitation#${JETON}`)
+  const titre = page.getByRole('heading', { name: `Salut ${long} !`, level: 1 })
+  await titre.waitFor()
+  await pose(page)
+  const { clientWidth, scrollWidth } = await titre.evaluate((element) => ({ clientWidth: element.clientWidth, scrollWidth: element.scrollWidth }))
+  expect(scrollWidth, 'le prénom ne sort pas du titre').toBeLessThanOrEqual(clientWidth)
+  await expectNoHorizontalScroll(page)
 })
 
 test('le lien échu : « Demander un nouveau lien » envoie le jeton, puis « Demande envoyée à Sam » prend le focus ; sans violation, 44 px', async ({ page, context, problemes }) => {

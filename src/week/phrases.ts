@@ -1,11 +1,15 @@
 import type { CardLabel, MealMoment, MealPlan, Week } from '../api/ressources/week'
 import type { Phrase } from '../textes/budget'
+import { inSentence } from '../textes/today'
 import { week as texts } from '../textes/week'
 import { formatWeekdayIn, offsetFrom } from './days'
 import { replacementOf } from './taken/replacement'
 
 /** Ce qu'on mange, en mots : le nom court du plat, ou ce qu'on a écrit pour « autre chose ». */
 export const planName = (plan: MealPlan): string => (plan.kind === 'portion' ? plan.dish.short_name : plan.label)
+
+/** Ce qu'on mange, au milieu d'une phrase : le nom court perd sa majuscule de fiche ; ce qu'on a écrit reste tel quel. */
+const planInSentence = (plan: MealPlan): string => (plan.kind === 'portion' ? inSentence(plan.dish.short_name) : plan.label)
 
 const dayIn = (today: string, day: string) => texts.dayWord(offsetFrom(today, day), formatWeekdayIn(today, day))
 const momentIn = (today: string, { day, meal }: MealMoment) => texts.moment(offsetFrom(today, day), formatWeekdayIn(today, day), meal)
@@ -41,12 +45,12 @@ export function bubblePhrase(week: Week): Phrase {
       const empty = momentIn(today, bubble.empty)
       const next = bubble.next_planned
       if (next === null) return { strong: texts.bubble.emptyMeal(empty, false) }
-      return { strong: texts.bubble.next(momentIn(today, next), planName(next.plan)), after: ` ${texts.bubble.emptyMeal(empty, true)}` }
+      return { strong: texts.bubble.next(momentIn(today, next), planInSentence(next.plan)), after: ` ${texts.bubble.emptyMeal(empty, true)}` }
     }
     case 'all_set': {
       const covered = bubble.covered_until === null ? null : texts.bubble.coveredUntil(momentIn(today, bubble.covered_until))
       if (bubble.next === null) return { strong: covered ?? texts.bubble.nothingToDo }
-      return { strong: texts.bubble.next(momentIn(today, bubble.next), planName(bubble.next.plan)), after: covered === null ? '' : ` ${covered}` }
+      return { strong: texts.bubble.next(momentIn(today, bubble.next), planInSentence(bubble.next.plan)), after: covered === null ? '' : ` ${covered}` }
     }
   }
 }

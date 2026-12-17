@@ -988,7 +988,8 @@ describe('Ce que le jour offre encore', () => {
 
     await user.click(within(dinner).getByRole('button', { name: texts.day.line.remove }))
 
-    expect(await screen.findByText(plain(texts.day.removed(texts.slot.nothing_eaten).strong))).toBeVisible()
+    // « Retiré : rien. » se lirait « rien n'a été retiré »
+    expect(await screen.findByText('Le soir n’est plus noté.')).toBeVisible()
     const [sent] = cancellations as [Sent]
     expect(sent.url).toBe(`${API}/me/meal-entries/${NOTHING}/cancellations`)
     expect(sent.body).toEqual({ entry_version: 2 })

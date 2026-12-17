@@ -131,7 +131,7 @@ export function useDayWrites({
       }
       await reread(daysKey, fridgeKey, ...(portion === null ? [] : [dishKey(portion.dish_id)]))
     } else if (write.kind === 'removeNothing') {
-      settle(texts.day.removed(texts.slot.nothing_eaten))
+      settle(texts.day.nothingRemoved(write.meal))
       nothingRemoved(write.meal)
       await reread(daysKey, fridgeKey, ['catch-up'])
     } else if (write.kind === 'discard') {
