@@ -61,7 +61,7 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
   it('ne garde ni prénom, ni ce que les autres ont à faire, ni un champ que l’API ajouterait', async () => {
     const screen = {
       ...screenOf({
-        others: [{ cook_id: LEA_COOK, person_id: null, display_name: 'Tom', current: { step_id: 'l1', label_code: null, text: 'Rince.' } }],
+        others: [{ cook_id: LEA_COOK, person_id: null, display_name: 'Tom', name: null, current: { step_id: 'l1', label_code: null, text: 'Rince.' } }],
         others_todo: [{ step_id: 'l2', label_code: null, text: 'Lave.', cook_id: LEA_COOK }],
       }),
       goal_kcal: 2_000,
