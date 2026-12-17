@@ -77,7 +77,7 @@ export function OperationLabel({ operation, hint, holder = null }: { operation: 
 
 const columnsWith = (hint: string | undefined, holder: string | null): readonly TableColumn<Operation>[] => [
   { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month), className: 'whitespace-nowrap texte-doux' },
-  { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'break-all text-pastille font-extrabold tracking-wide' },
+  { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'wrap-anywhere text-pastille font-extrabold tracking-wide' },
   { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} hint={hint} holder={holder} /> },
   {
     header: texts.table.amount,

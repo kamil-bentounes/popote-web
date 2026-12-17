@@ -514,6 +514,26 @@ describe('l’écran « À ranger »', () => {
     expect(document.activeElement).toBe(labelOf('CB SUPERMARCHE DU PORT'))
   })
 
+  it('le libellé de la banque, coupé sur la ligne fermée, se lit en entier une fois la ligne ouverte (§ 8)', async () => {
+    const { user } = await opens()
+    const bankLabel = screen.getByText('PRLV SEPA ENERGIE')
+    expect(bankLabel).toHaveClass('truncate')
+    await user.click(labelOf('PRLV SEPA ENERGIE'))
+    await choices('PRLV SEPA ENERGIE')
+    expect(bankLabel).not.toHaveClass('truncate')
+    expect(bankLabel).toHaveClass('wrap-anywhere')
+  })
+
+  it('parmi les choix, l’étiquette en cours se voit : pressée, en jaune ; les autres restent blanches', async () => {
+    const { user } = await opens()
+    await user.click(labelOf('PRLV SEPA ENERGIE'))
+    const offered = within(await choices('PRLV SEPA ENERGIE')).getAllByRole('button')
+    const current = offered.filter((button) => button.getAttribute('aria-pressed') === 'true')
+    expect(current.map((button) => button.textContent)).toEqual(['Électricité'])
+    expect(current[0]).toHaveClass('bouton--jaune')
+    for (const other of offered.filter((button) => button !== current[0])) expect(other).toHaveClass('bouton--blanc')
+  })
+
   it('les étiquettes ne se lisent pas : le dit, et « Réessayer » les relit', async () => {
     const { api, user } = await opens()
     let down = true
