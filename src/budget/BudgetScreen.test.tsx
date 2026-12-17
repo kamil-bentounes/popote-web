@@ -294,6 +294,31 @@ describe('l’écran Budget', () => {
     expect(plain(block.textContent)).not.toContain('par jour')
   })
 
+  it('sans banque, avant les virements : le solde ne contient pas ce qui est à garder, la phrase ne dit pas « dont »', async () => {
+    const base = budgetState()
+    const loyer = { charge_id: '00000000-0000-4000-8000-0000000000f5', label: 'Loyer', due_month: '2026-11', amount: euros(145_099) }
+    await shows(
+      budgetState({
+        to_finish: {
+          ...base.to_finish!,
+          state: 'negative',
+          note: 'awaiting_both_transfers',
+          amount: euros(-145_100),
+          per_day: null,
+          balance: euros(153_605),
+          balance_kind: 'estimated',
+          reserved: { total: euros(145_099), items: [loyer] },
+          cushion: euros(153_605),
+          read_at: null,
+          read_state: 'none',
+        },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe(
+      'Il manque 1 451 € pour finir novembre.Sur le compte : 1 536,05 €, pas assez pour 1 450,99 € gardés pour « Loyer » et 1 536,05 € gardés en coussin. Il manque vos deux virements de novembre.',
+    )
+  })
+
   it('écrit les sommes mises de côté, sans les additionner', async () => {
     const base = budgetState()
     await shows(

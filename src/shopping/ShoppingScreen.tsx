@@ -96,8 +96,13 @@ interface LineInAisle {
   next: string | null
 }
 
+/** Tout est pris et une recette attendait : relue, la liste dit ce que le dernier cochage a dit (§ 9.5). */
+const allTaken = (list: ShoppingList) =>
+  list.counts.total > 0 && list.counts.done === list.counts.total && list.aisles.some((aisle) => aisle.lines.some((line) => line.for.recipes.length > 0))
+
 function listPhrase(list: ShoppingList): Phrase {
   if (list.counts.total === 0 && list.at_home.length === 0) return texts.bubble.empty
+  if (allTaken(list)) return texts.bubble.ready
   return texts.bubble.summary(list.counts.total, list.estimate_cents === null ? null : writtenEstimate(list.estimate_cents))
 }
 
@@ -270,6 +275,7 @@ export function ShoppingScreen() {
   }
 
   const waiting = writes.waiting(online)
+  const joyful = writes.outcome === null ? list !== undefined && allTaken(list) : writes.outcome.kind === 'ready' || writes.outcome.kind === 'finished'
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -283,7 +289,7 @@ export function ShoppingScreen() {
           <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
         </header>
         <div className="flex min-h-30 items-center gap-2">
-          <Pot etat={writes.outcome?.kind === 'ready' || writes.outcome?.kind === 'finished' ? 'joie' : 'repos'} className="size-24 shrink-0" />
+          <Pot etat={joyful ? 'joie' : 'repos'} className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
             {writes.outcome !== null ? (
               <StrongPhrase phrase={outcomePhrase(writes.outcome)} />

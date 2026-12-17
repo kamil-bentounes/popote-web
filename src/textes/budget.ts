@@ -156,6 +156,11 @@ export const budget = {
     beforeStartWithoutBank: 'D’ici là, dites-moi vos dépenses pour le foyer.',
     /** « Sur le compte : 379,30 €, dont 80 € gardés pour « Copropriété » et 60 € à décider. » ; `parts` est déjà une liste écrite. */
     balance: (amount: string, parts: string | null) => (parts === null ? `Sur le compte\u202f: ${amount}.` : `Sur le compte\u202f: ${amount}, dont ${parts}.`),
+    /**
+     * Hors spec : quand il manque de quoi finir le mois, les sommes à garder dépassent ce qui est sur le compte (sans banque, avant
+     * les virements, il n'y a que le coussin) ; « dont » dirait qu'elles y sont.
+     */
+    balanceShort: (amount: string, parts: string) => `Sur le compte\u202f: ${amount}, pas assez pour ${parts}.`,
     keptFor: (amount: string, label: string) => `${amount} gardés pour «\u202f${label}\u202f»`,
     cushion: (amount: string) => `${amount} gardés en coussin`,
     toDecide: (amount: string) => `${amount} à décider`,
