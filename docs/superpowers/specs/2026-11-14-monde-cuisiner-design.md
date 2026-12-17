@@ -981,6 +981,9 @@ jamais, ou juste pas tout de suite ?** ». Rien n'est obligatoire : la carte se 
 - **Le coût réel, par le ticket** : « Scanner le ticket pour apprendre les prix » : une photo ; Popote récapitule
   les lignes lues, leur prix, l'article de la liste qu'elle rapproche, et marque « à vérifier » ce dont elle doute ;
   la personne corrige et « Enregistrer ». Les prix lus nourrissent l'estimation des prochaines listes.
+  Quand Popote se repose (P9), l'écran le dit dès l'ouverture (« **Je me repose.** Le ticket se lira à mon
+  retour. ») et la photo reste focalisable sans rien ouvrir ; un ticket déjà lu se corrige et s'enregistre. Un refus
+  de repos pendant la lecture dit la même phrase, sans « Réessayer », qui rejouerait le même refus.
 - **Les courses par part** = ce qui a été payé ÷ les parts de la session. C'est le prix des courses, pas celui du
   plat : ce que le placard a fourni n'y est pas ; si la liste portait autre chose que la session, Popote dit
   « environ ». Sans coût réel, la carte de fin ne montre pas de prix.

@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { assistantLimitOptions } from '../api/ressources/assistant'
 import { verifieAxe } from '../test/axe'
 import { API, mount, problem, SAM } from '../test/cooking'
 import { bubbleText, plain } from '../test/home'
@@ -28,6 +29,19 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 const SHRUNK = 'photo réduite'
+const AVAILABLE = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: null,
+  remaining_month_pct: null,
+  day_back_at: null,
+  month_back_at: null,
+  warn_below_pct: null,
+}
+const RESTING = { ...AVAILABLE, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:30:00Z' }
+const RESTING_SAID = 'Je me repose. Le ticket se lira à mon retour.'
 const TAKEN = new File(['octets de l’appareil, avec leur GPS'], 'IMG_0001.jpg', { type: 'image/jpeg' })
 
 const CAULIFLOWER = line('Chou-fleur', { line_key: 'food:chou-fleur', state: 'checked', to_buy: [], taken: [quantity(1, 'piece')] })
@@ -157,6 +171,7 @@ describe('la lecture (§ 13)', () => {
     ['une photo illisible', () => problem(422, 'lecture_illisible'), 'Je n’arrive pas à lire ce ticket. Reprends la photo, bien à plat.'],
     ['le quota du mois', () => problem(429, 'quota_cuisiner_epuise'), 'Plus de ticket ce mois-ci : ça repart le 1er.'],
     ['la limite du jour', () => problem(429, 'limite_assistant'), 'Popote a atteint sa limite du jour : elle repart demain.'],
+    ['Popote qui se repose', () => problem(409, 'popote_au_repos', { back_at: null }), RESTING_SAID],
   ])('%s : Popote le dit, et la photo se reprend', async (_, refusal, said) => {
     setUp([refusal])
     const { user } = await opens()
@@ -193,6 +208,59 @@ describe('la lecture (§ 13)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(said)
     expect(received.photos).toEqual([])
+  })
+})
+
+describe('Popote au repos (P9)', () => {
+  const takeButton = () => screen.getByRole('button', { name: texts.takeButton })
+  const resting = () => server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json(RESTING)))
+  /** Popote se repose dès que la lecture a été refusée : la limite relue l'est aussi. */
+  function restsAfter(refusal: () => Response) {
+    let rests = false
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json(rests ? RESTING : AVAILABLE)))
+    return () => {
+      rests = true
+      return refusal()
+    }
+  }
+
+  it('elle le dit dès l’ouverture, et « Prendre le ticket en photo » reste focalisable sans rien ouvrir', async () => {
+    const received = setUp()
+    resting()
+    const { user, container } = await opens()
+
+    await waitFor(() => expect(bubbleText()).toBe(RESTING_SAID))
+    expect(takeButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(photoInput()).toBeDisabled()
+    const picked = vi.spyOn(photoInput(), 'click')
+    await user.click(takeButton())
+    expect(picked).not.toHaveBeenCalled()
+    expect(takeButton()).toHaveFocus()
+    expect(received.photos).toEqual([])
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('elle se repose pendant la lecture : « Je me repose », sans « Réessayer », et la photo s’éteint', async () => {
+    const received = setUp([restsAfter(() => problem(409, 'popote_au_repos', { back_at: null }))])
+    const { user } = await opens()
+    await user.upload(photoInput(), TAKEN)
+
+    await waitFor(() => expect(takeButton()).toHaveAttribute('aria-disabled', 'true'))
+    expect(bubbleText()).toBe(RESTING_SAID)
+    expect(screen.queryByRole('button', { name: texts.retry })).toBeNull()
+    expect(received.photos).toHaveLength(1)
+  })
+
+  it('après une lecture qui n’a pas répondu, le repos retire « Réessayer » : il rejouerait le refus', async () => {
+    setUp([restsAfter(() => problem(503, 'lecture_indisponible'))])
+    const { user, queryClient } = await opens()
+    await user.upload(photoInput(), TAKEN)
+    await screen.findByRole('button', { name: texts.retry })
+
+    await queryClient.invalidateQueries({ queryKey: assistantLimitOptions.queryKey })
+    await waitFor(() => expect(bubbleText()).toBe(RESTING_SAID))
+    expect(screen.queryByRole('button', { name: texts.retry })).toBeNull()
+    expect(takeButton()).toHaveAttribute('aria-disabled', 'true')
   })
 })
 
