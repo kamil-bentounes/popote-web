@@ -1,5 +1,5 @@
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import {
   isRecipeGone,
   isTooMany,
@@ -149,6 +149,19 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
   }
   const toggle = (kind: Exclude<PreferenceKind, null>) => say(pressed === kind ? null : kind)
 
+  // Ce que la fiche dit s'écrit sous ses boutons : la barre des parts, collée en bas de l'écran, le couvrirait quand le bouton
+  // touché est juste au-dessus d'elle (au clavier, c'est là qu'une tabulation le laisse). La page monte juste assez pour le lire.
+  const saidRef = useRef<HTMLOutputElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const phrase = saidRef.current
+    const bar = barRef.current
+    if (phrase === null || bar === null || phrase.textContent === '') return
+    const covered = phrase.getBoundingClientRect().bottom - bar.getBoundingClientRect().top
+    // Arrondi au pixel : un défilement d'une fraction de pixel ne bouge pas la page.
+    if (covered > 0) scrollBy({ top: Math.ceil(covered) })
+  }, [preference.outcome, correction.outcome])
+
   return (
     <>
       <article className="bloc overflow-hidden">
@@ -221,13 +234,13 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
           )}
         </div>
         {/* Toujours montée, vide tant que rien n'est dit : une région annoncée doit exister avant son texte. */}
-        <output className="mt-3 block text-texte empty:mt-0">
+        <output ref={saidRef} className="mt-3 block text-texte empty:mt-0">
           <Said preference={preference.outcome} correction={correction.outcome} />
         </output>
       </section>
 
       {sheet.servings !== null && sheet.recipe_servings !== null && (
-        <ServingsBar recipeId={sheet.id} servings={sheet.servings} recipeServings={sheet.recipe_servings} busy={busy} />
+        <ServingsBar ref={barRef} recipeId={sheet.id} servings={sheet.servings} recipeServings={sheet.recipe_servings} busy={busy} />
       )}
 
       <RemovalSheet
@@ -278,7 +291,19 @@ function AdditionPhrase({ outcome }: { outcome: MenuAdditionOutcome }) {
  * pas dans l'adresse. « Ajouter » retient la recette aux parts montrées : il attend que la fiche relue les montre (`busy`). Une recette
  * écrite pour plus de parts qu'un menu n'en prend s'ouvre au plus qu'il prend (`RecipeSheetScreen`), et le dit.
  */
-function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: string; servings: number; recipeServings: number; busy: boolean }) {
+function ServingsBar({
+  ref,
+  recipeId,
+  servings,
+  recipeServings,
+  busy,
+}: {
+  ref: Ref<HTMLDivElement>
+  recipeId: string
+  servings: number
+  recipeServings: number
+  busy: boolean
+}) {
   const navigate = route.useNavigate()
   const addition = useMenuAddition(recipeId)
   const menus = addition.choice?.menus ?? []
@@ -295,7 +320,7 @@ function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: s
 
   // Collante plutôt que fixe : plus haute d'un avertissement ou d'une phrase de Popote, elle ne couvre jamais le bas de la fiche.
   return (
-    <div className={`sticky z-20 ${ABOVE_POPOTE} ${BELOW_A_BAR_ABOVE_POPOTE}`}>
+    <div ref={ref} className={`sticky z-20 ${ABOVE_POPOTE} ${BELOW_A_BAR_ABOVE_POPOTE}`}>
       <div className="bloc flex flex-col gap-1 p-3">
         <div className="flex items-center gap-3">
           <fieldset className="flex shrink-0 items-center gap-2">
