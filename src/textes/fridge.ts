@@ -364,9 +364,10 @@ export const fridge = {
 
   /** La bulle (§ 8) : les textes de l'accueil, repris au mot près. */
   bubble: {
-    discard: (count: number, dish: string, since: string, thawed: boolean): Phrase => ({
+    /** `since` : le jour (« 17 décembre »), ou `null` pour aujourd'hui, que sa date ferait lire comme un autre jour. */
+    discard: (count: number, dish: string, since: string | null, thawed: boolean): Phrase => ({
       strong: `${partsInWords(count)} ${ofDish(dish)}`,
-      after: ` ${thawed ? 'décongelée' : 'périmée'}${isOne(count) ? '' : 's'} depuis le ${since}\u202f: à jeter.`,
+      after: ` ${thawed ? 'décongelée' : 'périmée'}${isOne(count) ? '' : 's'} depuis ${since === null ? 'aujourd’hui' : `le ${since}`}\u202f: à jeter.`,
     }),
     /** La seconde phrase et le pluriel sont proposés : la question seule ne dit pas de quelle part on parle. */
     askEaten: (count: number, dish: string, when: string): Phrase =>

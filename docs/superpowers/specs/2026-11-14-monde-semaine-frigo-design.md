@@ -583,7 +583,7 @@ plat suivant ensuite. Les textes sont ceux de l'accueil (« Aujourd'hui », § 4
 
 | Priorité | Situation | Texte | Bouton |
 |---|---|---|---|
-| 1 | Des parts d'un plat sont à jeter | **Une part de lasagnes** périmée depuis le 19 novembre : à jeter. (au pluriel : « 2 parts de lasagnes… » ; sortie du congélateur : « Une part de chili décongelée depuis le 5 novembre : à jeter. ») Si la part est liée à un repas passé pas noté (§ 4.4, règle 3) : **Tu l'as mangée mercredi soir ?** | Jeté ; ou Oui, Non |
+| 1 | Des parts d'un plat sont à jeter | **Une part de lasagnes** périmée depuis le 19 novembre : à jeter. (au pluriel : « 2 parts de lasagnes… » ; sortie du congélateur : « Une part de chili décongelée depuis le 5 novembre : à jeter. » ; le jour même : « … périmée depuis aujourd'hui : à jeter. ») Si la part est liée à un repas passé pas noté (§ 4.4, règle 3) : **Tu l'as mangée mercredi soir ?** | Jeté ; ou Oui, Non |
 | 2 | Des parts sont à sortir (§ 4.6) | Sors 2 parts de curry pour demain midi. | Je les sors |
 | 3 | Une part prévue attend de savoir ce qu'elle devient (§ 4.4) | **Et ta part de lasagnes ?** Tu as mangé autre chose. | Au frigo ; Au congélateur (éteint avec sa raison s'il n'est pas permis) ; À la poubelle |
 | 4 | Une part du frigo est à manger aujourd'hui et n'est prévue nulle part | **1 part de gratin** à manger aujourd'hui. | Je la mange ce soir |
