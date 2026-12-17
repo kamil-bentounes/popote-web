@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -64,6 +64,7 @@ const READ = receiptDraft([
   receiptLine('EPIN.SURG 600G', 295, { needs_check: true }),
   receiptLine('BEURRE DEMI-SEL', null),
 ])
+const PRICED = READ.lines.filter((each) => each.price_cents !== null)
 /** Les lignes telles qu'elles repartent : l'API recalcule le reste. */
 const SENT = READ.lines.map(({ label, quantity, unit, price_cents }) => ({ label, quantity, unit, price_cents }))
 
@@ -151,10 +152,26 @@ describe('la lecture (§ 13)', () => {
   })
 
   it('la somme des lignes s’écarte du total : le total est à vérifier', async () => {
-    setUp([receiptDraft(READ.lines, { needs_check: true })])
+    setUp([receiptDraft(PRICED, { needs_check: true })])
     const { user } = await opens()
     await reads(user)
     expect(screen.getByText(plain(texts.totalOff))).toBeVisible()
+  })
+
+  it('une ligne sans prix rend le ticket à vérifier : la mention dit la ligne, pas le total', async () => {
+    setUp([receiptDraft(READ.lines, { needs_check: true })])
+    const { user } = await opens()
+    await reads(user)
+    expect(screen.getByText(plain(texts.unpriced(1)))).toBeVisible()
+    expect(screen.queryByText(plain(texts.totalOff))).toBeNull()
+  })
+
+  it('aucun total lu : la mention dit le total qui manque', async () => {
+    setUp([receiptDraft(PRICED, { needs_check: true, total_cents: null })])
+    const { user } = await opens()
+    await reads(user)
+    expect(screen.getByText(plain(texts.noTotal))).toBeVisible()
+    expect(screen.queryByText(plain(texts.totalOff))).toBeNull()
   })
 
   it('un ticket déjà enregistré, relu de la même photo : il le dit, et ne se corrige plus', async () => {
@@ -343,6 +360,19 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     expect(received.writes).toEqual([
       { method: 'POST', path: 'receipts', key: expect.stringMatching(/^".+"$/), body: { draft_id: DRAFT_ID, version: 1 } },
     ])
+  })
+
+  it('« Enregistrer » touché deux fois avant le rendu suivant : un seul envoi, et seule la réussite se dit', async () => {
+    const received = setUp()
+    const { user } = await opens()
+    await reads(user)
+    const save = screen.getByRole('button', { name: texts.save })
+    fireEvent.click(save)
+    fireEvent.click(save)
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Ces prix serviront aux prochaines listes.'))
+    expect(received.writes).toHaveLength(1)
+    expect(screen.queryByText(plain(texts.failed))).toBeNull()
   })
 
   it('corrigé ailleurs entre-temps : la correction n’écrase rien, le ticket est relu et le dit', async () => {

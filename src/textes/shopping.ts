@@ -147,7 +147,7 @@ export const shopping = {
     name: 'L’article',
     quantity: 'Combien\u202f? (facultatif)',
     unit: 'Unité',
-    units: { g: 'g', cl: 'cl', piece: 'pièces' } satisfies Record<Quantity['unit'], string>,
+    units: { g: 'g', cl: 'cl', piece: 'pièces' } satisfies Partial<Record<Quantity['unit'], string>>,
     submit: 'Ajouter',
     noName: 'Dis-moi quoi acheter.',
     badQuantity: 'Une quantité en chiffres, plus grande que zéro, ou rien.',

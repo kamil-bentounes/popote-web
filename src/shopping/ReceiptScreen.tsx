@@ -61,6 +61,13 @@ function readingFailure(error: Error, photo: Blob): Extract<Stage, { kind: 'fail
 
 const recognized = (line: ReceiptDraftLine) => line.food_id !== null && !line.needs_check
 
+/** Pourquoi le ticket est à vérifier : l'API ne rend que `needs_check`, vrai aussi pour une ligne sans prix ou un total non lu. */
+function checkMention(draft: ReceiptDraft): string {
+  const unpriced = draft.lines.filter((line) => line.price_cents === null).length
+  if (unpriced > 0) return texts.unpriced(unpriced)
+  return draft.total_cents === null ? texts.noTotal : texts.totalOff
+}
+
 const sent = ({ label, quantity, unit, price_cents }: ReceiptDraftLine): ReceiptLine => ({ label, quantity, unit, price_cents })
 
 /** Le nom de la ligne de la liste que Popote rapproche de la ligne du ticket. */
@@ -92,6 +99,8 @@ export function ReceiptScreen() {
   const saveButton = useRef<HTMLButtonElement>(null)
   // « Enregistrer » redonné après un échec garde sa clé tant que la version enregistrée est la même.
   const saving = useRef<{ version: number; key: CleIdempotence } | null>(null)
+  // `busy` ne change qu'au rendu suivant : un second toucher dans la même image renvoyait le ticket.
+  const recording = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
   const ticketLines = useRef<HTMLUListElement>(null)
@@ -163,6 +172,9 @@ export function ReceiptScreen() {
       saveReceipt(variables.draft.id, variables.draft.version, variables.cle),
     ),
     onMutate: () => setNotice(null),
+    onSettled: () => {
+      recording.current = false
+    },
     onSuccess: ({ receipt_id }, { draft: saved }) => {
       written({ ...saved, receipt_id })
       // Les confettis partent de « Enregistré ».
@@ -223,7 +235,8 @@ export function ReceiptScreen() {
   const remove = (index: number) => writeLines((current) => current.lines.filter((_, at) => at !== index).map(sent))
 
   const record = () => {
-    if (draft === undefined || busy || saved) return
+    if (draft === undefined || busy || saved || recording.current) return
+    recording.current = true
     if (saving.current?.version !== draft.version) saving.current = { version: draft.version, key: nouvelleCle() }
     save.mutate({ draft, cle: saving.current.key })
   }
@@ -354,7 +367,7 @@ function Ticket({ linesRef, draft, list, locked, busy, onPick }: TicketProps) {
         <span>{texts.total}</span>
         {draft.total_cents !== null && <span>{formatAmount(draft.total_cents)}</span>}
       </p>
-      {draft.needs_check && <p className="mt-1 text-note">{texts.totalOff}</p>}
+      {draft.needs_check && <p className="mt-1 text-note">{checkMention(draft)}</p>}
     </section>
   )
 }

@@ -1634,6 +1634,33 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     })
   })
 
+  it('une étape se dit sur chaque appareil du catalogue : au micro-ondes, sans température (verif-monde-cuisine, 17/12)', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(stepButton('Enfourne'))
+    const appliances = within(within(editor()).getByRole('group', { name: 'L’appareil' })).getAllByRole('radio')
+    expect(appliances.map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'Aucun',
+      'Four',
+      'Plaques',
+      'Micro-ondes',
+      'Autocuiseur',
+      'Robot cuiseur',
+      'Blender',
+      'Batteur',
+      'Friteuse à air',
+    ])
+    await user.click(within(editor()).getByRole('radio', { name: 'Micro-ondes' }))
+    expect(within(editor()).queryByRole('textbox', { name: 'Température en °C (facultatif)' })).toBeNull()
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect((sent[0]!.body as typeof AS_SENT).steps[1]).toEqual({ ...ENFOURNE, appliance_type: 'micro_ondes', temperature_c: null })
+  })
+
   it('« Ajouter une étape » et « Retirer » une étape', async () => {
     fakeApi(GRATIN, { ...GRATIN, version: 3 }, { ...GRATIN, version: 4 })
     const sent = edits()
