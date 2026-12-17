@@ -337,9 +337,10 @@ les recettes (§ 7.1) ; chaque vignette porte « + » ; une recette retenue port
   « Mes recettes ». « Tout effacer » quand un filtre est posé.
 - Des vignettes : la photo, le titre, « 15 min pour toi », « 480 kcal ». Sans photo : un carré de couleur avec
   l'initiale du plat (« Aujourd'hui », C6).
-- **Dix par page**, et en bas « Les 10 suivantes » ; la page suivante se lit par curseur (la dernière recette vue),
-  donc une recette ajoutée entre deux lectures n'en fait ni sauter ni doubler une ; le filtre ou la recherche
-  ramènent à la première page.
+- **Dix par page**, et en bas « Voir la suite » (la page ne dit pas combien il en reste : « Les 10 suivantes »
+  mentait devant les deux dernières) ; elle porte le focus sur la première vignette ajoutée. La page suivante se lit
+  par curseur (la dernière recette vue), donc une recette ajoutée entre deux lectures n'en fait ni sauter ni doubler
+  une ; le filtre ou la recherche ramènent à la première page.
 - L'ordre : sans recherche, « pour vous » (aimées, puis jamais essayées qui vont avec le placard, puis le reste par
   temps « pour toi » croissant) ; avec une recherche, la pertinence. À égalité, le titre : l'ordre est total, une
   recette ne change pas de page.

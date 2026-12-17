@@ -27,7 +27,7 @@ export const recipes = {
   untitled: 'Sans titre',
   forYou: (duration: string) => `${duration} pour toi`,
   missing: (count: number) => (count === 0 ? 'tout est là' : `il manque ${ingredients(count)}`),
-  more: 'Les 10 suivantes',
+  more: 'Voir la suite',
   // Ce que la bulle dit d'une liste vide dépend de ce qui l'a vidée : aucun filtre ni recherche, c'est que le foyer n'a aucune recette.
   nothing: {
     filtered: { strong: 'Rien ne correspond.', after: ' Enlève un filtre, ou demande-moi d’inventer.' },

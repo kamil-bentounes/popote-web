@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { QUERY_MAX_LENGTH, RECIPE_FILTERS, type RecipeFilter, type RecipeItem } from '../api/ressources/recipes'
 import { recipes as texts } from '../textes/recipes'
 import { Button } from '../ui/Button'
@@ -43,7 +43,10 @@ export function RecipeControls({ browser: { search, show, typed, type } }: { bro
   )
 }
 
-/** Les vignettes, dix par page, et « Les 10 suivantes » ; `action` pose ce que la vignette porte en plus (« + » au menu). */
+/**
+ * Les vignettes, dix par page, et « Voir la suite » (l'API ne dit pas combien il en reste) ; `action` pose ce que la vignette porte
+ * en plus (« + » au menu).
+ */
 export function RecipeGrid({
   browser: { recipes, items },
   className,
@@ -53,6 +56,28 @@ export function RecipeGrid({
   className: string
   action?: (recipe: RecipeItem) => ReactNode
 }) {
+  const list = useRef<HTMLUListElement>(null)
+  // À la dernière page, le bouton disparaît et le focus tomberait sur la page : il passe donc à la première vignette ajoutée, mais
+  // seulement dans la liste où la suite a été demandée (une autre recherche ou un autre filtre l'oublie).
+  const firstPage = recipes.data?.pages[0]
+  const awaited = useRef<{ firstPage: typeof firstPage; rank: number } | null>(null)
+  useEffect(() => {
+    const target = awaited.current
+    if (target === null || recipes.isPlaceholderData) return
+    if (firstPage !== target.firstPage) {
+      awaited.current = null
+      return
+    }
+    if (items.length <= target.rank) return
+    awaited.current = null
+    list.current?.children[target.rank]?.querySelector('a')?.focus()
+  }, [firstPage, items.length, recipes.isPlaceholderData])
+
+  const showMore = () => {
+    awaited.current = { firstPage, rank: items.length }
+    void recipes.fetchNextPage()
+  }
+
   return (
     <>
       {recipes.isPending ? (
@@ -64,6 +89,7 @@ export function RecipeGrid({
       ) : (
         items.length > 0 && (
           <ul
+            ref={list}
             aria-label={texts.heading}
             aria-busy={recipes.isPlaceholderData || undefined}
             className={classes(className, recipes.isPlaceholderData && 'opacity-60')}
@@ -80,7 +106,7 @@ export function RecipeGrid({
         <Button
           variant="blanc"
           busy={recipes.isFetchingNextPage}
-          onClick={() => void recipes.fetchNextPage()}
+          onClick={showMore}
           className="min-[900px]:w-auto min-[900px]:self-center min-[900px]:px-12"
         >
           {texts.more}

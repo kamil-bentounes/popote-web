@@ -123,9 +123,12 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'liste.png')
 
-  await page.getByRole('button', { name: 'Les 10 suivantes' }).click()
+  // Au clavier : la suite ajoutée, le bouton disparu, le focus passe à la première vignette ajoutée, pas en haut de la page.
+  await page.getByRole('button', { name: 'Voir la suite' }).focus()
+  await page.keyboard.press('Enter')
   await expect(liste.getByRole('listitem')).toHaveCount(12)
-  await expect(page.getByRole('button', { name: 'Les 10 suivantes' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Voir la suite' })).toHaveCount(0)
+  await expect(liste.getByRole('listitem').nth(10).getByRole('link')).toBeFocused()
 
   await page.getByRole('button', { name: 'Avec mon frigo' }).click()
   await expect(page).toHaveURL(/filters=/)
