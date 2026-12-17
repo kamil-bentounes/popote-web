@@ -26,6 +26,7 @@ import {
   type CompletionMode,
   type MovedLine,
   type NewItem,
+  type NotFoundChoice,
   type NotFoundLine,
   type Proposal,
   type Quantity,
@@ -40,6 +41,9 @@ import {
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { isUncertain } from '../today/uncertain'
 
+/** Ce que « Pas trouvé » écrit : « Remplacer » cherche d'abord, sans rien écrire (`findReplacement`). */
+type NotFoundAnswer = Exclude<NotFoundChoice, 'replace'>
+
 /**
  * Un geste sur une ligne, telle que la personne l'avait sous les yeux : sa version, et pour un cochage la quantité qu'elle affichait ;
  * ou un article ajouté, que son `id` identifie.
@@ -52,7 +56,7 @@ type Gesture =
   | { kind: 'recurring'; line: ShoppingLine; recurring: boolean; key: CleIdempotence }
   | { kind: 'move'; line: ShoppingLine; aisle: Aisle; key: CleIdempotence }
   | { kind: 'add'; item: NewItem; key: CleIdempotence }
-  | { kind: 'not_found'; line: ShoppingLine; choice: 'later' | 'without'; key: CleIdempotence }
+  | { kind: 'not_found'; line: ShoppingLine; choice: NotFoundAnswer; key: CleIdempotence }
   | { kind: 'substitute'; line: ShoppingLine; proposal: Proposal; key: CleIdempotence }
   | { kind: 'at_home'; line: ShoppingLine; key: CleIdempotence }
 
@@ -232,8 +236,11 @@ interface ShoppingWritesOptions {
   me: string
   /** « Je n'en ai plus » est passé : la ligne va arriver dans un rayon. */
   onTakenOut: (lineKey: string) => void
-  /** La ligne n'est pas retirée : ces recettes du menu la demandent (`remove_recipe`), c'est à la personne de dire. */
-  onRecipesNeedIt: (line: ShoppingLine, recipes: RecipeToRemove[]) => void
+  /**
+   * La ligne n'est pas retirée : ces recettes du menu la demandent (`remove_recipe`), c'est à la personne de dire. `notFound` : la
+   * question suit « Pas trouvé › On fait sans », et non « Retirer ».
+   */
+  onRecipesNeedIt: (line: ShoppingLine, recipes: RecipeToRemove[], notFound: boolean) => void
   /** Le cochage de cette ligne a rendu une session prête : tout ce qu'elle demande est là. */
   onReady: (lineKey: string) => void
   /** « Pas trouvé » est passé, la liste relue : la ligne `lineKey` est devenue `now` (son remplaçant), ou elle est partie. */
@@ -289,7 +296,9 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
         for (const id of result.ready_sessions) void rereadCooking(queryClient, id)
         onReady(gesture.line.line_key)
       }
-      if ('recipes' in result && result.outcome === 'remove_recipe' && gesture.kind !== 'add') onRecipesNeedIt(gesture.line, result.recipes)
+      if ('recipes' in result && result.outcome === 'remove_recipe' && gesture.kind !== 'add') {
+        onRecipesNeedIt(gesture.line, result.recipes, gesture.kind === 'not_found')
+      }
       if (gesture.kind === 'add' && 'line_key' in result) {
         setOutcome(result.outcome === 'added' ? { kind: 'added', name: gesture.item.name } : { kind: 'already_on_list' })
       }
@@ -392,8 +401,8 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     setRecurring: (line: ShoppingLine, recurring: boolean) => start({ kind: 'recurring', line, recurring, key: nouvelleCle() }),
     move: (line: ShoppingLine, aisle: Aisle) => start({ kind: 'move', line, aisle, key: nouvelleCle() }),
     add: (name: string, quantity: Quantity | null) => start({ kind: 'add', item: { id: crypto.randomUUID(), name, quantity }, key: nouvelleCle() }),
-    /** « Je repasserai » ou « On fait sans » à « Pas d'épinards ? ». */
-    notFound: (line: ShoppingLine, choice: 'later' | 'without') => start({ kind: 'not_found', line, choice, key: nouvelleCle() }),
+    /** « Je repasserai » ou « On fait sans » à « Pas d'épinards ? » ; « Non, je le fais sans » à la question des recettes qui suit. */
+    notFound: (line: ShoppingLine, choice: NotFoundAnswer) => start({ kind: 'not_found', line, choice, key: nouvelleCle() }),
     /**
      * « Remplacer » : la réponse ; rien quand la ligne a changé ou que Popote a atteint sa limite (la bulle le dit) ; `SEARCH_FAILED` pour
      * toute autre erreur, qui n'a rien pu écrire.

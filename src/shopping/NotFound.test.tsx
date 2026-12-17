@@ -205,9 +205,28 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     const sheet = await notFound(user, 'Épinards', 'Pas d’épinards\u202f?')
     await user.click(within(sheet).getByRole('button', { name: 'On fait sans' }))
     const question = within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' }))
+    expect(question.getAllByRole('button').map((button) => button.textContent)).toEqual(['Oui', 'Non, je le fais sans'])
     await user.click(question.getByRole('button', { name: 'Oui' }))
     await waitFor(() => expect(cooking.writes).toEqual([{ method: 'DELETE', path: `recipes/${recipeId(1)}`, key: null, ifMatch: '"v3"' }]))
     expect(shop.writes.map((write) => write.path)).toEqual(['food:epinards/not-found'])
+  })
+
+  it('« Non, je le fais sans » : la recette reste au menu, la ligne s’en va (`without_anyway`) et le focus va à la suivante du rayon', async () => {
+    const shop = fakeShopping(server, shoppingList({ produce: [SPINACH, MILK] }), { matters: ['food:epinards'] })
+    const cooking = fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes')] })])
+    const { user } = await opens()
+    const sheet = await notFound(user, 'Épinards', 'Pas d’épinards\u202f?')
+    await user.click(within(sheet).getByRole('button', { name: 'On fait sans' }))
+    const question = within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' }))
+    await user.click(question.getByRole('button', { name: 'Non, je le fais sans' }))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Épinards' })).toBeNull())
+    await waitFor(() => expect(checkbox('Lait')).toHaveFocus())
+    expect(screen.queryByText(/déjà chez toi/)).toBeNull()
+    expect(cooking.writes).toEqual([])
+    expect(shop.writes).toEqual([
+      { method: 'POST', path: 'food:epinards/not-found', ifMatch: '"v6"', key: KEY, body: { choice: 'without' } },
+      { method: 'POST', path: 'food:epinards/not-found', ifMatch: '"v6"', key: KEY, body: { choice: 'without_anyway' } },
+    ])
   })
 
   it('une ligne que l’autre vient de changer : rien n’est écrit, la phrase et la liste à jour', async () => {
