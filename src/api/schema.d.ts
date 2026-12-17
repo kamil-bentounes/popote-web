@@ -2404,7 +2404,7 @@ export interface paths {
         };
         /**
          * Les parts qu'un geste prendrait par défaut
-         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
+         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées ; à date égale, « Jeter », « Congeler », « Il y en a moins » et « Sortir » prennent les libres, puis le repas le plus lointain d'abord. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
          */
         get: operations["get_dish_selection"];
         put?: never;
@@ -8935,7 +8935,7 @@ export interface components {
             dish: components["schemas"]["DishSummary"];
             /**
              * Portions
-             * @description Ses parts vivantes, les plus pressées d'abord.
+             * @description Ses parts vivantes, les plus pressées d'abord ; à date égale, les libres, puis les prévues dans l'ordre de leur repas.
              */
             portions: components["schemas"]["DishPortion"][];
         };
@@ -12236,7 +12236,7 @@ export interface components {
              * @enum {string}
              */
             removed: "line" | "entry";
-            /** @description La part mangée qui revient au frigo, à son état d'avant ; nulle sinon. */
+            /** @description La part mangée qui revient au frigo, à son état d'avant (sortie si elle venait du congélateur) ; nulle sinon. */
             restored_portion: components["schemas"]["RestoredPortion"] | null;
         };
         /** LineResult */
@@ -18478,10 +18478,21 @@ export interface components {
              */
             dish_id: string;
             /**
+             * Due On
+             * Format: date
+             * @description Le dernier jour où elle se mange.
+             */
+            due_on: string;
+            /**
              * Portion Id
              * Format: uuid
              */
             portion_id: string;
+            /**
+             * Taken Out
+             * @description Elle est sortie (décongelée, au frigo) : une part du congélateur ne revient jamais au congélateur.
+             */
+            taken_out: boolean;
             /** Version */
             version: number;
         };
