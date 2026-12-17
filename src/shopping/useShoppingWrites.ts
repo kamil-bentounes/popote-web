@@ -68,6 +68,7 @@ export type ShoppingOutcome =
   | { kind: 'used'; removed: Quantity[]; name: string }
   | { kind: 'added'; name: string }
   | { kind: 'finished'; left: number }
+  | { kind: 'kept'; left: number }
   | { kind: 'ready' | 'already_on_list' | 'substitute_refused' | 'not_for_a_recipe' | 'unsure' | 'refused' | 'day_limit' }
 
 /** La réponse à « Remplacer » : un remplaçant sûr, ou aucun ; `allergiesKnown` faux, il ne tient pas compte d'allergies que Popote ignore. */
@@ -343,10 +344,12 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     retry: reessaie,
     retryDelay: delaiDeReprise,
     mutationFn: finishAll,
-    onSuccess: async (blocking, { sessions, left }) => {
+    onSuccess: async (blocking, { sessions, mode, left }) => {
       for (const { id } of sessions) void rereadCooking(queryClient, id)
       await reread()
       if (blocking.every(({ lineKeys }) => lineKeys.length === 0)) return setOutcome({ kind: 'finished', left })
+      // « Je repasserai » a marqué ces lignes « à reprendre » : la session les attend, rien n'est à retirer du menu (§ 9.4).
+      if (mode === 'keep_them') return setOutcome({ kind: 'kept', left })
       const list = queryClient.getQueryData(shoppingListOptions.queryKey)
       if (list !== undefined) onBlocked(await blockingLines(queryClient, list, blocking))
     },
