@@ -187,8 +187,10 @@ test('à 320 px, l’en-tête tient en entier : rien n’est rogné au bord, « 
 
 test('le retour arrière du navigateur ferme la feuille d’un repas et laisse la semaine où elle était ; fermée autrement, le retour suivant quitte la semaine', async ({ page }) => {
   await page.goto('/semaine')
-  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
   const repas = page.getByRole('region', { name: 'Les repas' }).getByRole('button', { name: /^samedi 21, midi\s:/ })
+  // Les entrées s'attendent une fois la semaine montée : avant, aucune n'est « en cours » et le repas bougerait encore après la mesure.
+  await expect(repas).toBeVisible()
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
   await repas.scrollIntoViewIfNeeded()
   const defilement = await page.evaluate(() => scrollY)
   const feuille = page.getByRole('dialog')
