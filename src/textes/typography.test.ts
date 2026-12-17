@@ -20,10 +20,10 @@ const textsOf = (path: string) => {
 }
 
 describe('la typographie des textes de l’écran', () => {
-  it.each([...catalogs, 'src/notifications/Subjects.tsx'])('%s : une fine insécable avant ? ! : ; et dans les « », jamais une espace qui laisse le signe seul en début de ligne', (path) => {
+  it.each([...catalogs, 'src/notifications/Subjects.tsx'])('%s : une fine insécable avant ? ! : ; % et dans les « », jamais une espace qui laisse le signe seul en début de ligne', (path) => {
     const texts = textsOf(path)
     expect(texts.length).toBeGreaterThan(0)
-    expect(texts.filter((text) => / [?!:;»]|« /.test(text))).toEqual([])
+    expect(texts.filter((text) => / [?!:;»%]|« /.test(text))).toEqual([])
   })
 
   it.each([...catalogs, 'src/notifications/Subjects.tsx'])('%s : une insécable entre l’heure et son « h » : « (10 h) » ne se coupe pas en deux lignes', (path) => {

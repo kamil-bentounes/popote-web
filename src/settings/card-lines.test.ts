@@ -65,8 +65,8 @@ describe('la ligne d’état de chaque carte (§ 4)', () => {
   })
 
   it.each([
-    [{ state: 'ok', remaining_pct: 80, blocking: null }, 'Il reste 80 %'],
-    [{ state: 'warn', remaining_pct: 12, blocking: null }, 'Il reste 12 %'],
+    [{ state: 'ok', remaining_pct: 80, blocking: null }, 'Il reste 80\u202f%'],
+    [{ state: 'warn', remaining_pct: 12, blocking: null }, 'Il reste 12\u202f%'],
     [{ state: 'full', remaining_pct: 0, blocking: 'day' }, 'Limite du jour atteinte'],
     [{ state: 'full', remaining_pct: 0, blocking: 'month' }, 'Limite du mois atteinte'],
     [{ state: 'full', remaining_pct: 0, blocking: 'global' }, 'Limite atteinte'],
