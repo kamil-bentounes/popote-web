@@ -435,7 +435,7 @@ test('32. le plan refait pendant que Sam regardait l’ancien : son « Fait » s
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
 
-test('43. sans réseau, l’heure de l’appareil avancée de 10 minutes ne décale ni un décompte ni l’heure d’un geste ; « Fait » montre la carte donnée d’avance ; « Passer », « Pause », « Sorti » et « + 5 min » partent au retour du réseau, dans l’ordre, sans doublon', async ({
+test('43. sans réseau, l’heure de l’appareil avancée de 10 minutes ne décale ni un décompte ni l’heure d’un geste ; « Fait » montre la carte donnée d’avance ; « Passer », « Pause », « Retiré » et « + 5 min » partent au retour du réseau, dans l’ordre, sans doublon', async ({
   page,
 }) => {
   const unexpected: string[] = []
@@ -478,7 +478,7 @@ test('43. sans réseau, l’heure de l’appareil avancée de 10 minutes ne déc
   await expect(page.getByRole('region', { name: 'La pause' })).toContainText('En pause.')
   await pass(25)
   await alarm(page)
-    .getByRole('button', { name: `Sorti, ${HOB_TIMER}` })
+    .getByRole('button', { name: `Retiré, ${HOB_TIMER}` })
     .click()
   await expect(alarm(page)).toBeHidden()
   await pass(10)

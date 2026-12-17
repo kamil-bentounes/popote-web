@@ -32,20 +32,23 @@ export const timerName = (timer: KitchenTimer, titleOf: (recipeId: string) => st
   )
 
 /**
- * Ce que dit l'alarme d'un minuteur (§ 11.3) : sortir ses recettes de son appareil, l'appareil chaud d'un préchauffage, ou le temps écoulé
- * d'une étape sans appareil ; un minuteur à la demande n'a pas d'étape.
+ * Ce que dit l'alarme d'un minuteur (§ 11.3) : le geste qui arrête ses recettes sur leur appareil, l'appareil chaud d'un
+ * préchauffage, ou le temps écoulé d'une étape sans appareil ; un minuteur à la demande n'a pas d'étape.
  */
 export function alarmPhrase(timer: KitchenTimer, titleOf: (recipeId: string) => string): string {
   const titles = timer.recipe_ids.map(titleOf)
   if (timer.step_id === null) return texts.alarm.onDemand
   if (timer.appliance === null) return titles.length > 0 ? texts.alarm.timeUp(titles) : texts.alarm.rang
   if (timer.label_code === 'preheat') return texts.alarm.hot(timer.appliance)
-  return titles.length > 0 ? texts.alarm.takeOut(titles, timer.appliance) : texts.alarm.applianceDone(timer.appliance)
+  return titles.length > 0 ? texts.alarm.stop(titles, timer.appliance) : texts.alarm.applianceDone(timer.appliance)
 }
 
-/** Le mot du bouton qui arrête une alarme (geste `out`) : « Sorti » quand un plat sort d'un appareil, « Vu » sinon. */
+/**
+ * Le mot du bouton qui arrête une alarme (geste `out`) : le geste fait sur l'appareil (« Sorti », « Retiré »…), « Vu » quand il n'y a
+ * rien à y faire.
+ */
 export function alarmAnswer(timer: KitchenTimer): string {
-  return timer.appliance === null || timer.label_code === 'preheat' ? texts.alarm.seen : texts.alarm.out
+  return timer.appliance === null || timer.label_code === 'preheat' ? texts.alarm.seen : texts.alarm.stopped(timer.appliance)
 }
 
 /**

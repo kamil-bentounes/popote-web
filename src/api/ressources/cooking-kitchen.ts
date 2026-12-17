@@ -45,6 +45,8 @@ const kitchenKey = (id: string) => ['cuisiner', 'session', id, 'cuisine'] as con
 
 /** L'API demande de relire l'écran toutes les 3 s : la carte de l'autre, un minuteur qui sonne et la fin prévue changent sans nous. */
 export const KITCHEN_POLL_MS = 3_000
+/** Le plan se refait, en moins d'une seconde : la fin du plan refait se lit dès la seconde suivante, pas au relevé d'après (§ 11.4). */
+export const REPLANNING_POLL_MS = 1_000
 
 export interface KitchenRead {
   kitchen: Kitchen
@@ -87,7 +89,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
       return { kitchen: read.data as Kitchen, etag: read.etag, readAt: performance.now() }
     },
     staleTime: 0,
-    refetchInterval: KITCHEN_POLL_MS,
+    refetchInterval: (query) => (query.state.data?.kitchen.replanning ? REPLANNING_POLL_MS : KITCHEN_POLL_MS),
     refetchOnWindowFocus: 'always',
   })
 

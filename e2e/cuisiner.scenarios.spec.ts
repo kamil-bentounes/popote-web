@@ -569,7 +569,7 @@ test('17. Sam et Léa touchent la même étape : Léa l’obtient, Sam lit « L�
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
 
-test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sorti » et « + 5 min » partent au retour du réseau à l’heure de l’appui, et le minuteur rallongé finit à l’heure affichée', async ({
+test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Retiré » et « + 5 min » partent au retour du réseau à l’heure de l’appui, et le minuteur rallongé finit à l’heure affichée', async ({
   page,
 }) => {
   const unexpected: string[] = []
@@ -602,9 +602,9 @@ test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sor
   await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
   await expect(timers(page)).toHaveCount(2)
   await pass(25)
-  await expect(alarm(page)).toContainText(`Sors « ${titleOf(2)} » des plaques.`)
+  await expect(alarm(page)).toContainText(`Retire « ${titleOf(2)} » du feu.`)
   await alarm(page)
-    .getByRole('button', { name: `Sorti, ${HOB_TIMER}` })
+    .getByRole('button', { name: `Retiré, ${HOB_TIMER}` })
     .click()
   await expect(alarm(page)).toBeHidden()
   await expect(timers(page).filter({ hasText: HOB_TIMER })).toContainText('En attente.')
@@ -626,7 +626,7 @@ test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sor
   const [out, plus5] = cooking.received.slice(2)
   expect(out).toMatchObject({ kind: 'out', target: `t-${STEPS.simmer.id}` })
   expect(plus5).toMatchObject({ kind: 'plus5', target: `t-${STEPS.bake.id}` })
-  // « Sorti » a été touché 10 minutes avant « + 5 min » : l'API reçoit les deux au retour, chacun à l'heure de son appui.
+  // « Retiré » a été touché 10 minutes avant « + 5 min » : l'API reçoit les deux au retour, chacun à l'heure de son appui.
   expect(plus5!.pressedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
   expect(out!.receivedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
   expect(unexpected).toEqual([])

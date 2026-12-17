@@ -6,12 +6,10 @@ import { useEnLigne } from '../etats/reseau'
 import { kitchen } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
+import { LONG_PAUSE_MS } from './phrases'
 import { useServerClock } from './useServerClock'
 
 const texts = kitchen.paused
-
-/** Au-delà, la bulle demande « On reprend, ou on arrête ? » (§ 11.6). */
-const LONG_PAUSE_MS = 24 * 60 * 60_000
 
 interface KitchenPausedProps {
   id: string

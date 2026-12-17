@@ -756,6 +756,10 @@ qui l'a ajouté.
 | C'est raté | « **Raté ?** Je la refais, ou on laisse tomber cette recette ? » : refaire remet l'étape (et celles qui en dépendent, dites une à une) dans le plan ; laisser tomber retire les étapes restantes de la recette, qui ne sera pas dressée |
 | Pause | § 11.6 |
 
+- « Lequel ? » propose les aliments reconnus que l'étape demande ; pour une recette dont l'étape n'est liée à aucune
+  ligne (les recettes héritées), ceux de sa fiche que le texte de l'étape nomme, ou toute la fiche, comme au dos de la
+  carte (§ 11.1). L'API accepte tout aliment des recettes de l'étape.
+
 - Une étape n'est jamais à deux : si l'autre vient de la prendre, « **Léa l'a déjà prise.** » et la carte suivante
   arrive.
 
@@ -766,8 +770,11 @@ qui l'a ajouté.
   téléphones montrent le même.
 - **À zéro, il sonne** : plein écran jaune, la marmite secoue une cloche, « **Dring !** Sors les lasagnes du
   four. », avec « Sorti » et « + 5 min » ; un son, et une vibration là où l'appareil le permet. « Sorti » finit
-  l'étape et son geste de sortie ; « + 5 min » relance le minuteur (§ 4.5). Un repos (sans appareil) ou un
-  préchauffage finit son étape à zéro : son alarme n'a que « Sorti », rien ne reste à rallonger.
+  l'étape et son geste de sortie ; « + 5 min » relance le minuteur (§ 4.5). Le geste suit l'appareil : un plat se
+  sort du four, de la friteuse à air ou du micro-ondes ; sur les plaques, « Retire la soupe du feu. » et
+  « Retiré » ; « Ouvre l'autocuiseur de la soupe. » et « Ouvert » ; « Éteins le blender de la soupe. » et
+  « Éteint » ailleurs. Un repos (sans appareil) ou un préchauffage finit son étape à zéro : son alarme n'a que
+  « Vu », rien ne reste à rallonger.
 - Il sonne sur **tous** les téléphones de la session ; un seul « Sorti » l'arrête partout. Si l'appli n'est pas à
   l'écran, une notification part (§ 16) à **chaque cuisinier qui a un compte**, avec un retard possible d'une
   minute (le serveur la prépare à la minute suivante) : l'écran d'alarme, lui, sonne à l'heure. Une notification

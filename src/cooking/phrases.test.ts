@@ -4,8 +4,10 @@ import { bubbleAction, bubblePhrase, formatTime, sessionName, sessionNames } fro
 
 const ID = '00000000-0000-4000-8000-000000000001'
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
-const said = (bubble: CookingBubble) => {
-  const { before = '', strong, after = '' } = bubblePhrase(bubble)
+// L'heure où le hub se lit : dimanche 15 novembre, 13 h à Paris.
+const NOW = Date.parse('2026-11-15T12:00:00Z')
+const said = (bubble: CookingBubble, now = NOW) => {
+  const { before = '', strong, after = '' } = bubblePhrase(bubble, now)
   return { strong: plain(strong), text: plain(`${before}${strong}${after}`) }
 }
 
@@ -48,6 +50,18 @@ describe('la bulle de l’entrée du monde (§ 5)', () => {
   it('une pause dont le début n’est pas noté ne dit pas d’heure ; une heure pile se dit sans minutes', () => {
     expect(said({ situation: 'paused', session_id: ID, since: null }).text).toBe('En pause. On reprend ?')
     expect(said({ situation: 'paused', session_id: ID, since: '2026-11-15T08:00:00Z' }).text).toBe('En pause depuis 9 h. On reprend ?')
+  })
+
+  it('une pause d’un autre jour dit ce jour, pas une heure qui se lirait comme une durée ; passé un jour, on demande aussi s’il faut arrêter (§ 11.6)', () => {
+    const paused = (since: string) => said({ situation: 'paused', session_id: ID, since }).text
+    expect(paused('2026-11-14T22:00:00Z')).toBe('En pause depuis hier. On reprend ?')
+    expect(paused('2026-11-14T11:00:00Z')).toBe('En pause depuis hier. On reprend, ou on arrête ?')
+    expect(paused('2026-11-12T08:00:00Z')).toBe('En pause depuis jeudi. On reprend, ou on arrête ?')
+    expect(paused('2026-11-07T08:00:00Z')).toBe('En pause depuis samedi 7. On reprend, ou on arrête ?')
+  })
+
+  it('une pause notée un peu après l’heure de l’appareil, qui retarde, se dit encore à l’heure', () => {
+    expect(said({ situation: 'paused', session_id: ID, since: '2026-11-15T12:01:00Z' }).text).toBe('En pause depuis 13 h 01. On reprend ?')
   })
 
   it('un menu qui fait déjà ses parts ne dit pas qu’il en manque', () => {

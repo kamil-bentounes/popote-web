@@ -42,6 +42,7 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     [{ situation: 'cooking', session_id: sessionId(1), done: 7, total: 31 }, 'On est en cuisine. 7 étapes sur 31.', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'to_store', session_id: sessionId(1), portions: 10 }, 'C’est cuit ! 10 barquettes à ranger.', 'Ranger', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'paused', session_id: sessionId(1), since: '2026-11-15T10:40:00Z' }, 'En pause depuis 11 h 40. On reprend ?', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
+    [{ situation: 'paused', session_id: sessionId(1), since: '2026-11-12T08:00:00Z' }, 'En pause depuis hier. On reprend, ou on arrête ?', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'ready', session_id: sessionId(1) }, 'Tout est là. On cuisine quand tu veux.', 'C’est parti', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'shopping', session_id: sessionId(1), to_buy: 12 }, '12 articles à prendre.', 'Voir la liste', '/courses'],
     [{ situation: 'menu', session_id: sessionId(1), servings: 4, target: 10 }, 'Il manque 6 parts au menu.', 'Finir le menu', `/cuisiner/session/${sessionId(1)}`],
