@@ -19,6 +19,9 @@ export const point = {
   loading: 'Je lis le point…',
   postsHeading: (month: string) => `Les postes ${of(month)}`,
   fixed: 'Charges fixes',
+  /** Hors spec : ce qui est rangé « Autre », net (la spec l'écrit au § 8 sans le montrer au point). */
+  otherSpent: 'Autres dépenses',
+  otherReceived: 'Autres rentrées',
   even: 'pile',
   /** Hors spec : le lecteur d'écran entend l'écart sous le prévu en mots (« −30 » à l'œil). */
   under: (amount: string) => `${amount} de moins`,

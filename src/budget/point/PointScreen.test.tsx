@@ -558,6 +558,16 @@ describe('le point du mois', () => {
     expect(screen.queryByRole('button', { name: /Proposer|Choisis|C’est noté/ })).toBeNull()
   })
 
+  it('une rentrée nette rangée « Autre » a sa ligne sous les charges fixes : le reste dit d’où il vient', async () => {
+    await opens({ point: review({ other: euros(-6_922) }) })
+    expect(within(postsList()).getAllByRole('listitem').map((item) => plain(item.textContent)).at(-1)).toBe('Autres rentrées +69,22 €')
+  })
+
+  it('« Autre » en dépenses nettes : sa ligne dit le montant dépensé', async () => {
+    await opens({ point: review({ other: euros(4_510) }) })
+    expect(within(postsList()).getAllByRole('listitem').map((item) => plain(item.textContent)).at(-1)).toBe('Autres dépenses 45,10 €')
+  })
+
   it('le compte lu pour la dernière fois un mois plus tôt : « Chiffres lus le 17 octobre à 11 h 41 »', async () => {
     await opens({ point: review({ figures_read_at: '2026-10-17T09:41:00Z', figures_outdated: true }) })
     expect(textOf('Chiffres lus le 17 octobre à 11 h 41 Actualiser')).toBeTruthy()
