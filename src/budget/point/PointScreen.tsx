@@ -18,7 +18,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { formatAmount, formatNumber } from '../amount'
-import { formatMonth, formatReadAt, parisDayOfMonth } from '../calendar'
+import { formatMonth, formatParisDayIn, formatReadAt } from '../calendar'
 import { WriteLine } from '../operations/WriteLine'
 import { nameOf } from '../phrases'
 import { StrongPhrase } from '../StrongPhrase'
@@ -242,7 +242,7 @@ function Figures({ review, budget }: { review: MonthReview; budget: BudgetState 
     <>
       {readAt !== null && (
         <p className="flex flex-wrap items-center gap-x-2 text-pastille texte-doux">
-          {texts.readOn(parisDayOfMonth(readAt), formatReadAt(readAt, budget.today).time)}{' '}
+          {texts.readOn(formatParisDayIn(readAt, review.month), formatReadAt(readAt, budget.today).time)}{' '}
           {readable && (
             <Button variant="blanc" size="petit" busy={busy} pause={paused} onClick={refresh}>
               {texts.refresh}

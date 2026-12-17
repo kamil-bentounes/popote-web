@@ -75,8 +75,8 @@ export function OperationLabel({ operation, hint, holder = null }: { operation: 
   )
 }
 
-const columnsWith = (hint: string | undefined, holder: string | null): readonly TableColumn<Operation>[] => [
-  { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month), className: 'whitespace-nowrap texte-doux' },
+const columnsWith = (hint: string | undefined, holder: string | null, month: string): readonly TableColumn<Operation>[] => [
+  { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month, month), className: 'whitespace-nowrap texte-doux' },
   { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'wrap-anywhere text-pastille font-extrabold tracking-wide' },
   { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} hint={hint} holder={holder} /> },
   {
@@ -92,9 +92,20 @@ const columnsWith = (hint: string | undefined, holder: string | null): readonly 
  * titulaire en première colonne quand le compte est celui de l'autre. On range dans « À ranger » : `correctable`, chaque étiquette y
  * mène ; jamais sur le compte de l'autre, qui ne se range pas ici. Le libellé de la banque s'écrit tel quel, du texte, jamais du HTML.
  */
-export function OperationsTable({ operations, holder = null, correctable = false }: { operations: readonly Operation[]; holder?: string | null; correctable?: boolean }) {
+export function OperationsTable({
+  operations,
+  month,
+  holder = null,
+  correctable = false,
+}: {
+  operations: readonly Operation[]
+  /** Le mois du budget : une opération d'un autre mois dit le sien. */
+  month: string
+  holder?: string | null
+  correctable?: boolean
+}) {
   const hintId = useId()
-  const columns = columnsWith(correctable ? hintId : undefined, holder)
+  const columns = columnsWith(correctable ? hintId : undefined, holder, month)
   const shown = holder === null ? columns : [{ header: texts.table.holder, cell: () => <HolderAvatar holder={holder} />, headerHidden: true }, ...columns]
   return (
     <>

@@ -24,7 +24,8 @@ export const point = {
   under: (amount: string) => `${amount} de moins`,
   over: (amount: string) => `dépassé de ${amount}`,
   cushion: (amount: string) => `Dans le coussin\u202f: ${amount}`,
-  readOn: (day: number, time: string) => `Chiffres lus le ${day === 1 ? '1er' : day} à ${time}`,
+  /** `day` : « 30 », ou « 17 décembre » hors du mois du point. */
+  readOn: (day: string, time: string) => `Chiffres lus le ${day} à ${time}`,
   refresh: 'Actualiser',
   toDecide: (amount: string) => `${amount} à décider`,
   /** Hors spec : le point validé par l'un pendant que l'autre décidait (`409 point_valide`) ; rien de ce geste n'est noté. */
