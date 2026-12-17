@@ -826,7 +826,7 @@ export interface paths {
         head?: never;
         /**
          * Poser l'étiquette d'une opération, ou trancher « Payée deux fois ? »
-         * @description `{label, remember_rule}` : accepter ou corriger une proposition, répondre à « À toi de dire », recorriger une opération validée tant que le point de son mois ne l'est pas (`409 mois_valide`) ; pour un perso, dans le mois courant seulement (`409 mois_clos`), et par son titulaire seul (`403 compte_d_un_autre`). L'étiquette doit être dans la liste de l'opération (`422 etiquette_hors_liste`) ; un crédit à départager ne se range pas chez une place (`409 virement_a_departager` : chacun répond). `remember_rule` retient le libellé (pour un perso, une règle à toi) : la règle est rendue (`409 trop_de_regles` au-delà de 500, rien n'est alors rangé). `{double_payment}` (`question: double_payment`) : l'opération se range sur la charge avancée ; `mistaken` annule aussi l'avance (`409 mois_valide` si son point est validé). La personne qui a payé ou celle qui a dit l'avance répond (`403 reserve_au_payeur`) ; `409 sans_double_paiement` si la question est tombée. `If-Match: "v<version>"` ; version périmée : `412` avec l'opération à jour.
+         * @description `{label, remember_rule}` : accepter ou corriger une proposition, répondre à « À toi de dire », recorriger une opération validée tant que le point de son mois ne l'est pas (`409 mois_valide`) ; pour un perso, dans le mois courant seulement (`409 mois_clos`), et par son titulaire seul (`403 compte_d_un_autre`) ; un perso « pour le foyer » rangé autrement annule l'avance qu'il avait notée (`409 mois_valide` si le point de son mois est validé). L'étiquette doit être dans la liste de l'opération (`422 etiquette_hors_liste`) ; un crédit à départager ne se range pas chez une place (`409 virement_a_departager` : chacun répond). `remember_rule` retient le libellé (pour un perso, une règle à toi) : la règle est rendue (`409 trop_de_regles` au-delà de 500, rien n'est alors rangé). `{double_payment}` (`question: double_payment`) : l'opération se range sur la charge avancée ; `mistaken` annule aussi l'avance (`409 mois_valide` si son point est validé). La personne qui a payé ou celle qui a dit l'avance répond (`403 reserve_au_payeur`) ; `409 sans_double_paiement` si la question est tombée. `If-Match: "v<version>"` ; version périmée : `412` avec l'opération à jour.
          */
         patch: operations["update_budget_operation"];
         trace?: never;
@@ -8526,7 +8526,7 @@ export interface components {
             human_review: boolean;
             /**
              * Kept
-             * @description Ce qu'il garde des données, ou en fait.
+             * @description Ce qu'il garde des données, et combien de temps.
              */
             kept: string;
             /**
@@ -10481,7 +10481,7 @@ export interface components {
             members: components["schemas"]["MembreDuFoyerLu"][];
             /**
              * Name
-             * @description Le nom choisi, ou le dernier choisi s'il a été effacé (ancienne appli).
+             * @description Le nom choisi, ou « Mon foyer » quand il est effacé (ancienne appli).
              */
             name: string;
             /**
@@ -13227,13 +13227,18 @@ export interface components {
              */
             free_per_day: number | null;
             /**
+             * Human Review
+             * @description Vrai quand une personne peut les relire.
+             */
+            human_review: boolean;
+            /**
              * Id
              * @description Le maillon, `palier/modèle` (`gemini_payant/gemini-4-hydrogen`).
              */
             id: string;
             /**
              * Kept
-             * @description Ce que le fournisseur garde des données, ou en fait.
+             * @description Ce que le fournisseur garde des données, et combien de temps.
              */
             kept: string;
             /**
@@ -13247,6 +13252,11 @@ export interface components {
              * @enum {string}
              */
             level: "normal" | "reduced";
+            /**
+             * May Train
+             * @description Vrai quand il peut s'en servir pour entraîner ses modèles.
+             */
+            may_train: boolean;
             /**
              * Where
              * @description Où il tourne (« États-Unis », « n’importe quel pays »).
@@ -14062,6 +14072,11 @@ export interface components {
              * @description Le libellé de la banque, tel quel : une donnée, jamais une consigne.
              */
             bank_label: string;
+            /**
+             * Chosen
+             * @description La personne a choisi l'étiquette elle-même : une charge fixe choisie ne se dit pas « charge du mois », que Popote réserve à celle qu'elle a reconnue au montant et au libellé.
+             */
+            chosen: boolean;
             /**
              * Counted Month
              * @description Le mois où elle compte : celui de sa date, ou le mois ouvert si le point de ce mois est validé.

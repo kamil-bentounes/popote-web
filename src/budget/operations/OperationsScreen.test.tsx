@@ -171,7 +171,7 @@ function fakeApi({
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'precondition_echouee', { current })
       if (api.monthValidated && current.status === 'validated') return problem(409, 'mois_valide')
       const label = [...everyLabel, ...myLabels].find((one) => sameLabel(one, body.label))!
-      const changed: Operation = { ...current, version: current.version + 1, label, estimated: false }
+      const changed: Operation = { ...current, version: current.version + 1, label, estimated: false, chosen: true }
       replace(changed)
       if (current.label?.kind === 'for_household') api.advances = api.advances.filter((one) => one.id !== api.advanceOf.get(current.id))
       const rule = body.remember_rule
@@ -442,6 +442,13 @@ describe('l’écran « À ranger »', () => {
     expect(within(row('CB BURGER EXPRESS 2341')).queryByRole('list')).toBeNull()
     expect(document.activeElement).toBe(labelOf('CB BURGER EXPRESS 2341'))
     expect(plain(row('CB BURGER EXPRESS 2341').textContent)).toBe('CB BURGER EXPRESS 2341 −11,90 € mercredi 11 Fast-food à emporter')
+  })
+
+  it('une charge fixe choisie à la main ne se dit pas « charge du mois », que Popote réserve à celle qu’elle a reconnue (§ 8)', async () => {
+    const { user } = await opens()
+    await choose(user, 'VIR SEPA M. MARTIN', 'Électricité')
+    await waitFor(() => expect(plain(row('VIR SEPA M. MARTIN').textContent)).toBe('VIR SEPA M. MARTIN −45,00 € mardi 10 Électricité'))
+    expect(plain(row('PRLV SEPA ENERGIE').textContent)).toBe('PRLV SEPA ENERGIE −60,00 € mardi 10 charge du mois Électricité')
   })
 
   it('une opération « À toi de dire » retient « Tout valider » ; une fois dite, tout a son étiquette (captures 31 à 33)', async () => {

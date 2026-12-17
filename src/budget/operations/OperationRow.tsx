@@ -43,8 +43,9 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   const question = personalQuestionOf(operation)
   const choicesId = useId()
   const validated = celebrated || operation.status === 'validated'
-  // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé.
-  const proposed = operation.estimated ? texts.label.estimated : operation.status === 'to_sort' && operation.label?.kind === 'fixed' ? texts.label.fixedCharge : null
+  // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé ; jamais celle que la personne a choisie.
+  const recognized = operation.status === 'to_sort' && operation.label?.kind === 'fixed' && !operation.chosen
+  const proposed = operation.estimated ? texts.label.estimated : recognized ? texts.label.fixedCharge : null
   const failure = writes.failureOf(operation.id)
   // « C'était pour le foyer » choisi parmi les étiquettes : l'API rend le brouillon de l'avance, que le bloc récapitule (§ 8.1).
   const [draft, setDraft] = useState<AdvanceDraft | null>(null)
