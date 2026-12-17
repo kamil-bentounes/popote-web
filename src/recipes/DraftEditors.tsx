@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { FoodReference } from '../api/ressources/food-references'
 import {
   LINE_MAX,
@@ -18,6 +18,7 @@ import { Field } from '../ui/Field'
 import { FoodSearch } from './FoodSearch'
 import { leadingNumber, rewrittenLine, rewrittenQuantity, writesItsQuantity } from './lineText'
 import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
+import { UnsavedEditContext } from './unsavedEdit'
 
 const TEMPERATURE: NumberBounds = { low: 0, lowExcluded: false, high: 1000, whole: true }
 
@@ -45,11 +46,22 @@ interface EditFormProps {
 
 /**
  * Une ligne ouverte (spec § 8.4) : ses champs, « Enregistrer », « Retirer » s'il y a de quoi, « Annuler ». Échap referme sans rien
- * envoyer ; à l'ouverture, le focus va au premier champ.
+ * envoyer ; à l'ouverture, le focus va au premier champ. Une fois écrite, elle demande avant d'être jetée (`UnsavedEdit`).
  */
 function EditForm({ label, busy, onSave, onCancel, onRemove, children }: EditFormProps) {
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => form.current?.querySelector<HTMLElement>('input, textarea')?.focus(), [])
+  const unsaved = useContext(UnsavedEditContext)
+  const asking = unsaved?.asking ?? false
+  const keepButton = useRef<HTMLButtonElement>(null)
+  const focusFirstField = () => form.current?.querySelector<HTMLElement>('input, textarea')?.focus()
+  useEffect(focusFirstField, [])
+  useEffect(() => {
+    if (asking) keepButton.current?.focus()
+  }, [asking])
+  const keep = () => {
+    unsaved?.keep()
+    focusFirstField()
+  }
   const submit = (event: FormEvent) => {
     event.preventDefault()
     onSave()
@@ -61,8 +73,32 @@ function EditForm({ label, busy, onSave, onCancel, onRemove, children }: EditFor
   }
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Échap n'est qu'un raccourci : « Annuler » fait de même
-    <form ref={form} aria-label={label} noValidate onSubmit={submit} onKeyDown={escape} className="flex w-full flex-col gap-3 py-2">
+    <form
+      ref={form}
+      aria-label={label}
+      noValidate
+      onSubmit={submit}
+      onKeyDown={escape}
+      onChange={unsaved?.changed}
+      className="flex w-full flex-col gap-3 py-2"
+    >
       {children}
+      {asking && (
+        <fieldset className="rounded-petit bg-jaune-pale p-3">
+          <legend className="float-left mb-2 w-full">
+            <strong>{texts.unsaved.strong}</strong>
+            {texts.unsaved.after}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={keepButton} size="petit" onClick={keep}>
+              {texts.keepWriting}
+            </Button>
+            <Button variant="blanc" size="petit" onClick={unsaved?.discard}>
+              {texts.discard}
+            </Button>
+          </div>
+        </fieldset>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="petit" busy={busy}>
           {texts.save}
