@@ -120,6 +120,7 @@ function MonthPoint({ openedOn, budget, current }: { openedOn: string; budget: B
         name="point"
         pending={write.pending || answer.pending}
         failure={failure?.status}
+        said={failure !== null && 'said' in failure ? failure.said : undefined}
         onRetry={() => (answer.failure ? answer.retry() : write.retry())}
         onVerify={() => (answer.failure ? answer.verify() : write.verify())}
       />
