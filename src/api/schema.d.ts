@@ -8302,12 +8302,12 @@ export interface components {
         Counts: {
             /**
              * Done
-             * @description Les lignes cochées.
+             * @description Les lignes cochées de cette liste.
              */
             done: number;
             /**
              * Total
-             * @description Les lignes des rayons, cochées comprises.
+             * @description Les lignes de cette liste dans les rayons, cochées comprises ; une coche gardée un jour après que sa session est rangée n'en est plus.
              */
             total: number;
         };
@@ -9260,7 +9260,7 @@ export interface components {
         /** DraftStep */
         DraftStep: {
             /** Appliance Type */
-            appliance_type: ("four" | "plaques") | null;
+            appliance_type: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Checks
              * @description Ce qui est « à vérifier » ; vide une fois l'étape relue.
@@ -17089,7 +17089,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /**
          * QuantityAnswer
@@ -17866,7 +17866,7 @@ export interface components {
         /** RecipeStep */
         RecipeStep: {
             /** Appliance Type */
-            appliance_type: ("four" | "plaques") | null;
+            appliance_type: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Hands Minutes
              * @description Une étape sans toi : les gestes faits avant son attente (`minutes`), à l'échelle des parts choisies. Nulle sans gestes.
@@ -19097,7 +19097,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /** SessionOuverte */
         SessionOuverte: {
@@ -19664,7 +19664,7 @@ export interface components {
             taken: components["schemas"]["Quantity-Output"][] | null;
             /**
              * To Buy
-             * @description Ce qui reste à acheter, en g, cl puis pièces ; vide : rien.
+             * @description Ce qui reste à acheter, en g, cl, pièces puis contenants ; vide : rien.
              */
             to_buy: components["schemas"]["Quantity-Output"][];
             /**
@@ -19705,7 +19705,7 @@ export interface components {
              * @description Ce que coûteront les articles à acheter, d'après les derniers prix du foyer (moins de 12 mois) ; nulle dès qu'un article alimentaire n'a pas de prix.
              */
             estimate_cents: number | null;
-            /** @description Le rayon de la dernière coche d'une autre personne, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
+            /** @description Le rayon de la dernière coche d'une autre personne sur cette liste, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
             last_aisle_of_other: components["schemas"]["LastAisleOfOther"] | null;
         };
         /** ShoppingOffer */
@@ -20077,7 +20077,7 @@ export interface components {
         /** StepEdit */
         StepEdit: {
             /** Appliance Type */
-            appliance_type?: ("four" | "plaques") | null;
+            appliance_type?: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Id
              * Format: uuid
@@ -20724,7 +20724,7 @@ export interface components {
         TakenChange: {
             /**
              * Taken
-             * @description Ce que la personne a pris, tel qu'elle l'avait sous les yeux : une ou deux quantités d'unités distinctes (« Courgettes 300 g + 2 »), au plus 100 000 g, 10 000 cl, 1 000 pièces ; vide pour une ligne qui ne dit pas combien acheter. Pour une ligne `partly`, le reste `to_buy`.
+             * @description Ce que la personne a pris, tel qu'elle l'avait sous les yeux : une ou deux quantités d'unités distinctes (« Courgettes 300 g + 2 »), au plus 100 000 g, 10 000 cl, 1 000 pièces ou contenants ; vide pour une ligne qui ne dit pas combien acheter. Pour une ligne `partly`, le reste `to_buy`.
              */
             taken: components["schemas"]["TakenQuantity"][];
         };
@@ -20755,7 +20755,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /** TaskSetting */
         TaskSetting: {

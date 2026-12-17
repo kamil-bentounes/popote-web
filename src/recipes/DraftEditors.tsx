@@ -280,7 +280,13 @@ export function IngredientForm({
 }
 
 type Nature = NonNullable<StepEdit['nature']> | 'unknown'
-type Appliance = NonNullable<StepEdit['appliance_type']> | 'none'
+type Appliance = NonNullable<StepEdit['appliance_type']>
+type ApplianceChoice = Appliance | 'none'
+
+const APPLIANCES = (Object.keys(recipeSheet.appliance) as Appliance[]).map((appliance) => ({
+  value: appliance,
+  text: recipeSheet.appliance[appliance],
+}))
 
 /** Une étape, ou une neuve (`step` nulle) : le geste, sa durée, sa nature, l'appareil et, au four, sa température. */
 export function StepForm({
@@ -296,7 +302,7 @@ export function StepForm({
   const [text, setText] = useState(step?.text ?? '')
   const [minutes, setMinutes] = useState(shown(step?.minutes ?? null))
   const [nature, setNature] = useState<Nature>(step?.nature ?? 'unknown')
-  const [appliance, setAppliance] = useState<Appliance>(step?.appliance_type ?? 'none')
+  const [appliance, setAppliance] = useState<ApplianceChoice>(step?.appliance_type ?? 'none')
   const [temperature, setTemperature] = useState(shown(step?.temperature_c ?? null))
   const [wrong, setWrong] = useState<'text' | 'minutes' | 'temperature' | null>(null)
   const textField = useRef<HTMLTextAreaElement>(null)
@@ -373,16 +379,13 @@ export function StepForm({
           { value: 'unknown', text: texts.unknownNature },
         ]}
       />
-      <Choices<Appliance>
+      <Choices<ApplianceChoice>
         legend={texts.appliance}
         name={`${fieldId}-appareil`}
         value={appliance}
         onChange={setAppliance}
-        options={[
-          { value: 'none', text: texts.noAppliance },
-          { value: 'four', text: recipeSheet.appliance.four },
-          { value: 'plaques', text: recipeSheet.appliance.plaques },
-        ]}
+        options={[{ value: 'none', text: texts.noAppliance }, ...APPLIANCES]}
+        wrap
       />
       {appliance === 'four' && (
         <Field

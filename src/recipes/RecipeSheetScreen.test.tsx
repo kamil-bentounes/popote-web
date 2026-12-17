@@ -235,6 +235,22 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(within(step).getByText('45 min')).toBeInTheDocument()
   })
 
+  it('nomme chaque appareil du catalogue, pas seulement le four et les plaques (verif-monde-cuisine, 17/12)', async () => {
+    const [cut, browned, simmered] = BASQUAISE.steps
+    fakeApi({
+      ...BASQUAISE,
+      steps: [
+        { ...cut!, appliance_type: 'blender' },
+        browned!,
+        { ...simmered!, appliance_type: 'micro_ondes', temperature_c: null },
+      ],
+    })
+    await opens()
+
+    const appliances = within(screen.getByRole('list', { name: 'Appareils' })).getAllByRole('listitem')
+    expect(appliances.map(read)).toEqual(['Blender', 'Plaques', 'Micro-ondes'])
+  })
+
   it('un appui sur les valeurs déplie les fibres, les glucides et les lipides', async () => {
     fakeApi()
     const { user } = await opens()
