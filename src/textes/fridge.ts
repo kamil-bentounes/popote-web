@@ -281,6 +281,9 @@ export const fridge = {
       addForgotten: '+ Ajouter ce que j’ai oublié',
       checked: (name: string) => `Ranger ${name}`,
       remove: (name: string) => `Enlever ${name}`,
+      /** Proposé : une ligne encore sans nom se nomme par sa place (« Ranger la ligne 2 »), sans quoi sa case se lirait « Ranger », comme le bouton final. */
+      unnamed: (position: number) => `la ligne ${position}`,
+      unnamedGroup: (position: number) => `Ligne ${position}`,
       removeShort: 'Enlever',
       parts,
       howMany: 'Combien\u202f?',

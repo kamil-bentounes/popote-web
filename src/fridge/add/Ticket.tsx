@@ -113,9 +113,9 @@ export function Ticket({ add }: { add: AddSheetState }) {
         <ul className="flex flex-col divide-y-2 divide-dashed divide-encre">
           {lines.map((line, index) => (
             <li key={line.id} data-line={line.id} className="flex items-start gap-2 py-2">
-              <Check line={line} add={add} frozen={frozen} />
+              <Check line={line} position={index + 1} add={add} frozen={frozen} />
               {editing ? (
-                <LineFields line={line} add={add} onRemove={() => remove(index, line.id)} />
+                <LineFields line={line} position={index + 1} add={add} onRemove={() => remove(index, line.id)} />
               ) : frozen ? (
                 <span className="min-w-0 flex-auto">{line.kind === 'change' ? <ChangeText line={line} /> : <NewText line={line} />}</span>
               ) : (
@@ -131,7 +131,7 @@ export function Ticket({ add }: { add: AddSheetState }) {
                 </button>
               )}
               {fromPhoto && !editing && !frozen && (
-                <Button variant="blanc" size="petit" className="min-w-(--cible) shrink-0" aria-label={texts.ticket.remove(line.name)} onClick={() => remove(index, line.id)}>
+                <Button variant="blanc" size="petit" className="min-w-(--cible) shrink-0" aria-label={texts.ticket.remove(nameOf(line, index + 1))} onClick={() => remove(index, line.id)}>
                   <Croix className="size-5" />
                 </Button>
               )}
@@ -173,13 +173,16 @@ export function Ticket({ add }: { add: AddSheetState }) {
   )
 }
 
+/** Le nom d'une ligne pour ses commandes ; `position` compte depuis un. */
+const nameOf = (line: TicketLine, position: number) => line.name.trim() || texts.ticket.unnamed(position)
+
 /** Un produit que Popote n'a pas trouvé ne se range pas : sa case reste décochée. L'étiquette porte la cible de 44 px autour de la case. */
-function Check({ line, add, frozen }: { line: TicketLine; add: AddSheetState; frozen: boolean }) {
+function Check({ line, position, add, frozen }: { line: TicketLine; position: number; add: AddSheetState; frozen: boolean }) {
   return (
     <label className="-mt-1.5 -mb-2.5 -ml-2.5 flex size-(--cible) shrink-0 cursor-pointer items-center justify-center">
       <input
         type="checkbox"
-        aria-label={texts.ticket.checked(line.name)}
+        aria-label={texts.ticket.checked(nameOf(line, position))}
         className="size-6"
         checked={line.checked}
         disabled={frozen || (line.kind === 'change' && line.productId === null)}
@@ -227,14 +230,13 @@ function ChangeText({ line }: { line: ChangeLine }) {
 const PLACES = ['fridge', 'freezer', 'pantry'] as const
 
 /** Les champs d'une ligne. Ses erreurs ne se montrent qu'après un « Ranger » refusé, et suivent ce qui s'écrit ensuite. */
-function LineFields({ line, add, onRemove }: { line: TicketLine; add: AddSheetState; onRemove: () => void }) {
+function LineFields({ line, position, add, onRemove }: { line: TicketLine; position: number; add: AddSheetState; onRemove: () => void }) {
   const choiceName = useId()
   const fromPhoto = readOnPhoto(add.origin)
   const errors = add.showErrors ? add.lineErrors(line) : {}
-  const legend = line.name.trim() || texts.field.name
   return (
     <fieldset className="flex min-w-0 flex-auto flex-col gap-2">
-      <legend className="sr-seul">{legend}</legend>
+      <legend className="sr-seul">{line.name.trim() || texts.ticket.unnamedGroup(position)}</legend>
       <Field label={texts.field.name} autoComplete="off" maxLength={80} value={line.name} erreur={errors.name} onChange={(event) => add.change(line.id, { name: event.target.value })} />
       {line.kind === 'change' ? (
         <Field
@@ -302,7 +304,7 @@ function LineFields({ line, add, onRemove }: { line: TicketLine; add: AddSheetSt
           {texts.ticket.removeProduct}
         </Button>
       ) : (
-        <Button variant="blanc" size="petit" className="self-start" aria-label={texts.ticket.remove(legend)} onClick={onRemove}>
+        <Button variant="blanc" size="petit" className="self-start" aria-label={texts.ticket.remove(nameOf(line, position))} onClick={onRemove}>
           {texts.ticket.removeShort}
         </Button>
       )}
