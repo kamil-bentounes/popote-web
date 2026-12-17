@@ -60,7 +60,8 @@ function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | nul
 
 /**
  * Ce que Popote dit d'un geste fait. Une sortie dit aussi les repas trop lointains qu'elle a vidés (§ 4.6), une correction ceux où
- * sa part serait déjà à jeter (§ 4.2) : ni l'une ni l'autre ne les connaît avant la réponse.
+ * sa part serait déjà à jeter (§ 4.2) : la sortie ne les connaît qu'à la réponse ; la correction les a dits avant par son aperçu, et
+ * les redit tels que le serveur les a vidés (l'aperçu a pu manquer, ou la semaine changer entre-temps).
  */
 function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, today: string, members: readonly MembreDuFoyer[]): Phrase {
   const count = write.parts.length

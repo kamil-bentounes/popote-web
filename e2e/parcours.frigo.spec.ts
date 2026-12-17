@@ -404,7 +404,7 @@ test('45. « Congeler » est offert dim., lun. et mar. après une cuisson dimanc
   await expect(fiche.locator('[data-dish-dates]')).toContainText('Cuisinées vendredi 13')
 })
 
-test('un jour de cuisson plus ancien rend la part déjà à jeter le jour de son repas : elle le quitte, et la fiche dit lequel (§ 4.2, § 9)', async ({ page, world }) => {
+test('un jour de cuisson plus ancien rend la part déjà à jeter le jour de son repas : elle le quitte, et la fiche dit lequel avant et après (§ 4.2, § 9)', async ({ page, world }) => {
   const lasagnes = world.cook('lasagnes', '2026-11-15', 'yes', 'Lasagnes de Sam')
   const [planned] = world.stock(lasagnes, 1, 'fridge', '2026-11-19')
   world.plan([planned!], '2026-11-18', 'dinner', [LEA])
@@ -414,6 +414,8 @@ test('un jour de cuisson plus ancien rend la part déjà à jeter le jour de son
   await fiche.getByRole('button', { name: 'Corriger' }).click()
   await fiche.getByRole('button', { name: 'Le jour de cuisson' }).click()
   await fiche.getByRole('group', { name: 'Cuisinées quel jour ?' }).getByRole('button', { name: 'mardi 10' }).click()
+  await expect(fiche.getByText('Je la retire du mercredi soir de Léa.')).toBeVisible()
+  expect(world.find(planned!)!.planned_on).not.toBeNull()
   await fiche.getByRole('button', { name: 'Corriger 1 part' }).click()
 
   await expect(said(fiche)).toHaveText('C’est corrigé. Je la retire du mercredi soir de Léa.')
