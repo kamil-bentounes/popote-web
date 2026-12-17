@@ -1232,6 +1232,7 @@ export class MonthWorld {
       ),
       to_finish: toFinish,
       transfers: ofMonth(MONTH),
+      late_transfers: [],
       next_transfers: prepared ? ofMonth(NEXT_MONTH) : [],
       transfers_focus: prepared ? 'next' : 'current',
       calendar: {
@@ -1250,6 +1251,7 @@ export class MonthWorld {
           spent: euros(cents),
           planned: euros(post.planned),
           over_by: cents > post.planned ? euros(cents - post.planned) : null,
+          due_month: null,
         }
       }),
       fixed: { passed: 3, total: 3, items: [] },

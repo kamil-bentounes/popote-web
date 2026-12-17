@@ -372,6 +372,9 @@ Popote remplit, pour chaque membre, les repas que ce membre a cochés. Tant qu'u
 Les parts s'envolent du frigo vers les cases, et Popote récapitule : « **Vos dîners jusqu'à jeudi.** Le frigo
 d'abord, le congélateur ensuite. Ça te va ? » avec « Ça me va » et « Je change ». Rien n'est écrit avant « Ça me
 va » : le tampon « Semaine prête », des confettis, « **C'est posé !** Je te dirai quand sortir le curry. »
+Le récapitulatif suit ce qui est rempli : « Tes dîners » ou « Les dîners de Léa » quand un seul membre reçoit des
+parts, « jusqu'à ce soir » quand le dernier repas est aujourd'hui ; un seul repas se dit tel quel : « **Ce soir,
+tajine d'agneau pour vous deux.** Ça te va ? » (proposé).
 
 | Jour | Soir | |
 |---|---|---|
@@ -696,7 +699,12 @@ main** si elle s'est trompée ou a oublié quelque chose. **« À la main » n'a
 |---|---|---|
 | Quota de photos ou d'étiquettes atteint | **Plus de photos pour le moment.** Ajoute à la main, ou reviens plus tard. | « À la main » |
 | Popote ne répond pas | **Popote ne répond pas.** Ajoute à la main, ou réessaie dans un moment. | « À la main », « Réessayer » |
+| Popote se repose (P9) | **Je me repose.** Tu peux l'ajouter à la main. | « À la main » |
 | Photo trop lourde, même réduite sur l'appareil | **Cette photo est trop lourde.** Reprends-en une plus petite. | « Reprendre » |
+
+Au repos, la feuille le dit dès l'ouverture : « Le dire », « Photo du frigo » et « Une étiquette » restent focalisables mais
+n'ouvrent rien, comme dans « Ajouter une recette » ; « Un plat tout prêt » et « À la main » s'écrivent sans modèle et restent.
+Un refus de repos pendant une lecture éteint ces tuiles de la même façon.
 
 Les quotas restants se disent sur la tuile quand ils sont bas.
 

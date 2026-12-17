@@ -32,7 +32,8 @@ const tilesOf = (state: Today): Tile[] => {
   ]
 }
 
-const TILE = 'min-h-32 rounded-bloc border-[length:var(--trait)] border-encre shadow-dur'
+const TILE =
+  'min-h-32 rounded-bloc border-[length:var(--trait)] border-encre shadow-dur focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre focus-visible:shadow-[var(--shadow-dur),0_0_0_11px_var(--color-jaune)]'
 
 /**
  * Les quatre tuiles (spec, § 4.5) : chacune mène à l'écran de son monde et dit son état en une phrase, que le front écrit à partir de

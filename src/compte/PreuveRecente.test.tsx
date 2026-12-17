@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -42,9 +43,11 @@ function monte(email: string | null = 'sam@exemple.fr') {
   const surPreuve = vi.fn<() => void>()
   const rendu = render(
     <StrictMode>
-      <MotionProvider>
-        <PreuveRecente email={email} surPreuve={surPreuve} />
-      </MotionProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <MotionProvider>
+          <PreuveRecente email={email} surPreuve={surPreuve} />
+        </MotionProvider>
+      </QueryClientProvider>
     </StrictMode>,
   )
   return { surPreuve, ...rendu }

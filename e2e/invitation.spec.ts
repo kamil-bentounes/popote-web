@@ -8,7 +8,7 @@ import { QUIET_POPOTE } from './aides/popote.ts'
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
 const JETON = 'Zm9vYmFyLWxpZW4tZGUtbGVh_x-1'
-const LIEN = { host_first_name: 'Sam', invited_first_name: 'Léa', expires_at: '2026-11-20T10:00:00Z', needs_mail_code: false }
+const LIEN = { host_first_name: 'Sam', host_color_slot: 1, invited_first_name: 'Léa', expires_at: '2026-11-20T10:00:00Z', needs_mail_code: false }
 const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
 interface Envoi {

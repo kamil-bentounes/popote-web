@@ -12,14 +12,20 @@ import { nameOf } from './phrases'
 
 /**
  * Les deux virements, le mien d'abord (l'API les trie). Dès le jour de préparation, l'API montre ceux du mois suivant
- * (`transfers_focus`) : leur libellé dit alors le mois (« Ton virement de décembre »). Dessous, ce qu'une charge posée en cours de
- * cycle leur ajoute, faute de tout son gardé à sa première échéance (spec du monde Budget, § 4, « Gardé pour plus tard »).
+ * (`transfers_focus`) : leur libellé dit alors le mois (« Ton virement de décembre »). Au-dessus, ceux des mois passés pas arrivés,
+ * qui restent dus (§ 4). Dessous, ce qu'une charge posée en cours de cycle leur ajoute, faute de tout son gardé à sa première
+ * échéance (spec du monde Budget, § 4, « Gardé pour plus tard »).
  */
 export function Transfers({ state }: { state: BudgetState }) {
   const headingId = useId()
   const list = state.transfers_focus === 'next' ? state.next_transfers : state.transfers
-  if (list.length === 0) return null
-  const taken = list.map((transfer) => transfer.person.color_slot)
+  const late = state.late_transfers
+  if (list.length === 0 && late.length === 0) return null
+  const context = {
+    taken: [...late, ...list].map((transfer) => transfer.person.color_slot),
+    currentMonth: state.month,
+    withBank: isJointConnected(state.bank),
+  }
   // Chaque virement d'un mois porte les mêmes manques, ceux de la charge entière : ils se disent une fois par mois.
   const shortfalls = new Map(
     list.flatMap(({ month, shortfalls }) => shortfalls.map((shortfall) => [`${month} ${shortfall.charge_id}`, { month, ...shortfall }] as const)),
@@ -29,17 +35,8 @@ export function Transfers({ state }: { state: BudgetState }) {
       <h2 id={headingId} className="sr-seul">
         {texts.transfers.heading}
       </h2>
-      <ul className="grid grid-flow-col auto-cols-fr divide-x-[3px] divide-encre">
-        {list.map((transfer) => (
-          <TransferRow
-            key={transfer.id ?? `${transfer.month}-${transfer.person.is_me ? 'me' : 'partner'}`}
-            transfer={transfer}
-            taken={taken}
-            currentMonth={state.month}
-            withBank={isJointConnected(state.bank)}
-          />
-        ))}
-      </ul>
+      <TransferList transfers={late} {...context} />
+      <TransferList transfers={list} {...context} />
       {[...shortfalls].map(([key, { month, label, amount }]) => (
         <p key={key} className="border-t-[3px] border-encre px-2.5 py-2 text-pastille">
           {texts.transfers.shortfall(label, formatAmount(amount.amount_cents), formatMonth(month))}
@@ -49,17 +46,21 @@ export function Transfers({ state }: { state: BudgetState }) {
   )
 }
 
-function TransferRow({
-  transfer,
-  taken,
-  currentMonth,
-  withBank,
-}: {
-  transfer: BudgetTransfer
-  taken: readonly (number | null)[]
-  currentMonth: string
-  withBank: boolean
-}) {
+type RowContext = { taken: readonly (number | null)[]; currentMonth: string; withBank: boolean }
+
+function TransferList({ transfers, ...context }: { transfers: readonly BudgetTransfer[] } & RowContext) {
+  if (transfers.length === 0) return null
+  return (
+    // Deux rangées quand un mois passé reste dû : la seconde se sépare de la première d'un trait.
+    <ul className="grid grid-flow-col auto-cols-fr divide-x-[3px] divide-encre [&+ul]:border-t-[3px] [&+ul]:border-encre">
+      {transfers.map((transfer) => (
+        <TransferRow key={transfer.id ?? `${transfer.month}-${transfer.person.is_me ? 'me' : 'partner'}`} transfer={transfer} {...context} />
+      ))}
+    </ul>
+  )
+}
+
+function TransferRow({ transfer, taken, currentMonth, withBank }: { transfer: BudgetTransfer } & RowContext) {
   const name = nameOf(transfer.person)
   return (
     // Le focus y revient après « C'est fait », « Pas encore fait », « Lui rappeler » (spec du monde Budget, § 18).

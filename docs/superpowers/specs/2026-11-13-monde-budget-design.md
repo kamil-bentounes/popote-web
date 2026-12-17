@@ -171,6 +171,12 @@ est reçu : c'est celui de décembre, encore une prévision.
 | Reçu | Popote a reconnu sur le compte des crédits dont la somme atteint le montant attendu ; un virement de 0 € est reçu d'office |
 | En retard | ni annoncé ni reçu après le 5 du mois |
 
+**Un virement en retard reste dû** (tranché le 17/12/2026). Le mois passé, il ne disparaît pas et ne s'ajoute jamais au
+virement suivant : sa ligne reste au-dessus de celles du mois (« Ton virement de janvier », « En retard »), avec
+« C'est fait », jusqu'à son arrivée. Annoncé, il reste affiché tant que la banque ne l'a pas lu (sans banque,
+l'annonce tient lieu de reçu). La bulle le dit : « **Ton virement de janvier est en retard :** verse 691 € sur le
+compte joint. »
+
 **Une avance.** Une dépense à deux payée par l'un, de son compte perso ou en liquide. Le compte joint lui doit cette somme.
 
 **Le mois** est le mois civil, à l'heure de Paris ; il se clôt le dernier jour à minuit, à l'heure du serveur, avec
@@ -612,6 +618,10 @@ selon la règle de partage, chaque hausse arrondie à l'euro supérieur, ajouté
 préparé) ou « Prendre sur le coussin » (proposé seulement si le coussin le couvre).
 
 - Les opérations encore à ranger se rangent d'abord : le point renvoie vers elles.
+- **Le point attend les virements du mois** (tranché le 17/12/2026) : tant que l'un n'est pas arrivé (sans banque : ni
+  arrivé ni annoncé), son reste compterait de l'argent qui n'est pas là. Il ne se décide ni ne se valide, la bulle
+  dit ce qui manque (« **Le point de novembre attend le virement de Léa :** il en manque 372 €. ») et le virement
+  en retard passe d'abord dans la bulle du budget (§ 4).
 - Une opération du mois qui arrive après la validation du point compte dans le mois ouvert ; sa ligne garde sa
   date (§ 4). Les sommes décidées ne sont pas recalculées pour elle.
 - Sous les postes, une ligne dit le coussin au centime : « Dans le coussin : 0,60 € ».

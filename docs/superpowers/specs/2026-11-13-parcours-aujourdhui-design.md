@@ -92,6 +92,7 @@ La bulle dit une seule chose à la fois. À l'arrivée, elle salue :
 | Un plat est prévu | **Bonsoir Sam !** Ce soir, c'est lasagnes. |
 | Rien n'est prévu | **Bonsoir Sam !** Rien au menu ce soir. |
 | L'autre a déjà noté le plat prévu pour ce repas | **Bonsoir Léa !** Lasagnes ce soir. Sam a déjà mangé sa part. |
+| Le repas est déjà noté (proposé) | **Bonsoir Sam !** (la ligne du repas dit « Mangé. », « Noté. » ou « Ajouté. ») |
 
 « Bonjour » de 5 h à 18 h, « Bonsoir » le reste du temps ; « Ce midi » jusqu'à 15 h, « Ce soir » ensuite. Le nom du
 plat est son nom court (P1).

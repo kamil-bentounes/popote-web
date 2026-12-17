@@ -517,6 +517,7 @@ export class CoupleWorld {
         read_state: 'fresh',
       },
       transfers: current,
+      late_transfers: [],
       next_transfers: next,
       transfers_focus: prepared ? 'next' : 'current',
       calendar: {
@@ -527,7 +528,7 @@ export class CoupleWorld {
       month_paid: current.length > 0 && current.every(({ state }) => state === 'received'),
       advances: cards,
       double_payments: [],
-      posts: [{ charge_id: groceries.id, label: groceries.label, spent: euros(GROCERIES_SPENT), planned: groceries.amount, over_by: null }],
+      posts: [{ charge_id: groceries.id, label: groceries.label, spent: euros(GROCERIES_SPENT), planned: groceries.amount, over_by: null, due_month: null }],
       fixed: { passed: fixed.length, total: fixed.length, items: [] },
       to_sort: { count: 0, pending_at_bank: 0, household: 0, personal_mine: 0 },
       set_aside: { total: euros(KEPT), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },

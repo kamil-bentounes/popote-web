@@ -25,6 +25,7 @@ const etape = (rank: number, text: string, nature: string, minutes: number, extr
   text,
   nature,
   minutes,
+  hands_minutes: null,
   time_origin: 'written',
   appliance_type: null,
   temperature_c: null,

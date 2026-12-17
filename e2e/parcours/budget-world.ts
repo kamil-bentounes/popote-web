@@ -600,6 +600,7 @@ export class BudgetWorld {
       bubble: null,
       to_finish: null,
       transfers: [],
+      late_transfers: [],
       next_transfers: [],
       transfers_focus: 'current',
       calendar: { state: 'open', prepared_on: null, next_prepare_on: '2026-11-29' },

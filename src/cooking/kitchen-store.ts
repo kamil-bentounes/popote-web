@@ -186,6 +186,7 @@ const otherCook = (cook: OtherCook): OtherCook => ({
   cook_id: cook.cook_id,
   person_id: cook.person_id,
   display_name: null,
+  name: null,
   current: cook.current === null ? null : { step_id: cook.current.step_id, label_code: cook.current.label_code, text: cook.current.text },
 })
 
