@@ -152,6 +152,8 @@ export const operations = {
     /** Une partie seulement de l'opération peut être pour le foyer (proposé). */
     amountField: 'Pour le foyer, combien\u202f?',
     amountInvalid: (most: string) => `Un montant de 0,01 à ${most}.`,
+    /** Une opération déjà « pour le foyer » rangée autrement : l'API annule l'avance qu'elle avait notée. */
+    relabelCancelsAdvance: 'Ranger autrement annule son avance\u202f: le poste et ton prochain virement reviennent comme avant.',
   },
 
   /** « C'est ton virement vers le compte joint ? » (§ 7) : un débit du perso du montant du virement, sans crédit qui le confirme. */

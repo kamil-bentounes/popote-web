@@ -121,6 +121,8 @@ function fakeApi({
     householdCharge: COURSES as string | null,
     /** « Pas deux fois » : la charge choisie est déjà passée sur le compte joint ce mois-ci, ou déjà avancée. */
     householdAdvanceRefusal: null as { code: 'deja_passee'; paid_on: string } | { code: 'deja_avancee' } | null,
+    /** L'avance qu'une opération perso « pour le foyer » a notée : la ranger autrement l'annule, comme l'API. */
+    advanceOf: new Map<string, string>(),
   }
   const note = async (request: Request) => {
     const body: unknown = await request.clone().json()
@@ -171,6 +173,7 @@ function fakeApi({
       const label = [...everyLabel, ...myLabels].find((one) => sameLabel(one, body.label))!
       const changed: Operation = { ...current, version: current.version + 1, label, estimated: false }
       replace(changed)
+      if (current.label?.kind === 'for_household') api.advances = api.advances.filter((one) => one.id !== api.advanceOf.get(current.id))
       const rule = body.remember_rule
         ? {
             id: 'r1',
@@ -920,6 +923,46 @@ describe('l’écran « À ranger »', () => {
       await user.click(within(await choices('CB PHARMACIE DU PONT')).getByRole('button', { name: 'Santé' }))
       await waitFor(() => expect(plain(labelOf('CB PHARMACIE DU PONT').textContent)).toBe('Santé validée'))
       expect(api.sent[0]).toMatchObject({ path: `/budget/operations/${mended.id}`, ifMatch: '"v3"' })
+    })
+
+    it('une opération de mon compte « pour le foyer » rangée autrement : Popote dit avant que son avance s’annule, puis la liste la retire', async () => {
+      const paid = mine({ id: '00000000-0000-4000-8000-000000000b27', bank_label: 'CB PRESSE', label: { kind: 'for_household', charge_id: null, charge_label: null, seat_id: null, seat_name: null }, status: 'validated', version: 3 })
+      const advance: AdvanceEntry = {
+        id: '00000000-0000-4000-8000-0000000000a3',
+        version: 1,
+        kind: 'advance',
+        label: 'Courses',
+        amount: euros(300),
+        payer: { first_name: 'Sam', is_me: true },
+        incurred_on: '2026-11-10',
+        state: 'confirmed',
+        can_cancel: true,
+        recurring: false,
+      }
+      const { api, user } = await opens({ validated: [paid], advances: [advance] })
+      api.advanceOf.set(paid.id, advance.id)
+      const latest = await screen.findByRole('region', { name: 'Les dernières opérations' })
+      expect(within(latest).getByText('Avance')).toBeTruthy()
+
+      await user.click(labelOf('CB PRESSE'))
+      const unplannedChoice = within(await choices('CB PRESSE')).getByRole('button', { name: 'Pas prévu' })
+      const warning = 'Ranger autrement annule son avance : le poste et ton prochain virement reviennent comme avant.'
+      expect(within(row('CB PRESSE')).getByText(plain(warning))).toBeTruthy()
+      expect(unplannedChoice).toHaveAccessibleDescription(warning)
+      await user.click(unplannedChoice)
+
+      await waitFor(() => expect(plain(labelOf('CB PRESSE').textContent)).toBe('Pas prévu validée'))
+      await waitFor(() => expect(within(latest).queryByText('Avance')).toBeNull())
+      expect(within(row('CB PRESSE')).queryByText(/annule son avance/)).toBeNull()
+    })
+
+    it('une opération de mon compte rangée autrement, qui n’était pas pour le foyer, ne dit rien d’une avance', async () => {
+      const mended = mine({ id: '00000000-0000-4000-8000-000000000b28', bank_label: 'CB PHARMACIE DU QUAI', label: unplanned, status: 'validated', version: 3 })
+      const { user } = await opens({ validated: [mended] })
+      await screen.findByRole('region', { name: 'Les dernières opérations' })
+      await user.click(labelOf('CB PHARMACIE DU QUAI'))
+      expect(within(await choices('CB PHARMACIE DU QUAI')).getByRole('button', { name: 'Santé' })).not.toHaveAccessibleDescription()
+      expect(within(row('CB PHARMACIE DU QUAI')).queryByText(/annule son avance/)).toBeNull()
     })
 
     it('arrivé depuis une ligne des dernières opérations : ses choix sont ouverts, le focus sur son étiquette', async () => {
