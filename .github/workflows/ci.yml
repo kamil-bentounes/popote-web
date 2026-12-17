@@ -90,7 +90,8 @@ jobs:
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
     # CI complète seulement. Il joue en quatre parts de durées voisines : le téléphone, le PC, et deux moitiés de l'iPhone, dont les essais
     # sous WebKit durent deux fois plus (docs/ci.md). Une part qui échoue n'arrête pas les autres : on voit tout ce qui casse d'un coup.
-    # L'iPhone ne joue qu'avec la suite complète (main, la nuit, les trains, la configuration) : ailleurs, ses parts réussissent sans rien jouer.
+    # Le PC et l'iPhone ne jouent qu'avec la suite complète (main, la nuit, les trains, la configuration) : ailleurs, leurs parts réussissent
+    # sans rien jouer, et une demande ordinaire ne joue que le téléphone.
     name: banc, part ${{ matrix.part }} sur 4
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
@@ -113,9 +114,9 @@ jobs:
           # Sur une demande de fusion, le commit vérifié est sa fusion avec main : son premier parent est main.
           fetch-depth: 2
           persist-credentials: false
-      # La part s'arrête ici, réussie, sur une demande ordinaire qui ne change que la documentation, et pour l'iPhone sur toute demande
-      # ordinaire ; sur main, la nuit et sur une demande de train, elle joue toujours (scripts/selection-du-banc.mjs, qui n'importe que des
-      # modules de Node). Une étape plutôt qu'un job de sélection : les parts qui en dépendraient n'entreraient dans la file qu'à sa fin, et
+      # La part s'arrête ici, réussie, sur une demande ordinaire qui ne change que la documentation, et pour le PC et l'iPhone sur toute
+      # demande ordinaire ; sur main, la nuit et sur une demande de train, elle joue toujours (scripts/selection-du-banc.mjs, qui n'importe
+      # que des modules de Node). Une étape plutôt qu'un job de sélection : les parts qui en dépendraient n'entreraient dans la file qu'à sa fin, et
       # attendraient deux fois leur place.
       - name: Choisir
         id: choix
@@ -134,7 +135,7 @@ jobs:
           selection=$(node scripts/selection-du-banc.mjs --event "$GITHUB_EVENT_NAME" --title "$TITRE" < "$RUNNER_TEMP/changes")
           echo "$selection"
           joue=false
-          if grep -qx banc=true <<< "$selection" && { [ "$PROJET" != iphone ] || grep -qx suite=complete <<< "$selection"; }; then
+          if grep -qE "^projets=(.*,)?$PROJET(,.*)?$" <<< "$selection"; then
             joue=true
           fi
           echo "joue=$joue" | tee -a "$GITHUB_OUTPUT"

@@ -2,6 +2,7 @@
 // jours arrivent déjà écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien. Les phrases que la spec
 // ne donne pas (un refus du Budget, l'annulation) sont marquées « proposée » et notées en QUESTION au journal.
 import type { Phrase } from './budget'
+import { of } from './week'
 
 /** « L’électricité » ; sans voyelle devant, « La charge Internet » : la charge est toujours féminine, l'accord suit. */
 const theCharge = (label: string, lower: string) => (/^[aeiouyàâäéèêëîïôöùûüh]/i.test(label) ? `L’${lower}` : `La charge ${label}`)
@@ -49,6 +50,8 @@ export const advances = {
     /** « **Tu as avancé 102,40 €.** Décembre : 588,60 € à verser. » (§ 6) */
     advanced: (who: string | null, amount: string): string => (who === null ? `Tu as avancé ${amount}.` : `${who} a avancé ${amount}.`),
     next: (month: string, amount: string) => ` ${month}\u202f: ${amount} à verser.`,
+    /** « Son virement de janvier : 1 071 € » (proposée) : le virement d'après de l'autre, qu'on ne lise pas comme le sien. */
+    partnerNext: (month: string, amount: string) => ` Son virement ${of(month)}\u202f: ${amount}.`,
   },
 
   confirm: {

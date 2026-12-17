@@ -23,26 +23,35 @@ export const formatKcal = (value: number): string => `${whole.format(value)}${NB
 
 // Ce qui se pèse ou se verse au verre doseur garde ses décimales ; une cuillère, une pincée ou une pièce se compte en fractions.
 const MEASURED = new Set(['mg', 'g', 'kg', 'ml', 'cl', 'dl', 'l'])
-const FRACTIONS: readonly (readonly [number, string])[] = [
-  [1 / 4, '¼'],
+const QUARTER = 1 / 4
+// Ce qui suit l'unité entière : rien, une fraction, ou l'unité suivante.
+const STEPS: readonly (readonly [number, string | null])[] = [
+  [0, null],
+  [QUARTER, '¼'],
   [1 / 3, '⅓'],
   [1 / 2, '½'],
   [2 / 3, '⅔'],
   [3 / 4, '¾'],
+  [1, null],
 ]
 
-/** « ¾ », « 2 ⅓ » : une quantité de cuisine au centième près d'une fraction ; `null` sinon. */
+/**
+ * « ¾ », « 2 ⅓ », « 3 » : une quantité de cuisine à la fraction la plus proche — on ne mesure pas 1,27 cuillère ; `null` sous le
+ * quart, que l'arrondi trahirait.
+ */
 function asFraction(quantity: number): string | null {
+  if (quantity < QUARTER) return null
   const units = Math.floor(quantity)
-  const fraction = FRACTIONS.find(([value]) => Math.abs(quantity - units - value) < 0.005)?.[1]
-  if (fraction === undefined) return null
+  const distance = (value: number) => Math.abs(quantity - units - value)
+  const [value, fraction] = STEPS.reduce((best, step) => (distance(step[0]) < distance(best[0]) ? step : best))
+  if (fraction === null) return whole.format(units + value)
   return units === 0 ? fraction : `${units}${NBSP}${fraction}`
 }
 
 /**
  * « 800 g », « 12,5 cl », « ¾ c. à soupe », « 3 » (des pièces : l'API ne donne pas d'unité). L'API rend la quantité à l'échelle au
- * centième ; l'écran garde ce qui se mesure en cuisine : le gramme près au-delà de 100, le dixième au-delà de 10, et sous 10 une
- * fraction de cuillère ou de pièce plutôt que « 0,75 ».
+ * centième ; l'écran garde ce qui se mesure en cuisine : le gramme près au-delà de 100, le dixième au-delà de 10, et sous 10 la
+ * fraction de cuillère ou de pièce la plus proche plutôt que « 0,75 » ou « 1,27 ».
  */
 export function formatQuantity(quantity: number, unit: string | null): string {
   const fraction = quantity < 10 && (unit === null || !MEASURED.has(unit)) ? asFraction(quantity) : null

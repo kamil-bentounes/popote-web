@@ -41,8 +41,8 @@ export function TalkBar({
   prompt?: () => void
 }) {
   const column = useWideScreen() && !alwaysBar
-  // Sous chaque écran, la barre ne lit pas la limite : elle suit ce que la colonne, la feuille ou le mode vocal en ont lu.
-  const resting = usePopoteResting(false)
+  // Lue par la barre elle-même : rien d'autre ne la lit après un chargement, et le micro s'allumerait pour Popote au repos.
+  const resting = usePopoteResting()
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [columnSeen, setColumnSeen] = useState(column)

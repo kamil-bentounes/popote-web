@@ -1,7 +1,7 @@
 import { readFileSync, globSync } from 'node:fs'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { DUREE_MAINTIEN_MS, HoldButton, type HoldButtonProps } from './HoldButton'
@@ -245,6 +245,78 @@ describe('HoldButton : au pointeur', () => {
     avance(2000)
     await user.pointer({ keys: '[/MouseLeft]' })
     expect(annonce()).toHaveTextContent('C’est fait')
+  })
+})
+
+describe('HoldButton : le doigt encore posé quand l’écran change', () => {
+  const SUIVANT = 'Télécharger mes données'
+
+  /** Le geste mène ailleurs : ce qui prend la place du bouton est sous le doigt qui le tient encore. */
+  function EcranQuiChange({ auClicSuivant }: { auClicSuivant: () => void }) {
+    const [parti, setParti] = useState(false)
+    if (parti) return <button onClick={auClicSuivant}>{SUIVANT}</button>
+    return <HoldButton onHold={() => setParti(true)} label={LIBELLE} doneLabel={REUSSITE} preuveFaite />
+  }
+
+  function maintientJusquauBout() {
+    const auClicSuivant = vi.fn<() => void>()
+    render(
+      <MotionProvider reduit={false}>
+        <EcranQuiChange auClicSuivant={auClicSuivant} />
+      </MotionProvider>,
+    )
+    fireEvent.pointerDown(bouton(), { button: 0, isPrimary: true })
+    avance(DUREE_MAINTIEN_MS)
+    const suivant = screen.getByRole('button', { name: SUIVANT })
+    // Comme au navigateur : le doigt levé, `pointerup` puis `click` vont à ce qui est sous lui.
+    fireEvent.pointerUp(suivant, { button: 0, isPrimary: true })
+    fireEvent.click(suivant)
+    return { auClicSuivant, suivant }
+  }
+
+  it('le relâchement n’active pas ce qui a pris la place du bouton', () => {
+    const { auClicSuivant } = maintientJusquauBout()
+    expect(auClicSuivant).not.toHaveBeenCalled()
+  })
+
+  it('un nouvel appui, aussitôt après, compte', async () => {
+    const { auClicSuivant, suivant } = maintientJusquauBout()
+    await configure().click(suivant)
+    expect(auClicSuivant).toHaveBeenCalledTimes(1)
+  })
+
+  it('un clic seul (lecteur d’écran) compte, le doigt encore posé comme 0,5 s après l’avoir levé', () => {
+    const auClicSuivant = vi.fn<() => void>()
+    render(
+      <MotionProvider reduit={false}>
+        <EcranQuiChange auClicSuivant={auClicSuivant} />
+      </MotionProvider>,
+    )
+    fireEvent.pointerDown(bouton(), { button: 0, isPrimary: true })
+    avance(DUREE_MAINTIEN_MS)
+    const suivant = screen.getByRole('button', { name: SUIVANT })
+    fireEvent.click(suivant)
+    expect(auClicSuivant).toHaveBeenCalledTimes(1)
+    fireEvent.pointerUp(suivant, { button: 0, isPrimary: true })
+    avance(500)
+    fireEvent.click(suivant)
+    expect(auClicSuivant).toHaveBeenCalledTimes(2)
+  })
+
+  it('un appui bref, ou un maintien relâché avant la fin, ne retient aucun clic', () => {
+    const auClic = vi.fn<() => void>()
+    render(
+      <MotionProvider reduit={false}>
+        <HoldButton onHold={vi.fn<() => void>()} label={LIBELLE} doneLabel={REUSSITE} preuveFaite />
+        <button onClick={auClic}>{SUIVANT}</button>
+      </MotionProvider>,
+    )
+    const maintien = screen.getByRole('button', { name: LIBELLE })
+    fireEvent.pointerDown(maintien, { button: 0, isPrimary: true })
+    avance(1500)
+    fireEvent.pointerUp(maintien, { button: 0, isPrimary: true })
+    fireEvent.click(screen.getByRole('button', { name: SUIVANT }))
+    expect(auClic).toHaveBeenCalledTimes(1)
   })
 })
 
