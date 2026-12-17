@@ -162,6 +162,7 @@ export const routesProtegees = [
   'POST /api/v1/cooking-sessions',
   'POST /api/v1/cooking-sessions/{id}/appliance-outages',
   'POST /api/v1/cooking-sessions/{id}/appliance-returns',
+  'POST /api/v1/cooking-sessions/{id}/arrivals',
   'POST /api/v1/cooking-sessions/{id}/cancellations',
   'POST /api/v1/cooking-sessions/{id}/cooks/{cook_id}/arrivals',
   'POST /api/v1/cooking-sessions/{id}/cooks/{cook_id}/departures',
