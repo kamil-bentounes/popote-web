@@ -162,6 +162,22 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await waitFor(() => expect(bubbleText()).toBe('1 de notée. Taxe foncière : je compte 75 € par mois. Les crédits.'))
   })
 
+  it('après le dernier thème aussi, Popote dit ce que pèse par mois une charge qui ne tombe pas chaque mois, puis les oublis', async () => {
+    const vet = charge({ id: '00000000-0000-4000-8000-0000000000e2', label: 'Vétérinaire', code: 'vet', theme: 7, amount: euros(30_000), period: 'year', due_month: 4, nature: 'post', scope: 'seat', owner_seat_id: LEA_SEAT })
+    const croquettes = charge({ label: 'Croquettes', code: 'pet_food', theme: 7, nature: 'post' })
+    const { user } = await opens(chargesDraft({ theme: 7, charges: [vet, croquettes] }))
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'On oublie souvent' })
+    await waitFor(() => expect(bubbleText()).toBe('2 de notées. Vétérinaire : je compte 25 € par mois. 7 thèmes passés. Un dernier tour : les oublis.'))
+
+    // Revenu aux oublis après un détour, Popote ne redit que l'étape.
+    await user.click(screen.getByRole('button', { name: 'Enfants et animaux, fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'Enfants et animaux' })
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'On oublie souvent' })
+    expect(bubbleText()).toBe('7 thèmes passés. Un dernier tour : les oublis.')
+  })
+
   it('après un thème aux seules charges par mois, rien à convertir : Popote ouvre le thème suivant', async () => {
     const { user } = await opens(chargesDraft({ charges: [charge()] }))
     await user.click(cardButton())
