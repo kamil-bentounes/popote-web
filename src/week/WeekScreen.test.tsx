@@ -124,6 +124,24 @@ describe('l’écran Semaine : les repas (§ 4.4, § 16)', () => {
     expect(spoken(dayRegion('ven. 13'))).toEqual(['vendredi 13, midi : pas noté', 'vendredi 13, soir : pas là, pas noté'])
   })
 
+  it('un repas passé au rattrapage (« Je ne sais plus ») reste pas noté, sur la liste comme sur le bandeau (§ 4.4)', async () => {
+    await shows(
+      week({
+        meals: {
+          [-1]: {
+            lunch: [{ people: both, state: 'planned', plan: portion('lasagnes'), skipped: true }],
+            dinner: [{ people: both, state: 'nothing_planned', skipped: true }],
+          },
+        },
+      }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: texts.daysBefore }))
+    expect(spoken(dayRegion('sam. 14'))).toEqual(['samedi 14, midi : pas noté : lasagnes, pour Sam et Léa', 'samedi 14, soir : pas noté'])
+    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: pas noté, soir\u202f: pas noté' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: texts.onlyMe }))
+    expect(spoken(dayRegion('sam. 14'))).toEqual(['samedi 14, midi : pas noté : lasagnes', 'samedi 14, soir : pas noté'])
+  })
+
   it('un jour que je ne note pas porte son étiquette', async () => {
     await shows(week({ marked: [-3] }))
     await userEvent.click(screen.getByRole('button', { name: texts.daysBefore }))
