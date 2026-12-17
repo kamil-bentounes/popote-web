@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KITCHEN_POLL_MS, REPLANNING_POLL_MS, type OtherCard, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { focusLikeBrowsers } from '../test/focus'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
@@ -209,6 +210,16 @@ describe('« Un souci » : c’est raté (§ 11.2)', () => {
     await failed(user, 'Je la refais')
 
     await waitFor(() => expect(said()).toBe('« C’est raté » n’est pas parti. Réessaie.'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+  })
+
+  it('le retour arrière du navigateur ferme « Un souci » et laisse en cuisine', async () => {
+    const { user, routeur } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+    await expectBackCloses(routeur, async () => {
+      await user.click(button('Un souci'))
+      return screen.findByRole('dialog', { name: 'Un souci' })
+    })
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
   })
 })

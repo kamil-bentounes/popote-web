@@ -9,6 +9,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { kitchen } from '../textes/kitchen'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { gestureOf } from './kitchenPhrases'
 import { PantryCard } from './PantryCard'
 
@@ -32,6 +33,7 @@ interface EndSheetProps {
  * rangement des recettes cuites, ou à l'entrée de Cuisiner sans aucune.
  */
 export function EndSheet({ id, ending, open, onClose, titleOf }: EndSheetProps) {
+  useBackCloses('end', open, onClose)
   // Chaque « ça a bougé » repart des premières questions, avec une lecture neuve.
   const [round, setRound] = useState(0)
   const [outdated, setOutdated] = useState(false)

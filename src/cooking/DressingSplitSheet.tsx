@@ -6,6 +6,7 @@ import { recipes as recipeTexts } from '../textes/recipes'
 import { Button } from '../ui/Button'
 import { Minus, Plus } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { memberName } from './phrases'
 
 const texts = kitchen.dressing
@@ -25,6 +26,7 @@ interface DressingSplitSheetProps {
  * bouton attend sans quitter le focus.
  */
 export function DressingSplitSheet({ open, onClose, recipe, members, onChange }: DressingSplitSheetProps) {
+  useBackCloses('dressingSplit', open, onClose)
   const [counts, setCounts] = useState(() => startingCounts(recipe, members))
   const total = counts.reduce((sum, count) => sum + count, 0)
   const alone = members.length === 1

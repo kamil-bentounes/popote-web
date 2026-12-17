@@ -34,7 +34,7 @@ export function useBackCloses(sheet: BackSheet, open: boolean, close: () => void
   const holdsEntry = () => router.history.location.state.sheet === sheet
   const opened = useEffectEvent(async (stillOpen: () => boolean) => {
     await leaving
-    if (stillOpen() && !holdsEntry()) void navigate({ to: '.', resetScroll: false, state: (before) => ({ ...before, sheet }) })
+    if (stillOpen() && !holdsEntry()) void navigate({ to: '.', search: true, hash: true, resetScroll: false, state: (before) => ({ ...before, sheet }) })
   })
   const closed = useEffectEvent(() => {
     if (holdsEntry()) leaving = leave(router)

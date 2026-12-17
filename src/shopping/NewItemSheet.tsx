@@ -5,6 +5,7 @@ import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 
 /** Les 80 caractères d'un nom d'article, que l'API compte après avoir resserré ses espaces. */
@@ -48,6 +49,7 @@ interface NewItemSheetProps {
 
 /** « Ajouter un article » (§ 9.3) : un nom, une quantité facultative. Le rayon, l'API le devine ; il se change ensuite sur la ligne. */
 export function NewItemSheet({ open, onClose, onAdd }: NewItemSheetProps) {
+  useBackCloses('newItem', open, onClose)
   // Chaque ouverture repart d'un formulaire vide.
   const [opening, setOpening] = useState(0)
   return (

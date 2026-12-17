@@ -1,11 +1,13 @@
 import { onlineManager } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { focusLikeBrowsers } from '../test/focus'
 import { budgetState } from '../test/budget'
 import { API, fakeCooking, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
@@ -841,5 +843,39 @@ describe('« C’était ces courses ? » sur la liste', () => {
     expect(plain(within(questions).getByRole('listitem').querySelector('p')!.textContent)).toBe('61,80 € hier : c’était ces courses ?')
     expect(questions.compareDocumentPosition(screen.getByRole('region', { name: 'Épicerie salée' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+describe('le retour arrière du navigateur, une feuille ouverte sur la liste', () => {
+  const COVERED = line('Oignons', { line_key: 'food:oignons', state: 'at_home', to_buy: [], at_home: [quantity(5, 'piece')], needed: [quantity(3, 'piece')], version: 1 })
+
+  it.each<[string, (user: UserEvent) => Promise<HTMLElement>]>([
+    [
+      'le « … » d’une ligne',
+      async (user) => {
+        await user.click(more('Riz'))
+        return screen.findByRole('dialog', { name: 'Riz' })
+      },
+    ],
+    [
+      '« Ajouter un article »',
+      async (user) => {
+        await user.click(screen.getByRole('button', { name: 'Ajouter un article' }))
+        return screen.findByRole('dialog', { name: 'Ajouter un article' })
+      },
+    ],
+    [
+      '« Je n’en ai plus »',
+      async (user) => {
+        await user.click(screen.getByRole('button', { name: 'Je n’en ai plus : Oignons' }))
+        return screen.findByRole('dialog', { name: 'Plus d’oignons\u202f?' })
+      },
+    ],
+  ])('ferme %s et laisse sur la liste', async (_sheet, opensSheet) => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { at_home: [COVERED] }))
+    const { user, routeur } = await opens()
+    await user.click(screen.getByRole('button', { name: 'Voir' }))
+    await expectBackCloses(routeur, () => opensSheet(user))
+    expect(checkbox('Riz')).toBeInTheDocument()
   })
 })

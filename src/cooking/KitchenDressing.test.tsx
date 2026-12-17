@@ -4,6 +4,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DRESSING_POLL_MS } from '../api/ressources/cooking-dressing'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { fakeDressing, recipe } from '../test/dressing'
 import { foyerDe, LEA, LEA_ID, SAM, SAM_ID } from '../test/foyer'
@@ -273,6 +274,16 @@ describe('Léger, copieux (§ 12.1)', () => {
 })
 
 describe('Le partage (§ 12.1)', () => {
+  it('le retour arrière du navigateur ferme la feuille du partage et laisse au rangement', async () => {
+    const { user, routeur } = open()
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    await expectBackCloses(routeur, async () => {
+      await user.click(within(lasagnes).getByRole('button', { name: 'Changer le partage de «\u00a0Lasagnes\u00a0»' }))
+      return screen.findByRole('dialog', { name: 'Lasagnes\u202f: combien pour chacun\u202f?' })
+    })
+    expect(lasagnes).toBeInTheDocument()
+  })
+
   it('« 3 pour moi, 1 pour Léa » : la feuille pose le partage de la recette', async () => {
     const { api, user } = open()
     await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage de «\u00a0Lasagnes\u00a0»' }))

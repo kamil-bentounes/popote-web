@@ -6,6 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { CookingSession } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { titreDeStatut } from '../textes/erreurs'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId, type Write } from '../test/cooking'
 import { LEA, SAM } from '../test/foyer'
@@ -487,6 +488,18 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(prepare()).toBeDisabled()
   })
 
+  it.each([
+    ['« Quelqu’un d’autre »', 'Quelqu’un d’autre', 'Quelqu’un d’autre'],
+    ['le « … » d’un appareil', 'Les places\u202f: four', 'Four'],
+  ])('le retour arrière du navigateur ferme %s et laisse sur le plan', async (_sheet, opener, title) => {
+    const { user, routeur } = open()
+    await expectBackCloses(routeur, async () => {
+      await user.click(await screen.findByRole('button', { name: opener }))
+      return screen.findByRole('dialog', { name: title })
+    })
+    expect(screen.getByRole('button', { name: opener })).toBeInTheDocument()
+  })
+
   it('passe axe', async () => {
     const { container, user } = open()
     await card('Sam')
@@ -777,6 +790,15 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     await user.click(start())
     await untilSaid('Une recette du menu n’existe plus. Retire-la du menu.')
     expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
+  })
+
+  it('le retour arrière du navigateur ferme l’étape d’une brique et laisse sur le plan préparé', async () => {
+    const { user, routeur } = await shown()
+    await expectBackCloses(routeur, async () => {
+      await user.click(brick(/^4\. Lasagnes, enfourner/))
+      return screen.findByRole('dialog', { name: '4. Lasagnes' })
+    })
+    expect(brick(/^4\. Lasagnes, enfourner/)).toBeInTheDocument()
   })
 
   it('passe axe, le plan préparé', async () => {
