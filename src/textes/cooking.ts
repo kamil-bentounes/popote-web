@@ -90,7 +90,7 @@ export const cooking = {
     to_store: 'À ranger',
   } satisfies Record<OpenState, string>,
   servings: parts,
-  sessionServings: (retained: number, target: number) => (retained < target ? `${parts(retained)} sur ${target}` : parts(target)),
+  sessionServings: (retained: number, target: number) => (retained < target ? `${parts(retained)} sur ${target}` : parts(retained)),
   more: (session: string) => `Plus d’actions pour la ${session.charAt(0).toLocaleLowerCase('fr')}${session.slice(1)}`,
   newSession: 'Nouvelle session',
   /** Le menu ouvert est celui du foyer, que l'autre a pu ouvrir : l'API ne dit pas qui, la phrase non plus. */
