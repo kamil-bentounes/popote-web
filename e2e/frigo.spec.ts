@@ -239,8 +239,12 @@ test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et a
   const jours = fiche.getByRole('group', { name: 'Cuisinées quel jour ?' })
   await expect(jours.getByRole('button')).toHaveText(['mercredi 11', 'mardi 10', 'lundi 9', 'dimanche 8', 'samedi 7', 'vendredi 6'])
   await expect(fiche.getByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'true')
+  const apercu = page.waitForRequest((request) => request.url().includes('/correction-preview'))
   await jours.getByRole('button', { name: 'mercredi 11' }).press('Enter')
   await expect(jours.getByRole('button', { name: 'mercredi 11' })).toHaveAttribute('aria-pressed', 'true')
+  const lue = new URL((await apercu).url()).searchParams
+  expect([lue.getAll('portion_id'), lue.get('cooked_on')]).toEqual([CURRY.portions.slice(2).map(({ portion_id }) => portion_id), '2026-11-11'])
+  await expect(fiche.getByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'false')
   await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
