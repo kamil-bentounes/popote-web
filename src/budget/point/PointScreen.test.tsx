@@ -154,7 +154,7 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
           leftover:
             answer === 'accept'
               ? null
-              : { ...open, version: open.version + 1, state: 'to_decide', proposal_id: null, proposer: null, last_refusal: { choice: 'cushion', by: SAM_PERSON } },
+              : { ...open, version: open.version + 1, state: 'to_decide', proposal_id: null, proposer: null, last_refusal: { id: open.proposal_id, choice: 'cushion', by: SAM_PERSON } },
         }
       } else if (api.point && decision && decision.proposal_id === params.id) {
         api.point = { ...api.point, version: api.point.version + 1, decision: { ...decision, proposal_state: answer === 'accept' ? 'accepted' : 'refused' } }
@@ -545,7 +545,7 @@ describe('le point du mois', () => {
     })
 
     it('Sam lit le refus de Léa, et la question revient', async () => {
-      await opens(leftoverToDecide({ last_refusal: { choice: 'take', by: LEA_PERSON } }))
+      await opens(leftoverToDecide({ last_refusal: { id: PROPOSAL_ID, choice: 'take', by: LEA_PERSON } }))
       expect(bubbleText()).toBe('Léa a dit non pour les 60 € de novembre.')
       expect(choices()).toBeTruthy()
     })

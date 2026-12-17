@@ -1141,7 +1141,7 @@ export interface paths {
         get?: never;
         /**
          * Décider du manque : « Verser plus » ou « Prendre sur le coussin »
-         * @description `cover_from_cushion` : seulement si le coussin couvre le manque (`409 coussin_insuffisant`) ; aucun virement ne change, le coussin se tire à la validation. `pay_more` : ouvre une proposition que l'autre accepte ou refuse (`/budget/proposals/{id}/answers`) ; acceptée, la part de chacun s'ajoute au premier virement pas encore préparé ; d'ici là rien ne bouge (`409 proposition_en_cours` si une autre proposition attend). Changer de décision ferme la hausse proposée ; une hausse déjà dans un virement préparé ne change plus (`409 decision_engagee`). `409 pas_de_manque`, `409 point_valide`. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Redemander la décision en place ne change rien.
+         * @description `cover_from_cushion` : seulement si le coussin couvre le manque (`409 coussin_insuffisant`) ; aucun virement ne change, le coussin se tire à la validation. `pay_more` : ouvre une proposition que l'autre accepte ou refuse (`/budget/proposals/{id}/answers`) ; acceptée, la part de chacun s'ajoute au premier virement pas encore préparé ; d'ici là rien ne bouge (`409 proposition_en_cours` si une autre proposition attend). Changer de décision ferme la hausse proposée ; une hausse déjà dans un virement préparé ne change plus (`409 decision_engagee`). `409 pas_de_manque`, `409 point_valide` ; un virement du mois pas arrivé : `409 virement_manquant`, le point attend. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Redemander la décision en place ne change rien.
          */
         put: operations["update_budget_review_decision"];
         post?: never;
@@ -1162,7 +1162,7 @@ export interface paths {
         put?: never;
         /**
          * Valider le point
-         * @description Par l'un des deux, sans attendre l'accord sur « Verser plus ». La décision se fige, jamais les montants, avec la date des chiffres ; « Prendre sur le coussin » le tire alors, une fois (`409 coussin_insuffisant` s'il a baissé depuis). Une décision prise sur d'autres chiffres se reprend d'abord (`409 decision_perimee`) ; un manque disparu la fait tomber. Un point sans décision se valide : le manque reste affiché. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Rejouée sur un point validé : `200`.
+         * @description Par l'un des deux, sans attendre l'accord sur « Verser plus ». La décision se fige, jamais les montants, avec la date des chiffres ; « Prendre sur le coussin » le tire alors, une fois (`409 coussin_insuffisant` s'il a baissé depuis). Une décision prise sur d'autres chiffres se reprend d'abord (`409 decision_perimee`) ; un manque disparu la fait tomber. Un point sans décision se valide : le manque reste affiché. Tant qu'un virement du mois n'est pas arrivé, le point attend (`409 virement_manquant`) : son reste ne compte que l'argent arrivé. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Rejouée sur un point validé : `200`.
          */
         post: operations["create_budget_review_validation"];
         delete?: never;
@@ -2404,7 +2404,7 @@ export interface paths {
         };
         /**
          * Les parts qu'un geste prendrait par défaut
-         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
+         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées ; à date égale, « Jeter », « Congeler », « Il y en a moins » et « Sortir » prennent les libres, puis le repas le plus lointain d'abord. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
          */
         get: operations["get_dish_selection"];
         put?: never;
@@ -4924,7 +4924,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « Pas trouvé » d'une ligne à acheter
-         * @description Pour les sessions que la ligne ne couvre pas encore. `replace` propose un aliment voisin (le même sous une autre présentation : surgelé, nature, bio, autant qu'il en fallait ; ou sec pour cuit, au rendement de cuisson : 200 g de riz cru pour 500 g de riz cuit, si la recette le pèse), qui respecte les allergies du foyer quand elles sont connues, et son régime végétarien ; il n'écrit rien. `later` (« Je repasserai ») marque la ligne « à reprendre » : la session ne devient pas prête. `without` (« On fait sans ») : un ingrédient qui compte (poids inconnu, ou au moins 5 % du poids du plat) rend `remove_recipe` et ces recettes, sans rien écrire ; un ingrédient mineur quitte la liste et la recette le note ; un article ajouté à la main est retiré. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). `later` redit, ou `without` sur une ligne qui n'est plus sur la liste : `200` `already_done`, quelle que soit la version ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` avec la liste à jour.
+         * @description Pour les sessions que la ligne ne couvre pas encore. `replace` propose un aliment voisin (le même sous une autre présentation : surgelé, nature, bio, autant qu'il en fallait ; ou sec pour cuit, au rendement de cuisson : 200 g de riz cru pour 500 g de riz cuit, si la recette le pèse), qui respecte les allergies du foyer quand elles sont connues, et son régime végétarien ; il n'écrit rien. `later` (« Je repasserai ») marque la ligne « à reprendre » : la session ne devient pas prête. `without` (« On fait sans ») : un ingrédient qui compte (poids inconnu, ou au moins 5 % du poids du plat) rend `remove_recipe` et ces recettes, sans rien écrire ; un ingrédient mineur quitte la liste et la recette le note ; un article ajouté à la main est retiré. `without_anyway` (« Non, je le fais sans », après `remove_recipe`) : la ligne quitte la liste et chaque recette le note, quel que soit son poids, pour les sessions qu'elle retient et celles qui l'ont gardée pour plus tard ; sans aucune, `409 pas_une_recette`. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). `later` redit, ou `without` / `without_anyway` sur une ligne qui n'est plus sur la liste : `200` `already_done`, quelle que soit la version ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` avec la liste à jour.
          */
         post: operations["report_shopping_line_not_found"];
         delete?: never;
@@ -6215,7 +6215,7 @@ export interface components {
             incurred_on: string;
             /**
              * Kind
-             * @description `expense` : une dépense à la main, sur des postes seulement ; `advance` : au moins une charge fixe.
+             * @description `expense` : une dépense dite à la main, sur des postes seulement ; `advance` : au moins une charge fixe, ou une opération du perso rangée « pour le foyer ».
              * @enum {string}
              */
             kind: "expense" | "advance";
@@ -8935,7 +8935,7 @@ export interface components {
             dish: components["schemas"]["DishSummary"];
             /**
              * Portions
-             * @description Ses parts vivantes, les plus pressées d'abord.
+             * @description Ses parts vivantes, les plus pressées d'abord ; à date égale, les libres, puis les prévues dans l'ordre de leur repas.
              */
             portions: components["schemas"]["DishPortion"][];
         };
@@ -9741,6 +9741,11 @@ export interface components {
              */
             double_payments: components["schemas"]["DoublePaiement"][];
             fixed: components["schemas"]["ChargesFixes"];
+            /**
+             * Late Transfers
+             * @description Les virements des mois passés ni arrivés ni annoncés (`late`, `partly_received`), du plus ancien mois au plus récent, le mien d'abord : ils restent dus et ne s'ajoutent pas au virement suivant.
+             */
+            late_transfers: components["schemas"]["Virement"][];
             leftover: components["schemas"]["Reste"];
             /**
              * Month
@@ -12236,7 +12241,7 @@ export interface components {
              * @enum {string}
              */
             removed: "line" | "entry";
-            /** @description La part mangée qui revient au frigo, à son état d'avant ; nulle sinon. */
+            /** @description La part mangée qui revient au frigo, à son état d'avant (sortie si elle venait du congélateur) ; nulle sinon. */
             restored_portion: components["schemas"]["RestoredPortion"] | null;
         };
         /** LineResult */
@@ -13846,10 +13851,10 @@ export interface components {
         NotFoundChoice: {
             /**
              * Choice
-             * @description `replace` : un remplaçant ; `later` : « Je repasserai » ; `without` : « On fait sans ».
+             * @description `replace` : un remplaçant ; `later` : « Je repasserai » ; `without` : « On fait sans » ; `without_anyway` : « Non, je le fais sans », la recette gardée sans l'ingrédient qui compte.
              * @enum {string}
              */
-            choice: "replace" | "later" | "without";
+            choice: "replace" | "later" | "without" | "without_anyway";
         };
         /** NotFoundLine */
         NotFoundLine: {
@@ -14700,7 +14705,7 @@ export interface components {
         PasPrevu: {
             /** Count */
             count: number;
-            /** @description Les opérations validées « Pas prévu », avoirs déduits. */
+            /** @description Les opérations validées « Pas prévu », avoirs déduits : positif, dépensé ; négatif, plus reçu que dépensé. */
             total: components["schemas"]["Montant"];
         };
         /** PastilleDuCatalogue */
@@ -15447,6 +15452,11 @@ export interface components {
             fixed: components["schemas"]["ChargesFixesDuPoint"];
             leftover: components["schemas"]["Montant"];
             /**
+             * Missing Transfers
+             * @description Les virements du mois pas arrivés (sans banque : ni arrivés ni annoncés), le mien d'abord. Tant qu'il en manque un, le point attend : il ne se décide ni ne se valide (`409 virement_manquant`).
+             */
+            missing_transfers: components["schemas"]["VirementQuiManque"][];
+            /**
              * Month
              * @description Un mois civil, `YYYY-MM`.
              */
@@ -15738,10 +15748,17 @@ export interface components {
              * Format: uuid
              */
             charge_id: string;
+            /**
+             * Due Month
+             * @description Le mois de la prochaine échéance d'un poste qui ne tombe pas chaque mois ; nul sinon.
+             */
+            due_month: string | null;
             /** Label */
             label: string;
             over_by: components["schemas"]["Montant"] | null;
+            /** @description L'enveloppe : la mensualité ; pour un poste qui ne tombe pas chaque mois, ce que le joint a réuni pour lui depuis l'échéance d'avant, et son montant entier le mois de l'échéance. */
             planned: components["schemas"]["Montant"];
+            /** @description Ce mois-ci ; pour un poste qui ne tombe pas chaque mois, depuis l'échéance d'avant. */
             spent: components["schemas"]["Montant"];
         };
         /** PosteDuPoint */
@@ -15751,6 +15768,11 @@ export interface components {
              * Format: uuid
              */
             charge_id: string;
+            /**
+             * Due Month
+             * @description Pour un poste qui ne tombe pas chaque mois, sa prochaine échéance. Avant ce mois-là, sa mensualité est mise de côté (prévu et dépensé valent la mensualité) ; ce mois-là, le prévu est le montant entier et le dépensé tout ce qui en est sorti depuis l'échéance d'avant. Nul sinon.
+             */
+            due_month: string | null;
             /** @description Dépensé moins prévu : positif, le poste a dépassé. */
             gap: components["schemas"]["Montant"];
             /** Label */
@@ -17887,6 +17909,12 @@ export interface components {
              * @enum {string}
              */
             choice: "take" | "cushion" | "deduct";
+            /**
+             * Id
+             * Format: uuid
+             * @description La proposition refusée : celle que la bulle de son auteur désigne (`proposal_refused`) tant qu'il ne l'a pas lue.
+             */
+            id: string;
         };
         /** ReglageDemande */
         ReglageDemande: {
@@ -18478,10 +18506,21 @@ export interface components {
              */
             dish_id: string;
             /**
+             * Due On
+             * Format: date
+             * @description Le dernier jour où elle se mange.
+             */
+            due_on: string;
+            /**
              * Portion Id
              * Format: uuid
              */
             portion_id: string;
+            /**
+             * Taken Out
+             * @description Elle est sortie (décongelée, au frigo) : une part du congélateur ne revient jamais au congélateur.
+             */
+            taken_out: boolean;
             /** Version */
             version: number;
         };
@@ -19550,6 +19589,11 @@ export interface components {
              * @description Un aliment, sous son nom courant (« Courgette ») ; sous son nom entier si un autre aliment de la liste a le même. Une ligne de recette à confirmer, sous le nom que la recette écrit, sans sa quantité (« Colin »). Un article ajouté, tel qu'il a été dit.
              */
             name: string;
+            /**
+             * Needed
+             * @description Ce qu'en demandent les menus, en g, cl puis pièces, arrondi au-dessus ; une session qui fait sans n'y compte pas. « Il t'en faut 60 g » d'un article déjà chez soi.
+             */
+            needed: components["schemas"]["Quantity-Output"][];
             /**
              * Needs
              * @description Les sessions que la ligne retient encore ; une session qu'elle couvre déjà (cochée, au placard, « Je les ai déjà », « Je repasserai ») n'y est plus.
@@ -21612,6 +21656,12 @@ export interface components {
              * Format: uuid
              */
             seat_id: string;
+        };
+        /** VirementQuiManque */
+        VirementQuiManque: {
+            /** @description Ce qui manque du virement : son montant moins ce qui en est reçu. */
+            amount: components["schemas"]["Montant"];
+            person: components["schemas"]["PersonneNommee"];
         };
         /** VirementRange */
         VirementRange: {

@@ -60,6 +60,7 @@ export const BUDGET: Schemas['EtatDuBudget'] = {
     read_state: 'fresh',
   },
   transfers: [],
+  late_transfers: [],
   next_transfers: [],
   transfers_focus: 'current',
   calendar: { state: 'open', prepared_on: '2026-10-29', next_prepare_on: '2026-11-29' },
