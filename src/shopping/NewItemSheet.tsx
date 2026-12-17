@@ -10,7 +10,10 @@ import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 /** Les 80 caractères d'un nom d'article, que l'API compte après avoir resserré ses espaces. */
 const NAME_MAX = 80
 
-const UNITS = (Object.keys(texts.add.units) as Quantity['unit'][]).map((unit) => ({ value: unit, text: texts.add.units[unit] }))
+/** Ce qu'on dit en ajoutant un article : un poids, un volume ou des pièces ; les contenants (« 2 boîtes ») viennent des recettes. */
+type AddedUnit = keyof typeof texts.add.units
+
+const UNITS = (Object.keys(texts.add.units) as AddedUnit[]).map((unit) => ({ value: unit, text: texts.add.units[unit] }))
 
 // Les milliers se séparent d'une espace, simple, insécable ou fine, comme la feuille écrit elle-même son plafond
 // (« Au plus 1 000 pièces. »).
@@ -28,12 +31,12 @@ function amountOf(typed: string): number | null | undefined {
 }
 
 /** Ce que l'API prend au plus d'un article (`TAKEN_LIMITS`) : au-delà, elle le refuse. */
-const AMOUNT_MAX = { g: 100_000, cl: 10_000, piece: 1_000 } satisfies Record<Quantity['unit'], number>
+const AMOUNT_MAX = { g: 100_000, cl: 10_000, piece: 1_000 } satisfies Record<AddedUnit, number>
 
 const grouped = new Intl.NumberFormat('fr-FR')
 
 /** Ce qui ne va pas dans la quantité lue : l'API arrondirait des pièces à virgule sans le dire, et refuserait plus que son plafond. */
-function amountError(amount: number | null | undefined, unit: Quantity['unit']) {
+function amountError(amount: number | null | undefined, unit: AddedUnit) {
   if (amount === undefined) return texts.add.badQuantity
   if (amount !== null && unit === 'piece' && !Number.isInteger(amount)) return texts.add.wholePieces
   if (amount !== null && amount > AMOUNT_MAX[unit]) return texts.add.tooMuch(`${grouped.format(AMOUNT_MAX[unit])} ${texts.add.units[unit]}`)
@@ -66,7 +69,7 @@ export function NewItemSheet({ open, onClose, onAdd }: NewItemSheetProps) {
 function NewItemForm({ onAdd }: Pick<NewItemSheetProps, 'onAdd'>) {
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
-  const [unit, setUnit] = useState<Quantity['unit']>('piece')
+  const [unit, setUnit] = useState<AddedUnit>('piece')
   const [errors, setErrors] = useState<{ name?: string; amount?: string }>({})
   const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
 

@@ -492,7 +492,13 @@ describe('l’écran « À ranger »', () => {
     expect(bubbleText()).toBe('« VIR SEPA M. MARTIN » : je ne devine pas. C’était pour quoi ?')
     await user.click(within(await choices('VIR SEPA M. MARTIN')).getByRole('button', { name: 'Pas une dépense à deux' }))
     await waitFor(() => expect(bottom().textContent).toBe('Encore 1 à dire'))
-    expect(bubbleText()).toBe('Regarde si j’ai bon. Touche une étiquette pour la corriger.')
+    expect(bubbleText()).toBe('« VIR SEPA DUPONT » : je ne devine pas. C’était pour quoi ?')
+  })
+
+  it('rien de deviné, toutes « À toi de dire » : la bulle demande la première au lieu de « Regarde si j’ai bon »', async () => {
+    const other = operation({ id: '00000000-0000-4000-8000-000000000b0a', date: '2026-11-09', bank_label: 'VIR SEPA DUPONT', label: null, estimated: false })
+    await opens({ toSort: operationList({ household: [martin, other] }) })
+    expect(bubbleText()).toBe('« VIR SEPA M. MARTIN » : je ne devine pas. C’était pour quoi ?')
   })
 
   it('un débit ne propose aucun « Le virement de… », un crédit aucun poste, aucune charge, ni avance ni reprise', async () => {
@@ -944,6 +950,14 @@ describe('l’écran « À ranger »', () => {
       await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
       await waitFor(() => expect(within(toSortList()).queryByText('CB SUPERMARCHE DU PORT')).toBeNull())
       expect(api.sent).toHaveLength(1)
+    })
+
+    it('l’autre a rangé l’opération demandée entre-temps (412) : la bulle ne la demande plus', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household.map((one) => (one.id === martin.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), chosen: true } : one))
+      await choose(user, 'VIR SEPA M. MARTIN', 'Pas une dépense à deux')
+      await waitFor(() => expect(writeLine('VIR SEPA M. MARTIN')).toBe('Léa vient de la ranger en Courses.'))
+      expect(bubbleText()).toBe('Regarde si j’ai bon. Touche une étiquette pour la corriger.')
     })
 
     it('l’autre l’a rangée pareil entre-temps (412) : c’est noté, rien n’est renvoyé', async () => {

@@ -99,7 +99,7 @@ const cuisine = ({ state = 'cooking', finishIn = 80, ingredients = [] as Ingredi
     ahead: [],
     progress: { done: 7, total: 31 },
     finish_at: new Date(now + finishIn * 60_000).toISOString(),
-    others: [{ cook_id: 'c2', person_id: 'p2', display_name: null, current: { step_id: `${CURRY}:3`, label_code: null, text: 'Rince le riz.' } }],
+    others: [{ cook_id: 'c2', person_id: 'p2', display_name: null, name: null, current: { step_id: `${CURRY}:3`, label_code: null, text: 'Rince le riz.' } }],
     others_todo: [],
     timers: [
       { id: 't1', step_id: `${LASAGNES}:4`, label_code: null, appliance: 'four', recipe_ids: [LASAGNES], state: 'running', ends_at: new Date(now + 24 * 60_000).toISOString() },
@@ -352,7 +352,7 @@ test('sur un iPhone 14 (390×664), chaque « Fait » se touche sans défiler sou
   test.skip(info.project.name === 'pc', 'un petit téléphone')
   await simuleLApi(page)
   // Noé, sans compte, cuisine sur ce téléphone : deux cartes, deux « Fait », l'un sous l'autre.
-  const noe = { cook_id: 'c3', person_id: null, display_name: 'Noé', current: { step_id: `${LASAGNES}:1`, label_code: null, text: 'Râpe le fromage.' } }
+  const noe = { cook_id: 'c3', person_id: null, display_name: 'Noé', name: 'Noé', current: { step_id: `${LASAGNES}:1`, label_code: null, text: 'Râpe le fromage.' } }
   await page.route(`**/api/v1/cooking-sessions/${ID}/kitchen*`, (route) => {
     const mine = cuisine()
     const forNoe = new URL(route.request().url()).searchParams.get('cook_id') === 'c3'
