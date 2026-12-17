@@ -78,6 +78,7 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
     await waitFor(() => expect(sheetText(sheet)).toContain('Épinards surgelés, 800 g : ça marche pareil.'))
     expect(sheetText(sheet)).not.toContain('allergies')
+    expect(sheetText(sheet)).not.toContain('placard')
     expect(await verifieAxe(container)).toEqual([])
     await user.click(within(sheet).getByRole('button', { name: 'D’accord' }))
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Surgelés' })).getByRole('checkbox', { name: 'Épinards surgelés' })).toHaveFocus())
@@ -89,6 +90,20 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     const [asked, accepted] = shop.writes.map((write) => write.key)
     expect(accepted).toMatch(/^"[\w-]+"$/)
     expect(accepted).not.toBe(asked)
+  })
+
+  it.each([
+    ['en quantité', { at_home: [quantity(3, 'piece')] }, 'C’est pour tout ce qu’il en faut : ce que tu en as déjà (3) reste au placard.'],
+    ['sans quantité comparable', { at_home_unknown: true }, 'C’est pour tout ce qu’il en faut : ce que tu en as déjà reste au placard.'],
+  ])('une ligne en partie chez soi (%s) : le remplaçant dit pourquoi il en faut plus que la ligne, et ce que devient ce qu’on a', async (_case, atHome, said) => {
+    const onion = line('Oignon', { line_key: 'food:oignon', to_buy: [quantity(3, 'piece')], ...atHome, needs: [need(1)], version: 2 })
+    const frozen: Proposal = { food_id: '00000000-0000-4000-a000-000000000002', name: 'Oignon surgelé', aisle: 'frozen', quantities: [quantity(6, 'piece')] }
+    fakeShopping(server, shoppingList({ produce: [onion] }), { proposals: { 'food:oignon': frozen } })
+    const { user, container } = await opens()
+    const sheet = await notFound(user, 'Oignon', 'Pas d’oignon\u202f?')
+    await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
+    await waitFor(() => expect(sheetText(sheet)).toContain(`Oignon surgelé, 6 : ça marche pareil. ${said}`))
+    expect(await verifieAxe(container)).toEqual([])
   })
 
   it('le foyer n’a pas dit ses allergies : le remplaçant le dit', async () => {

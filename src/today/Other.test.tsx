@@ -5,15 +5,18 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { AssistantLimit } from '../api/ressources/assistant'
 import type { DishDetail, DishPortion } from '../api/ressources/dish'
-import type { MealChoice } from '../api/ressources/meals'
+import type { Foyer } from '../api/ressources/foyer'
+import type { FridgeDish } from '../api/ressources/fridge'
 import type { Chore, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
+import { dish as fridgeDish, fridgeView } from '../test/fridge'
 import { API, bubbleText, mountHome, plain, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « Autre chose ? » (spec § 4.3 et § 5.5 ; plan H6b), sur le vrai accueil : la feuille « Qu'as-tu mangé ? » propose les autres plats
 // du frigo, Popote récapitule celui qu'on choisit, « Noter » le note à la place du plat prévu. La part prévue n'est jamais réglée
-// d'office : elle attend sa réponse, que la chose à faire demande ensuite (critère 65 du monde Semaine et frigo).
+// d'office : elle attend sa réponse, que la chose à faire demande ensuite (critère 65 du monde Semaine et frigo). Un plat dont toutes
+// les parts sont prévues se propose aussi : le récapitulatif dit d'abord le repas qu'il videra (cas 58 du monde Semaine).
 
 configure({ asyncUtilTimeout: 3000 })
 
@@ -27,26 +30,28 @@ const BOLO = '00000000-0000-4000-8000-00000000c006'
 const CHILI_RECIPE = '00000000-0000-4000-8000-00000000a001'
 const CHILI_PART = '00000000-0000-4000-8000-00000000d101'
 
-const choice = (dishId: string, shortName: string, portionId: string, place: MealChoice['place'] = 'fridge'): MealChoice => ({
-  dish: { dish_id: dishId, short_name: shortName, image_id: null },
-  place,
-  portions: 2,
-  urgency: { code: 'days_left', days: 2 },
-  portion_id: portionId,
-  due_on: '2026-11-15',
-  take_out_on: null,
-  still_frozen: false,
-})
+const LEA = 'p2'
+const HOUSEHOLD: Foyer = {
+  id: 'f1',
+  name: 'Foyer de Sam et Léa',
+  custom_name: null,
+  name_version: 0,
+  seats: 2,
+  members: [
+    { id: SAM.id, first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 },
+    { id: LEA, first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 },
+  ],
+}
 
-/** Les plats que la semaine poserait sur ce dîner : le frigo d'abord, le plat prévu compris s'il lui reste une part libre. */
-const CHOICES = [
-  choice(CHILI, 'chili', CHILI_PART),
-  choice(LASAGNES, 'lasagnes', '00000000-0000-4000-8000-00000000d105'),
-  choice(CURRY, 'curry', '00000000-0000-4000-8000-00000000d102'),
-  choice(SOUPE, 'soupe', '00000000-0000-4000-8000-00000000d103'),
-  choice(GRATIN, 'gratin', '00000000-0000-4000-8000-00000000d104'),
-  choice(BOLO, 'bolognaise', '00000000-0000-4000-8000-00000000d106', 'freezer'),
+/** Le frigo, le plus pressé d'abord, le plat prévu compris ; le congélateur n'est pas offert. */
+const FRIDGE: FridgeDish[] = [
+  fridgeDish('chili', { dish_id: CHILI, portions: 2 }),
+  fridgeDish('lasagnes', { dish_id: LASAGNES, portions: 1 }),
+  fridgeDish('curry', { dish_id: CURRY, portions: 2 }),
+  fridgeDish('soupe', { dish_id: SOUPE, portions: 2 }),
+  fridgeDish('gratin', { dish_id: GRATIN, portions: 2 }),
 ]
+const FREEZER: FridgeDish[] = [fridgeDish('bolognaise', { dish_id: BOLO, portions: 3 })]
 
 const portion = (overrides: Partial<DishPortion> = {}): DishPortion => ({
   portion_id: CHILI_PART,
@@ -126,14 +131,18 @@ const ASK_FATE: Chore = {
   freeze_refusal: null,
 }
 
-/** La fausse API : P1, le fil, les plats d'un repas, la fiche d'un plat, et la note d'un plat du stock (`noted` : P1 après la note). */
+/**
+ * La fausse API : P1, le fil, le frigo, la fiche d'un plat, ses parts à manger dans l'ordre du serveur (celui de la fiche ici), le
+ * foyer, et la note d'un plat du stock (`noted` : P1 après la note).
+ */
 function kitchen(
   start: Today,
-  { choices = CHOICES, dish = (() => HttpResponse.json(detail())) as (dishId: string) => Response, limit = NORMAL, noted = chiliEaten } = {},
+  { fridge = FRIDGE, dish = (() => HttpResponse.json(detail())) as (dishId: string) => Response, limit = NORMAL, noted = chiliEaten } = {},
 ) {
   const api = {
     state: start,
-    choiceQueries: [] as string[],
+    fridgeReads: 0,
+    selections: [] as string[],
     /** Tant qu'elle n'est pas tenue, la note attend sa réponse. */
     gate: null as Promise<void> | null,
     entryAnswer: null as ((entry: NewMealEntry) => Response) | null,
@@ -143,11 +152,18 @@ function kitchen(
     http.get(`${API}/me/today`, () => HttpResponse.json(api.state)),
     http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/assistant/limite`, () => HttpResponse.json(limit)),
-    http.get(`${API}/meal-choices`, ({ request }) => {
-      api.choiceQueries.push(new URL(request.url).search)
-      return HttpResponse.json({ choices })
+    http.get(`${API}/me/fridge`, () => {
+      api.fridgeReads += 1
+      return HttpResponse.json(fridgeView({ fridge: { dishes: fridge }, freezer: { dishes: FREEZER } }))
     }),
     http.get(`${API}/dishes/:id`, ({ params }) => dish(String(params.id))),
+    http.get(`${API}/dishes/:id/selections`, async ({ params, request }) => {
+      api.selections.push(new URL(request.url).search)
+      const read = (await dish(String(params.id)).json()) as DishDetail
+      const portions = read.portions.filter((candidate) => candidate.allowed.eat).map(({ portion_id, version }) => ({ portion_id, version }))
+      return HttpResponse.json({ portions })
+    }),
+    http.get(`${API}/household`, () => HttpResponse.json(HOUSEHOLD)),
     http.post(`${API}/me/meal-entries`, async ({ request }) => {
       const body = (await request.json()) as NewMealEntry
       api.posts.push({ key: request.headers.get('Idempotency-Key'), body })
@@ -202,7 +218,7 @@ describe('« Autre chose ? »', () => {
     const sheet = await openOther(user)
     expect(within(sheet).getByText('Un plat du frigo, ou dis-le-moi.')).toBeTruthy()
     await waitFor(() => expect(shortcuts(sheet)).toEqual(['Chili', 'Curry', 'Soupe']))
-    expect(api.choiceQueries).toEqual(['?day=2026-11-13&meal=dinner'])
+    expect(api.fridgeReads).toBe(1)
     // Les raccourcis arrivés ne prennent pas le focus du champ.
     expect(within(sheet).getByRole('textbox', { name: 'Ta demande' })).toHaveFocus()
     await verifieAxe(sheet)
@@ -279,6 +295,55 @@ describe('« Autre chose ? »', () => {
     expect(api.posts[0]!.body.items).toEqual([{ type: 'stock_dish', dish: { recipe_id: CHILI_RECIPE, label: 'Chili sin carne', location: 'frigo', state: 'decongelee' } }])
   })
 
+  describe('un plat dont toutes les parts sont placées sur la semaine (cas 58 du monde Semaine)', () => {
+    const SUNDAY_PART = '00000000-0000-4000-8000-00000000d201'
+    const TOMORROW_PART = '00000000-0000-4000-8000-00000000d202'
+    // Le serveur rend d'abord la part du repas le plus lointain : c'est elle que la note prend.
+    const planned = (person_id: string) =>
+      detail([
+        portion({ portion_id: SUNDAY_PART, planned_on: { day: '2026-11-15', meal: 'dinner', person_id, slot_version: 1 } }),
+        portion({ portion_id: TOMORROW_PART, planned_on: { day: '2026-11-14', meal: 'lunch', person_id: SAM.id, slot_version: 1 } }),
+      ])
+
+    it('se propose, et le récapitulatif dit avant la note le repas de Léa qu’il videra', async () => {
+      const { api, user } = await opens(todayState(), { dish: () => HttpResponse.json(planned(LEA)) })
+      const sheet = await openOther(user)
+      const note = await chooseChili(user, sheet)
+      expect(bubbles().at(-1)).toBe(
+        'popote : Chili : 540 kcal et 31 g de protéines. Il en manquera une à Léa dimanche soir. Je le note pour ce soir ?NoterCorriger',
+      )
+      expect(api.selections).toEqual(['?gesture=eat&count=2'])
+      await user.click(note)
+      await waitFor(() => expect(api.posts).toHaveLength(1))
+      expect(api.posts[0]!.body.items).toEqual([{ type: 'stock_dish', dish: { recipe_id: CHILI_RECIPE, label: 'Chili sin carne', location: 'frigo', state: 'au_frais' } }])
+    })
+
+    it('le mien : « Il t’en manquera une »', async () => {
+      const { user } = await opens(todayState(), { dish: () => HttpResponse.json(planned(SAM.id)) })
+      await chooseChili(user, await openOther(user))
+      expect(bubbles().at(-1)).toBe('popote : Chili : 540 kcal et 31 g de protéines. Il t’en manquera une dimanche soir. Je le note pour ce soir ?NoterCorriger')
+    })
+
+    it('la part prévue sur ce repas même se prend d’abord, comme une libre : aucun autre repas ne se vide', async () => {
+      const thisMeal = todayState().meal_row.dish!.portion_id!
+      // « Manger » la range après les autres, en repas le plus proche ; la note la prend pourtant d'abord.
+      const read = detail([
+        ...planned(LEA).portions,
+        portion({ portion_id: thisMeal, planned_on: { day: '2026-11-13', meal: 'dinner', person_id: SAM.id, slot_version: 1 } }),
+      ])
+      const { user } = await opens(todayState(), { dish: () => HttpResponse.json(read) })
+      await chooseChili(user, await openOther(user))
+      expect(bubbles().at(-1)).toBe('popote : Chili : 540 kcal et 31 g de protéines. Je le note pour ce soir ?NoterCorriger')
+    })
+
+    it('une part libre passe d’abord : rien ne se vide, rien ne se dit', async () => {
+      const read = detail([portion(), ...planned(LEA).portions])
+      const { user } = await opens(todayState(), { dish: () => HttpResponse.json(read) })
+      await chooseChili(user, await openOther(user))
+      expect(bubbles().at(-1)).toBe('popote : Chili : 540 kcal et 31 g de protéines. Je le note pour ce soir ?NoterCorriger')
+    })
+  })
+
   it('« Corriger » revient aux plats sans rien noter', async () => {
     const { api, user } = await opens(todayState())
     const sheet = await openOther(user)
@@ -300,8 +365,8 @@ describe('« Autre chose ? »', () => {
 
   it.each([
     ['la fiche du plat ne se lit pas', () => HttpResponse.json({}, { status: 500 })],
-    ['la part proposée n’est plus là', () => HttpResponse.json(detail([portion({ portion_id: '00000000-0000-4000-8000-00000000d999' })]))],
-    ['la part proposée est à jeter', () => HttpResponse.json(detail([portion({ state: 'to_discard', allowed: { ...portion().allowed, eat: false } })]))],
+    ['le plat n’a plus de part au frigo', () => HttpResponse.json(detail([portion({ place: 'freezer', state: 'freezer' })]))],
+    ['sa seule part est à jeter', () => HttpResponse.json(detail([portion({ state: 'to_discard', allowed: { ...portion().allowed, eat: false } })]))],
   ])('%s : Popote le dit, les plats reviennent avec le focus, rien n’est noté', async (_case, dish) => {
     const { api, user } = await opens(todayState(), { dish })
     const sheet = await openOther(user)
@@ -310,15 +375,14 @@ describe('« Autre chose ? »', () => {
     await waitFor(() => expect(bubbles()).toEqual(['person : Chili', 'popote : Oups, ça n’a pas marché. Réessaie.']))
     expect(shortcuts(sheet)).toEqual(['Chili', 'Curry', 'Soupe'])
     expect(within(sheet).getByRole('button', { name: 'Chili' })).toHaveFocus()
-    await waitFor(() => expect(api.choiceQueries).toHaveLength(2))
+    await waitFor(() => expect(api.fridgeReads).toBe(2))
     expect(api.posts).toEqual([])
   })
 
-  it('à midi : les plats du déjeuner, et Popote propose de le noter pour ce midi', async () => {
+  it('à midi : Popote propose de le noter pour ce midi', async () => {
     const { api, user } = await opens(todayState({ meal: 'lunch', greeting: 'daytime' }))
     const sheet = await openOther(user)
     await chooseChili(user, sheet)
-    expect(api.choiceQueries).toEqual(['?day=2026-11-13&meal=lunch'])
     expect(bubbles().at(-1)).toBe('popote : Chili : 540 kcal et 31 g de protéines. Je le note pour ce midi ?NoterCorriger')
     await user.click(within(sheet).getByRole('button', { name: 'Noter' }))
     await waitFor(() => expect(api.posts).toHaveLength(1))

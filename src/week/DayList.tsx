@@ -275,11 +275,14 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
           {people && <span className="absolute -bottom-1.5 -left-1.5">{people}</span>}
         </span>
         {/* Partant de son mot le plus long, le nom passe sous la vignette plutôt que de couper un mot quand la carte est étroite ; seul un mot plus
-            large que la carte s'y coupe (`max-w-full`, `min-w-0` : sans eux, le nom garderait la largeur du mot). Le trait d'union, seulement dans la
-            grille du PC aux colonnes étroites : sur téléphone, il rétrécirait le mot le plus long et couperait « Lasagnes » à côté de sa vignette. */}
-        <span className="flex max-w-full min-w-0 grow basis-[min-content] flex-col">
+            large que la carte s'y coupe (`max-w-full`, `min-w-0` : sans eux, le nom garderait la largeur du mot). Le trait d'union, partout dans la
+            grille du PC aux colonnes étroites ; sur téléphone, seulement dans un mot long (`Name`) : ailleurs, il rétrécirait le mot le plus long et
+            couperait « Lasagnes » à côté de sa vignette. */}
+        <span className={classes('flex max-w-full min-w-0 grow basis-[min-content] flex-col', hasLongWord(entry.text) && 'max-[900px]:basis-full')}>
           <span className="flex items-center gap-1 leading-tight font-extrabold">
-            <span className="min-w-0 min-[900px]:hyphens-auto">{entry.text}</span>
+            <span className="min-w-0 min-[900px]:hyphens-auto">
+              <Name text={entry.text} />
+            </span>
             {entry.eaten && <Coche className="size-4 shrink-0" />}
           </span>
           {entry.details.map((detail) => (
@@ -308,5 +311,30 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
         <span key={detail}>· {detail}</span>
       ))}
     </span>
+  )
+}
+
+/**
+ * Un mot de neuf signes ou plus, qui peut ne pas tenir entier dans la carte la plus étroite du téléphone (320 px : « Lasagnes » y tient,
+ * « dauphinois » non). Capturé : `split` le garde, aux places impaires.
+ */
+const LONG_WORD = /(\S{9,})/
+
+const hasLongWord = (text: string) => LONG_WORD.test(text)
+
+/**
+ * Un mot long se coupe avec un trait d'union, et seulement s'il ne tient pas sur une ligne : en bloc dans la ligne (`inline-block`), il passe
+ * entier à la ligne suivante quand il y tient, plutôt que d'être coupé en fin de ligne. Le nom qui en porte un prend toute la largeur de la
+ * carte, sous la vignette (`hasLongWord`) : sinon, ce mot devenu sécable laisserait le nom étroit à côté d'elle, et s'y couperait.
+ */
+function Name({ text }: { text: string }) {
+  return text.split(LONG_WORD).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="inline-block max-w-full hyphens-auto">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
   )
 }

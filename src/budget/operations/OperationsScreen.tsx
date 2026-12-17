@@ -126,13 +126,31 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
           <div aria-hidden="true" className="squelette h-64" />
         ) : (
           <>
-            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} arrived={arrived} onOpen={ask} onSay={say} />
+            <ToSort
+              name={texts.listHeading}
+              operations={household}
+              month={budget?.month}
+              celebrated={celebrated !== null}
+              writes={writes}
+              arrived={arrived}
+              onOpen={ask}
+              onSay={say}
+            />
             {personal.length > 0 && (
               <section aria-labelledby={myAccountId} className="mt-3 flex flex-col gap-2">
                 <h2 id={myAccountId} className="text-libelle">
                   {texts.myAccount}
                 </h2>
-                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} arrived={arrived} onOpen={ask} onSay={say} />
+                <ToSort
+                  name={texts.myAccountList}
+                  operations={personal}
+                  month={budget?.month}
+                  celebrated={celebrated !== null}
+                  writes={writes}
+                  arrived={arrived}
+                  onOpen={ask}
+                  onSay={say}
+                />
               </section>
             )}
           </>
@@ -174,6 +192,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
 function ToSort({
   name,
   operations,
+  month,
   celebrated,
   writes,
   arrived,
@@ -182,6 +201,7 @@ function ToSort({
 }: {
   name: string
   operations: readonly Operation[]
+  month: string | undefined
   celebrated: boolean
   writes: ReturnType<typeof useLabelWrites>
   arrived: string | undefined
@@ -196,6 +216,7 @@ function ToSort({
             key={operation.id}
             operation={operation}
             list="to_sort"
+            month={month}
             writes={writes}
             celebrated={celebrated}
             arrived={operation.id === arrived}
@@ -236,7 +257,7 @@ function Latest({
   const mine = data?.personal ?? []
   const entries = advanceList?.advances ?? []
   const row = (operation: Operation) => (
-    <OperationRow key={operation.id} operation={operation} list="validated" writes={writes} arrived={operation.id === arrived} onSay={onSay} />
+    <OperationRow key={operation.id} operation={operation} list="validated" month={month} writes={writes} arrived={operation.id === arrived} onSay={onSay} />
   )
   if (operations.length === 0 && mine.length === 0 && entries.length === 0 && cancellations === 0) return null
   return (
@@ -252,7 +273,7 @@ function Latest({
       <Block className={operations.length === 0 && entries.length === 0 ? 'hidden' : 'px-3.5 py-px'}>
         <ul>
           {entries.map((entry) => (
-            <AdvanceLine key={entry.id} entry={entry} onCancelled={() => setCancellations((count) => count + 1)} />
+            <AdvanceLine key={entry.id} entry={entry} month={month} onCancelled={() => setCancellations((count) => count + 1)} />
           ))}
           {operations.map(row)}
         </ul>

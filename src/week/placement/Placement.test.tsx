@@ -130,7 +130,7 @@ describe('Popote place les parts (§ 5.1)', () => {
     const api = placementApi()
     const { user, container } = await opens()
 
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
     // Le bouton touché a laissé place à d'autres : le focus va à la bulle, qui dit la proposition.
@@ -166,7 +166,7 @@ describe('Popote place les parts (§ 5.1)', () => {
   it('« Ça me va » écrit la proposition telle quelle, fête la semaine prête et mène au premier jour rempli', async () => {
     const api = placementApi()
     const { user, container } = await opens({ reducedMotion: false })
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
     const confetti = watchConfetti(container)
 
@@ -202,7 +202,7 @@ describe('Popote place les parts (§ 5.1)', () => {
   it('le tampon « Semaine prête » s’en va après s’être posé : il ne cache pas le bas de la semaine', async () => {
     placementApi()
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
 
     await screen.findByText(texts.placement.stamp)
@@ -213,7 +213,7 @@ describe('Popote place les parts (§ 5.1)', () => {
   it('avec le mouvement réduit, la semaine prête ne lance pas de confettis', async () => {
     placementApi()
     const { user, container } = await opens({ reducedMotion: true })
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     const fits = await screen.findByRole('button', { name: texts.placement.fits })
     const confetti = watchConfetti(container)
     await user.click(fits)
@@ -234,7 +234,7 @@ describe('Popote place les parts (§ 5.1)', () => {
       }),
     )
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     const fits = await screen.findByRole('button', { name: texts.placement.fits })
 
     // Deux appuis dans la même tâche, comme un double clic au navigateur : l'état de la mutation n'a pas encore été rendu.
@@ -267,7 +267,7 @@ describe('Popote place les parts (§ 5.1)', () => {
         ),
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
 
     await waitFor(() => expect(bubbleText()).toBe('La semaine a changé. Je refais ma proposition. Vos dîners jusqu’à demain. Ça te va ?'))
@@ -289,15 +289,15 @@ describe('Popote place les parts (§ 5.1)', () => {
     const api = placementApi({ weeks: [unplaced], proposals: [proposal({ assignments: together(2, 'gratin') })] })
     const user = userEvent.setup()
     mountWeek()
-    await user.click(await screen.findByRole('button', { name: texts.placement.placeThese }))
+    await user.click(await screen.findByRole('button', { name: texts.placement.placeThese(2) }))
 
     await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à mardi. Ça te va ?'))
     expect(api.reads.map((url) => url.searchParams.get('dish_id'))).toEqual([DISHES.gratin.dish_id])
   })
 
   it.each([
-    ['yes', texts.placement.freezeThem],
-    ['check', `${texts.placement.freezeThem} ${fridge.toCheck}`],
+    ['yes', texts.placement.freezeThem(2)],
+    ['check', `${texts.placement.freezeThem(2)} ${fridge.toCheck}`],
   ] as const)('« Congèle-les » ouvre « Congeler » sur la fiche du plat quand il est permis (%s), sans rien écrire', async (freezable, name) => {
     const bubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.lasagnes.dish_id, dish_short_name: 'lasagnes', due_on: day(3), freezable } as const
     const api = placementApi({ weeks: [week({ bubble })] })
@@ -308,7 +308,7 @@ describe('Popote place les parts (§ 5.1)', () => {
 
     const freeze = await screen.findByRole('link', { name })
     expect(freeze).toHaveAttribute('href', `/frigo/plat/${DISHES.lasagnes.dish_id}`)
-    expect(screen.getByRole('button', { name: texts.placement.placeThese })).toBeVisible()
+    expect(screen.getByRole('button', { name: texts.placement.placeThese(2) })).toBeVisible()
     await userEvent.setup().click(freeze)
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/frigo/plat/${DISHES.lasagnes.dish_id}`))
@@ -321,8 +321,23 @@ describe('Popote place les parts (§ 5.1)', () => {
     placementApi({ weeks: [week({ bubble })] })
     mountWeek()
 
-    expect(await screen.findByRole('button', { name: texts.placement.placeThese })).toBeVisible()
-    expect(screen.queryByRole('link', { name: texts.placement.freezeThem })).toBeNull()
+    expect(await screen.findByRole('button', { name: texts.placement.placeThese(2) })).toBeVisible()
+    expect(screen.queryByRole('link', { name: texts.placement.freezeThem(2) })).toBeNull()
+  })
+
+  it('pour une seule part, les réponses s’accordent avec la question : « Je la place… ? » « Oui, place-la »', async () => {
+    placementApi({ weeks: [week({ bubble: { kind: 'fresh_portions', count: 1 }, fresh: { count: 1, cursor: 'curseur-1' } })] })
+    mountWeek()
+    expect(await screen.findByRole('button', { name: 'Oui, place-la' })).toBeVisible()
+  })
+
+  it('une seule part qu’aucun repas ne prend : « Place-la », « Congèle-la »', async () => {
+    const bubble = { kind: 'unplaced_portions', count: 1, dish_id: DISHES.lasagnes.dish_id, dish_short_name: 'lasagnes', due_on: day(3), freezable: 'yes' } as const
+    placementApi({ weeks: [week({ bubble })] })
+    mountWeek()
+
+    expect(await screen.findByRole('button', { name: 'Place-la' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Congèle-la' })).toBeVisible()
   })
 })
 
@@ -330,7 +345,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
   it('« Je remplis quels repas ? » : les soirs cochés ; « C’est ça » note le choix, puis propose', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] }), proposal()] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
     expect(bubbleText()).toBe(plain(texts.placement.fillMeals.title))
@@ -359,7 +374,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     onTestFinished(() => closing.mockRestore())
     placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] }), proposal()] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
 
     await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
@@ -372,7 +387,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
   it('sans aucun repas coché, « C’est ça » ne se touche pas', async () => {
     placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] })] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
 
     await user.click(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.dinners }))
@@ -383,7 +398,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
   it('la question n’est posée qu’une fois : si la proposition la redemande, la feuille ne rouvre pas', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] })] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
     await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
 
@@ -525,7 +540,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
       ],
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
     expect(notes()).toEqual([
@@ -555,7 +570,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
       ],
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
     expect(notes()).toEqual([
@@ -566,7 +581,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     ])
   })
 
-  it('aucun repas vide pour les parts : Popote le dit, sans prétendre remplir les soirs de l’autre', async () => {
+  it('aucun repas vide avant que les parts ne tournent : Popote dit leur date, sans prétendre remplir les soirs de l’autre', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -579,10 +594,53 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
       ],
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant mercredi.'))
+    expect(notes()).toEqual(['2 parts de gratin ne tiendront pas.'])
+  })
+
+  it('aucun repas vide pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          state: 'nothing_to_place',
+          assignments: [],
+          left_free: [
+            { dish: DISHES.gratin, state: 'fridge', count: 2 },
+            { dish: DISHES.lasagnes, state: 'fridge', count: 1 },
+          ],
+          wont_last: [
+            { dish: DISHES.lasagnes, count: 1, due_on: day(4), freezable: 'yes' },
+            { dish: DISHES.gratin, count: 2, due_on: day(2), freezable: 'yes' },
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant jeudi.'))
+  })
+
+  it('aucun repas vide, avec des parts qui tiennent jusqu’au bout : Popote dit le dernier jour rempli', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          state: 'nothing_to_place',
+          assignments: [],
+          left_free: [
+            { dish: DISHES.gratin, state: 'fridge', count: 2 },
+            { dish: DISHES.chili, state: 'freezer', count: 12 },
+          ],
+          wont_last: [{ dish: DISHES.gratin, count: 2, due_on: day(3), freezable: 'yes' }],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
-    expect(notes()).toEqual(['2 parts de gratin ne tiendront pas.'])
   })
 
   it('les soirs remplis par défaut ne se disent que pour un membre qui reçoit une part', async () => {
@@ -595,7 +653,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
       ],
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à demain. Ça te va ?'))
     expect(notes()).toEqual([])
@@ -604,7 +662,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
   it('aucun repas vide pour des parts libres : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], left_free: [{ dish: DISHES.chili, state: 'freezer', count: 12 }] })] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
     expect(notes()).toEqual(['Il reste 12 parts de chili au congélateur.'])
@@ -619,7 +677,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
   it('rien à placer ni de parts neuves à dire : « D’accord » ne note rien, et le focus va à la bulle', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], fresh_cursor: null })] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await waitFor(() => expect(bubbleText()).toBe(texts.placement.nothing))
 
     await user.click(button(texts.placement.understood)!)
@@ -639,7 +697,7 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
 
     await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
     expect(api.sent).toEqual([{ path: '/me/placement-answers', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { id: expect.any(String), choice: 'manual', fresh_cursor: 'curseur-1' } }])
-    expect(button(texts.placement.placeThem)).toBeNull()
+    expect(button(texts.placement.placeThem(10))).toBeNull()
   })
 
   it('tant que « Je le fais » part, « Oui, place-les » ne lit rien', async () => {
@@ -655,9 +713,9 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
     const { user } = await opens()
 
     fireEvent.click(button(texts.placement.myself)!)
-    fireEvent.click(button(texts.placement.placeThem)!)
-    await waitFor(() => expect(button(texts.placement.placeThem)).toHaveAttribute('aria-disabled', 'true'))
-    await user.click(button(texts.placement.placeThem)!)
+    fireEvent.click(button(texts.placement.placeThem(10))!)
+    await waitFor(() => expect(button(texts.placement.placeThem(10))).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(button(texts.placement.placeThem(10))!)
     release()
 
     await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
@@ -667,7 +725,7 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
   it('« Je change » retire l’aperçu sans rien placer', async () => {
     const api = placementApi()
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.change }))
 
     await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
@@ -682,7 +740,7 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
   it('hors ligne : « En attente. », puis l’écriture part au retour du réseau', async () => {
     const api = placementApi()
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     const fits = await screen.findByRole('button', { name: texts.placement.fits })
 
     onlineManager.setOnline(false)
@@ -698,7 +756,7 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
   it('sans réponse : la semaine relue porte les parts, c’est posé', async () => {
     const api = placementApi({ weeks: [FRESH, placedWeek()], placed: () => HttpResponse.error() })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
 
     await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'), { timeout: 8000 })
@@ -711,7 +769,7 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
     let down = true
     const api = placementApi({ placed: () => (down ? HttpResponse.error() : HttpResponse.json(writtenFrom(placedWeek()), { status: 201 })) })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
     await waitFor(() => expect(writeLine()).toBe('Pas sûr que ce soit noté.Réessayer'), { timeout: 8000 })
 
@@ -734,7 +792,7 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
       },
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
     await waitFor(() => expect(writeLine()).toBe('Pas sûr que ce soit noté.Réessayer'), { timeout: 8000 })
     const line = document.querySelector<HTMLElement>('[data-ecriture]')!
@@ -759,7 +817,7 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
           : HttpResponse.json(writtenFrom(placedWeek()), { status: 201 }),
     })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
     await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
     await waitFor(() => expect(writeLine()).toBe('Pas noté.Réessayer'))
     expect(bubbleText()).toBe(RECAP)
@@ -774,7 +832,7 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
   it('une part de l’autre se dit sur sa carte', async () => {
     placementApi({ proposals: [proposal({ assignments: [assignment(1, 'curry', { kind: 'other', for_person_id: LEA })] })] })
     const { user } = await opens()
-    await user.click(button(texts.placement.placeThem)!)
+    await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(spoken(dayRegion('Demain'))).toEqual(['lundi 16, midi : rien de prévu', 'lundi 16, soir : curry, pour Sam, part de Léa, proposé', 'lundi 16, soir : rien de prévu, pour Léa']))
   })

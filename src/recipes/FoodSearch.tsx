@@ -6,8 +6,19 @@ import { draftQuestions as texts } from '../textes/recipe-drafts'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 
-/** Chercher un aliment du référentiel par son nom, et le choisir d'un appui : pour répondre à Popote, ou corriger une ligne. */
-export function FoodSearch({ busy, onPick }: { busy: boolean; onPick: (food: FoodReference) => void }) {
+/**
+ * Chercher un aliment du référentiel par son nom, et le choisir d'un appui : pour répondre à Popote, ou corriger une ligne.
+ * Ouverte par un bouton (`focusOnOpen`), elle prend le focus : sinon le clavier resterait sur ce bouton.
+ */
+export function FoodSearch({
+  busy,
+  focusOnOpen,
+  onPick,
+}: {
+  busy: boolean
+  focusOnOpen: boolean
+  onPick: (food: FoodReference) => void
+}) {
   const [search, setSearch] = useState('')
   const asked = search.trim()
   const { data, error } = useQuery(foodReferencesOptions(asked))
@@ -18,6 +29,8 @@ export function FoodSearch({ busy, onPick }: { busy: boolean; onPick: (food: Foo
         label={texts.searchLabel}
         type="search"
         autoComplete="off"
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- ouverte par un bouton, la recherche est ce qu'on vient de demander
+        autoFocus={focusOnOpen}
         maxLength={80}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
