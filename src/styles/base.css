@@ -36,6 +36,39 @@
      marge garde aussi la moitié basse du champ hors de la barre. */
   html:has(.barre-popote) { scroll-padding-bottom: calc(var(--spacing) * 28 + env(safe-area-inset-bottom)); }
 
+  /* Les cases à cocher et les boutons radio natifs, dessinés ici : WebKit sur iPhone peint leur case vide en gris clair (1,59:1 sur
+     le papier) quel que soit `accent-color`, et le contour doit tenir 3:1 (WCAG 1.4.11). La taille vient de l'utilitaire de la case. */
+  input[type="checkbox"], input[type="radio"] {
+    appearance: none;
+    position: relative;
+    border: var(--trait-fin) solid var(--color-encre);
+    border-radius: 5px;
+    background: var(--color-papier);
+    cursor: pointer;
+  }
+  input[type="radio"] { border-radius: 50%; }
+  input[type="checkbox"]:checked { background: var(--color-encre); }
+  input[type="checkbox"]:checked::before {
+    content: "";
+    position: absolute;
+    inset: 16%;
+    background: var(--color-papier);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+  }
+  input[type="radio"]:checked { background: radial-gradient(circle closest-side, var(--color-encre) 52%, var(--color-papier) 60%); }
+  input[type="checkbox"]:disabled, input[type="radio"]:disabled { border-color: var(--color-gris); cursor: not-allowed; }
+  input[type="checkbox"]:checked:disabled { background: var(--color-gris); }
+  input[type="radio"]:checked:disabled { background: radial-gradient(circle closest-side, var(--color-gris) 52%, var(--color-papier) 60%); }
+  input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+    outline: 4px solid var(--color-encre);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 11px var(--color-jaune);
+  }
+  /* En couleurs forcées, les fonds sont remplacés : la coche et le point disparaîtraient. Le navigateur y dessine la case. */
+  @media (forced-colors: active) {
+    input[type="checkbox"], input[type="radio"] { appearance: auto; }
+  }
+
   /* Un conteneur qu'on focalise par programme n'est pas un contrôle : pas d'anneau. */
   main[tabindex="-1"]:focus { outline: none; }
 

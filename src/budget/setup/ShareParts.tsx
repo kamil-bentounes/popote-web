@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type CSSProperties } from 'react'
 import type { Seat, ShareOption, ShareRule } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
 import { budgetSetup } from '../../textes/budget-setup'
@@ -101,17 +101,22 @@ export function Sliders({ places, first, onChange }: { places: Seat[]; first: nu
               <label htmlFor={`${id}-${place.id}`}>{place.is_me ? texts.mine : texts.theirs(place.display_name ?? budget.partnerWithoutName)}</label>
               <span aria-hidden="true">{texts.percent(percent)}</span>
             </div>
-            <input
-              id={`${id}-${place.id}`}
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={percent}
-              aria-valuetext={texts.percent(percent)}
-              onChange={(event) => onChange(index === 0 ? Number(event.target.value) : 100 - Number(event.target.value))}
-              className="h-11 w-full cursor-pointer accent-encre"
-            />
+            {/* La glissière du curseur du système (`Slider`) : la piste native de WebKit sur iPhone est d'un gris presque invisible. */}
+            <div className="curseur-glissiere" style={{ '--part': String(percent / 100) } as CSSProperties}>
+              <span className="curseur-piste" aria-hidden="true">
+                <i />
+              </span>
+              <input
+                id={`${id}-${place.id}`}
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={percent}
+                aria-valuetext={texts.percent(percent)}
+                onChange={(event) => onChange(index === 0 ? Number(event.target.value) : 100 - Number(event.target.value))}
+              />
+            </div>
           </div>
         )
       })}
