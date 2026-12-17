@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ErreurApi } from '../../api/erreurs'
 import { dishOptions, type DishDetail, type DishPortion } from '../../api/ressources/dish'
 import { foyerOptions, type MembreDuFoyer } from '../../api/ressources/foyer'
@@ -24,6 +24,8 @@ interface DishSheetProps {
   dishId: string
   /** L'arrivée du frigo sous la fiche : sa lecture, déjà faite, donne le jour. */
   arrival: Arrival
+  /** Ouverte par « Congèle-les » de la semaine : elle commence à « Combien ? », sur les parts libres que la bulle compte. */
+  freezeFree: boolean
   /** La fiche est fermée et redescendue : la route rend sa place au frigo. */
   onLeave: () => void
 }
@@ -32,8 +34,11 @@ interface DishSheetProps {
  * La fiche d'un plat (spec du monde Semaine et Frigo, § 9) : son nom, ses dates, un jeton par part, et les gestes que ses parts permettent.
  * Un jeton dit pour qui la part est dressée : sans le foyer, la fiche ne montre aucun jeton plutôt qu'un jeton sans son prénom.
  */
-export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
+export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetProps) {
   const [open, setOpen] = useState(true)
+  // Lu d'avance (le lien survolé l'a préchargé), le contenu monte avec la feuille et pose son focus avant `showModal()`, qui le
+  // reprendrait : la feuille le rend là où il s'était posé.
+  const landedRef = useRef<HTMLElement>(null)
   const dish = useQuery(dishOptions(dishId))
   const household = useQuery(foyerOptions)
   const { data: today } = useQuery({ ...fridgeOptions(arrival), select: (view) => parisDay(view.server_now) })
@@ -47,7 +52,7 @@ export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
   }
 
   return (
-    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={dish.data?.dish.label ?? texts.untitled}>
+    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} title={dish.data?.dish.label ?? texts.untitled}>
       {gone ? (
         <p className="text-texte">{texts.gone}</p>
       ) : unread ? (
@@ -60,7 +65,7 @@ export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
       ) : dish.data === undefined || household.data === undefined || today === undefined ? (
         <DishSkeleton />
       ) : (
-        <DishContent detail={dish.data} members={household.data.members} today={today} />
+        <DishContent detail={dish.data} members={household.data.members} today={today} freezeFree={freezeFree} landedRef={landedRef} />
       )}
       <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
         {texts.close}
@@ -72,19 +77,30 @@ export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
 const selectorOf = (landing: Landing) =>
   landing.on === 'token' ? `[data-portion-id="${CSS.escape(landing.portionId)}"]` : landing.on === 'gesture' ? `[data-gesture="${landing.button}"]` : `[data-landing="${landing.on}"]`
 
-function DishContent({ detail, members, today }: { detail: DishDetail; members: readonly MembreDuFoyer[]; today: string }) {
+interface DishContentProps {
+  detail: DishDetail
+  members: readonly MembreDuFoyer[]
+  today: string
+  freezeFree: boolean
+  /** Le dernier élément où le focus s'est posé dans la fiche. */
+  landedRef: RefObject<HTMLElement | null>
+}
+
+function DishContent({ detail, members, today, freezeFree, landedRef }: DishContentProps) {
   const { dish, portions } = detail
   const root = useRef<HTMLDivElement>(null)
-  // La fiche relue se rend après la phrase (le cache prévient ses lecteurs plus tard) : le focus attend que sa cible soit là.
-  const [landing, land] = useState<Landing | null>(null)
+  const choice = useGestureChoice(detail, freezeFree)
+  // La fiche relue se rend après la phrase (le cache prévient ses lecteurs plus tard) : le focus attend que sa cible soit là. Ouverte
+  // sur « Combien ? », il y va comme après le toucher d'un geste.
+  const [landing, land] = useState<Landing | null>(choice.choice === null ? null : { on: 'heading' })
   useEffect(() => {
     if (landing === null) return
     const target = root.current?.querySelector<HTMLElement>(selectorOf(landing))
     if (target === null || target === undefined) return
     target.focus()
+    landedRef.current = target
     land(null)
-  }, [landing, portions])
-  const choice = useGestureChoice(detail)
+  }, [landing, portions, landedRef])
   const writing = useDishGesture(dish.dish_id, { today, members, land, closeChoice: choice.close })
   // Les parts arrivent les plus pressées d'abord : la première encore bonne dit jusqu'à quand le plat se mange.
   const firstGood = portions.find((portion) => portion.state !== 'to_discard')

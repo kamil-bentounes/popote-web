@@ -6,12 +6,14 @@ import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DishDetail, DishPortion, ReleasedMeal } from '../../api/ressources/dish'
+import { dishOptions, type DishDetail, type DishPortion, type ReleasedMeal } from '../../api/ressources/dish'
+import { foyerOptions } from '../../api/ressources/foyer'
 import type { FridgeView } from '../../api/ressources/fridge'
 import { creeRouteur } from '../../router'
 import { fridge as texts } from '../../textes/fridge'
 import { week } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
+import { focusLikeBrowsers } from '../../test/focus'
 import { dish, dishDetail, dishPortion, fridgeView, HOUSEHOLD, LEA, SAM, TODAY } from '../../test/fridge'
 import { todayState } from '../../test/today'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -53,19 +55,19 @@ function answers(view: FridgeView, detail: DishAnswer) {
   return reads
 }
 
-function mount(path: string) {
+/** `strict: false` : le mode strict rejoue les effets une fois tous montés, ce que l'appli construite ne fait pas. */
+function mount(path: string, { strict = true } = {}) {
   // La fraîcheur de l'appli (`creeQueryClient`) : une lecture faite par le chargeur n'est pas refaite au montage.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
   const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) })
-  render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <MotionProvider reduit>
-          <RouterProvider router={routeur} />
-        </MotionProvider>
-      </QueryClientProvider>
-    </StrictMode>,
+  const app = (
+    <QueryClientProvider client={queryClient}>
+      <MotionProvider reduit>
+        <RouterProvider router={routeur} />
+      </MotionProvider>
+    </QueryClientProvider>
   )
+  render(strict ? <StrictMode>{app}</StrictMode> : app)
   return routeur
 }
 
@@ -702,6 +704,54 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await waitFor(() => expect(said()).toBe('Annulé.'))
       expect(yes()).toBeNull()
+    })
+  })
+
+  describe('ouverte par « Congèle-les » de la semaine (§ 5, priorité 3)', () => {
+    /** Le frigo, puis la fiche du curry comme l'ouvre la bulle de la semaine. */
+    async function opensToFreeze(portions: DishPortion[], { preloaded = false } = {}) {
+      // La coque pose le focus au contenu quand le chemin change ; derrière la feuille modale, un navigateur le refuse.
+      focusLikeBrowsers()
+      answers(VIEW, curryDetail({ portions }))
+      // Rejoués, les effets de la fiche passeraient après l'ouverture de la feuille et cacheraient l'ordre de l'appli construite.
+      const routeur = mount('/frigo', { strict: !preloaded })
+      await screen.findByRole('tab', { name: texts.place.freezer })
+      const target = { to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id }, state: { freezeFree: true } } as const
+      if (preloaded) {
+        const { queryClient } = routeur.options.context
+        await act(() => Promise.all([queryClient.ensureQueryData(dishOptions(CURRY.dish_id)), queryClient.ensureQueryData(foyerOptions)]))
+      }
+      await act(() => routeur.navigate(target))
+      await within(await screen.findByRole('dialog')).findByRole('list', { name: texts.dish.portions })
+      return { user: userEvent.setup() }
+    }
+
+    it('« Combien ? » s’ouvre sur les parts libres que la bulle nomme, jamais sur une part prévue', async () => {
+      // Le serveur prendrait d'abord la part prévue : la fiche ne lui demande pas lesquelles prendre.
+      const api = gestureApi({ selection: () => [PLANNED, MINE] })
+      const { user } = await opensToFreeze([PLANNED, MINE, HERS, EXPIRED])
+
+      await waitFor(() => expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus())
+      expect(pressed()).toEqual([tokens()[1], tokens()[2]])
+      await user.click(button('Congeler 2 parts'))
+
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      expect(api.sent[0]).toMatchObject({ route: 'freezings', body: { parts: chosen(MINE, HERS), release_planned: false } })
+    })
+
+    it('le plat déjà lu (le lien survolé l’a préchargé), le focus reste sur « Combien ? » une fois la feuille ouverte', async () => {
+      gestureApi()
+      await opensToFreeze([MINE, HERS], { preloaded: true })
+
+      await waitFor(() => expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus())
+    })
+
+    it('sans part libre (placées entre-temps), la fiche s’ouvre sur ses gestes', async () => {
+      gestureApi()
+      await opensToFreeze([PLANNED])
+
+      expect(button('Congeler')).toBeInTheDocument()
+      expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull()
     })
   })
 

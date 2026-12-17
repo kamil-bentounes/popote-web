@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useRef } from 'react'
 import type { Week } from '../../api/ressources/week'
+import { fridge } from '../../textes/fridge'
 import { week as texts } from '../../textes/week'
 import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
 import { Button } from '../../ui/Button'
@@ -77,8 +78,15 @@ export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { we
             {texts.placement.placeThese}
           </Button>
           {bubble.freezable !== 'no' && (
-            <Link to="/frigo/plat/$dishId" params={{ dishId: bubble.dish_id }} className="bouton bouton--blanc">
+            <Link to="/frigo/plat/$dishId" params={{ dishId: bubble.dish_id }} state={{ freezeFree: true }} className="bouton bouton--blanc">
               {texts.placement.freezeThem}
+              {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
+              {bubble.freezable === 'check' && (
+                <>
+                  {' '}
+                  <span className="text-note text-gris">{fridge.toCheck}</span>
+                </>
+              )}
             </Link>
           )}
         </>

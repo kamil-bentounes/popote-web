@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTes
 import type { FillMeals, PlacementProposal, PlacementWritten } from '../../api/ressources/placement'
 import type { Week } from '../../api/ressources/week'
 import { etats } from '../../textes/etats'
+import { fridge } from '../../textes/fridge'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { assignment, DISHES, proposal, together } from '../../test/placement'
@@ -134,7 +135,8 @@ describe('Popote place les parts (§ 5.1)', () => {
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
     // Le bouton touché a laissé place à d'autres : le focus va à la bulle, qui dit la proposition.
     onBubble()
-    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa, proposé'])
+    // Le curry vient du congélateur : avant « Ça me va », sa carte dit déjà quand le sortir (§ 5.1).
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir, proposé'])
     expect(button(texts.placement.fits)).not.toBeNull()
     expect(button(texts.placement.change)).not.toBeNull()
     expect(api.sent).toEqual([])
@@ -194,7 +196,7 @@ describe('Popote place les parts (§ 5.1)', () => {
       },
     })
     // La semaine est celle que l'API a rendue : les parts ne sont plus « proposées ».
-    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa'])
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir'])
   })
 
   it('le tampon « Semaine prête » s’en va après s’être posé : il ne cache pas le bas de la semaine', async () => {
@@ -293,15 +295,24 @@ describe('Popote place les parts (§ 5.1)', () => {
     expect(api.reads.map((url) => url.searchParams.get('dish_id'))).toEqual([DISHES.gratin.dish_id])
   })
 
-  it.each(['yes', 'check'] as const)('« Congèle-les » mène à la fiche du plat quand « Congeler » est permis (%s), sans rien écrire', async (freezable) => {
+  it.each([
+    ['yes', texts.placement.freezeThem],
+    ['check', `${texts.placement.freezeThem} ${fridge.toCheck}`],
+  ] as const)('« Congèle-les » ouvre « Congeler » sur la fiche du plat quand il est permis (%s), sans rien écrire', async (freezable, name) => {
     const bubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.lasagnes.dish_id, dish_short_name: 'lasagnes', due_on: day(3), freezable } as const
     const api = placementApi({ weeks: [week({ bubble })] })
-    mountWeek()
+    // La fiche qui s'ouvre se lit ailleurs (`DishSheet.test`) : ici, seule l'adresse compte.
+    const unanswered = () => new Promise<never>(() => {})
+    serveur.use(http.get(`${API}/dishes/:dishId`, unanswered), http.get(`${API}/household`, unanswered), http.get(`${API}/me/fridge`, unanswered))
+    const { router } = mountWeek()
 
-    const freeze = await screen.findByRole('link', { name: texts.placement.freezeThem })
-
+    const freeze = await screen.findByRole('link', { name })
     expect(freeze).toHaveAttribute('href', `/frigo/plat/${DISHES.lasagnes.dish_id}`)
     expect(screen.getByRole('button', { name: texts.placement.placeThese })).toBeVisible()
+    await userEvent.setup().click(freeze)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/frigo/plat/${DISHES.lasagnes.dish_id}`))
+    expect(router.state.location.state.freezeFree).toBe(true)
     expect(api.sent).toEqual([])
   })
 

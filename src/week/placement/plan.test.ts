@@ -34,9 +34,38 @@ describe('previewWeek : la semaine telle que la proposition la remplirait', () =
     ).week
 
     expect(mealOf(shown, 2, 'dinner')?.cards).toEqual([
-      { kind: 'portion', dish_id: DISHES.curry.dish_id, person_ids: [SAM], from_other: [SAM], label: null },
+      { kind: 'portion', dish_id: DISHES.curry.dish_id, person_ids: [SAM], from_other: [SAM], label: { code: 'to_take_out', day: day(1) } },
       { kind: 'portion', dish_id: DISHES.chili.dish_id, person_ids: [LEA], from_other: [], label: null },
     ])
+  })
+
+  it('une part du congélateur dit déjà quand la sortir, comme la semaine écrite : la veille, ou « encore congelée » le jour même', () => {
+    const shown = previewWeek(
+      week(),
+      proposal({
+        assignments: [
+          assignment(3, 'curry', { portion_state: 'freezer' }),
+          assignment(3, 'curry', { person_id: LEA }),
+          assignment(0, 'chili', { portion_state: 'freezer' }),
+        ],
+      }),
+    ).week
+
+    // Deux parts d'un plat ne font une carte que sous la même étiquette.
+    expect(mealOf(shown, 3, 'dinner')?.cards).toEqual([
+      { kind: 'portion', dish_id: DISHES.curry.dish_id, person_ids: [SAM], from_other: [], label: { code: 'to_take_out', day: day(2) } },
+      { kind: 'portion', dish_id: DISHES.curry.dish_id, person_ids: [LEA], from_other: [], label: null },
+    ])
+    expect(mealOf(shown, 0, 'dinner')?.cards).toEqual([{ kind: 'portion', dish_id: DISHES.chili.dish_id, person_ids: [SAM], from_other: [], label: { code: 'still_frozen' } }])
+  })
+
+  it('rejoint la carte d’un plat déjà prévu à ce repas sous la même étiquette de sortie', () => {
+    const curry = portion('curry', { dish_id: DISHES.curry.dish_id })
+    const label = { code: 'to_take_out', day: day(1) } as const
+    const before = week({ meals: { 2: { dinner: [{ people: [LEA], state: 'planned', plan: curry, label }] } } })
+    const { week: shown } = previewWeek(before, proposal({ assignments: [assignment(2, 'curry', { portion_state: 'freezer' })] }))
+
+    expect(mealOf(shown, 2, 'dinner')?.cards).toEqual([{ kind: 'portion', dish_id: DISHES.curry.dish_id, person_ids: [SAM, LEA], from_other: [], label }])
   })
 
   it('rejoint la carte sans étiquette d’un plat déjà prévu à ce repas', () => {
