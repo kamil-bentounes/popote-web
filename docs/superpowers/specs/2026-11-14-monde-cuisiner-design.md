@@ -841,7 +841,9 @@ Deux façons, la seconde seulement là où elle marche vraiment :
   recevoir ce qu'il entend. Popote, elle, n'en garde rien. » Un point rouge sur la barre dit que le micro écoute ;
   il porte un nom pour le lecteur d'écran (« Micro ouvert »). **Un seul appareil à la fois** écoute en mains
   libres par session : deux téléphones dans la même pièce se répondraient l'un l'autre. Le second lit « **Léa
-  écoute déjà sur son téléphone.** » et garde « maintenir pour parler ».
+  écoute déjà sur son téléphone.** » et garde « maintenir pour parler ». Mains libres est un réglage de l'appareil
+  que partagent les onglets d'un navigateur : l'éteindre dans un onglet l'éteint dans tous, et aucun autre onglet
+  n'ouvre alors le micro.
   Les phrases qui ne commencent pas par « Popote » ne sont ni envoyées à Popote, ni écrites nulle part.
 - **Les seules phrases qui agissent** sont celles du tableau, reconnues par une liste fixe côté écran, jamais par
   un modèle. À la voix on peut finir une étape, lancer un minuteur, mettre en pause ; on ne peut ni arrêter une

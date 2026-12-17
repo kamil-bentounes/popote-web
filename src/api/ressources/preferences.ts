@@ -1,4 +1,5 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { lit } from '../appel'
 import { client, clientReveilGere } from '../client'
 import type { CleIdempotence } from '../idempotence'
@@ -55,7 +56,38 @@ export function useHandsFreeWrite() {
         }),
       ),
     ),
-    onSuccess: ({ enabled }) =>
-      queryClient.setQueryData(preferencesOptions.queryKey, (read) => (read === undefined ? read : { ...read, device: { ...read.device, hands_free: enabled } })),
+    onSuccess: ({ enabled }) => {
+      changeDevice(queryClient, { hands_free: enabled })
+      tellOtherTabs({ hands_free: enabled })
+    },
   })
 }
+
+type DevicePreferences = Preferences['device']
+
+/**
+ * Les onglets d'un navigateur partagent sa session de connexion, donc ses réglages d'appareil : celui qui en écrit un le dit aux autres,
+ * qui sinon ne le reliraient qu'au retour au premier plan, le micro ouvert entre-temps.
+ */
+export const DEVICE_PREFERENCES_CHANNEL = 'popote:preferences-de-l-appareil'
+
+/** Reprend dans cet onglet les réglages d'appareil que les autres onglets de ce navigateur écrivent. Sans `BroadcastChannel` (Safari avant 15.4), rien. */
+export function useDevicePreferencesOfOtherTabs() {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel(DEVICE_PREFERENCES_CHANNEL)
+    channel.addEventListener('message', ({ data }: MessageEvent<Partial<DevicePreferences>>) => changeDevice(queryClient, data))
+    return () => channel.close()
+  }, [queryClient])
+}
+
+function tellOtherTabs(change: Partial<DevicePreferences>) {
+  if (typeof BroadcastChannel === 'undefined') return
+  const channel = new BroadcastChannel(DEVICE_PREFERENCES_CHANNEL)
+  channel.postMessage(change)
+  channel.close()
+}
+
+const changeDevice = (queryClient: QueryClient, change: Partial<DevicePreferences>) =>
+  queryClient.setQueryData(preferencesOptions.queryKey, (read) => (read === undefined ? read : { ...read, device: { ...read.device, ...change } }))

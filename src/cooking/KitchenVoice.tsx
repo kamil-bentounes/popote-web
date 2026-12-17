@@ -4,7 +4,7 @@ import { nouvelleCle } from '../api/idempotence'
 import type { CookingSession } from '../api/ressources/cooking'
 import { CUSTOM_TIMER_MINUTES, type KitchenRead } from '../api/ressources/cooking-kitchen'
 import { foyerOptions, type MembreDuFoyer } from '../api/ressources/foyer'
-import { preferencesOptions, useHandsFreeWrite } from '../api/ressources/preferences'
+import { preferencesOptions, useDevicePreferencesOfOtherTabs, useHandsFreeWrite } from '../api/ressources/preferences'
 import { recipeSheetOptions } from '../api/ressources/recipes'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { useEnLigne } from '../etats/reseau'
@@ -54,6 +54,7 @@ export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, ti
   const online = useEnLigne()
   const asked = useRef(0)
   const [handsFreeHere] = useState(canListenHandsFree)
+  useDevicePreferencesOfOtherTabs()
   const preferences = useQuery({ ...preferencesOptions, enabled: handsFreeHere }).data
   const lease = useHandsFreeLease(sessionId, handsFreeHere && preferences?.device.hands_free === true)
   const foyer = useQuery(foyerOptions)

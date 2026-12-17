@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEVICE_PREFERENCES_CHANNEL } from '../api/ressources/preferences'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA_ID, SAM_ID } from '../test/foyer'
@@ -781,6 +782,47 @@ describe('mains libres', () => {
     answer()
     await waitFor(() => expect(order).toEqual(['POST', 'DELETE', 'l’autre onglet']))
     other.release()
+  })
+
+  it('l’autre onglet qui écoutait l’éteint puis passe l’écoute : cet onglet relit le réglage avant de la prendre, et n’ouvre pas le micro', async () => {
+    const other = browserTabs().otherTab()
+    await other.granted
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
+    await screen.findByRole('button', { name: HOLD })
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    await expect.poll(said).toBe('Tu écoutes déjà sur un autre appareil.')
+
+    server.use(http.get(`${API}/me/preferences`, () => HttpResponse.json({ person: { speak_replies: false }, device: { hands_free: false } })))
+    other.release()
+    await act(() => vi.advanceTimersByTimeAsync(22_000))
+    expect(api.handsFree).toEqual([])
+    expect(FakeRecognition.all).toEqual([])
+    expect(within(await actions(user)).getByRole('switch', { name: 'Mains libres' })).not.toBeChecked()
+  })
+
+  it('« Mains libres » éteint ou allumé dans un onglet l’est dans les autres onglets de ce navigateur : celui qui écoutait ferme le micro et rend l’écoute', async () => {
+    const otherTab = new BroadcastChannel(DEVICE_PREFERENCES_CHANNEL)
+    const told: unknown[] = []
+    otherTab.addEventListener('message', ({ data }) => told.push(data))
+    try {
+      const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+      const handsFree = within(await actions(user)).getByRole('switch', { name: 'Mains libres' })
+      await waitFor(() => expect(handsFree).toBeEnabled())
+      await user.click(handsFree)
+      await waitFor(() => expect(told).toEqual([{ hands_free: true }]))
+      await user.keyboard('{Escape}')
+      await shown()
+      const recognition = listening()
+
+      otherTab.postMessage({ hands_free: false })
+      await waitFor(() => expect(recognition.state).toBe('aborted'))
+      await waitFor(() => expect(api.handsFree).toEqual(['POST', 'DELETE']))
+      expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+      expect(within(await actions(user)).getByRole('switch', { name: 'Mains libres' })).not.toBeChecked()
+      expect(told).toEqual([{ hands_free: true }])
+    } finally {
+      otherTab.close()
+    }
   })
 
   it('une reprise que Léa a prise entre-temps ferme le micro, et la bulle le dit', async () => {

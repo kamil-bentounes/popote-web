@@ -1,6 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ErreurReseau } from '../api/erreurs'
 import { releaseHandsFree, takeHandsFree, type HandsFreeLease } from '../api/ressources/cooking-kitchen'
+import { preferencesOptions } from '../api/ressources/preferences'
 
 /**
  * `waiting` : ni tenue ni prise ailleurs, pour l'instant (pas encore de réponse, ou plus de réseau) ; `otherTab` : un autre onglet de ce
@@ -25,9 +27,11 @@ const HANDOVER_MS = 2_000
  * L'API reconnaît l'appareil à sa session de connexion, que les onglets d'un navigateur partagent : pour elle, deux onglets n'en font
  * qu'un, et le second reprendrait le bail du premier. Un verrou du navigateur (`handsFreeTabLock`) les départage : seul l'onglet qui le
  * tient demande l'écoute ; les autres attendent leur tour, et le disent. Il le garde jusqu'à la réponse de la libération, sans quoi
- * celle-ci rendrait le bail que l'onglet suivant vient de reprendre.
+ * celle-ci rendrait le bail que l'onglet suivant vient de reprendre. Celui qui le rend a pu éteindre « Mains libres », réglage que les
+ * onglets partagent : l'onglet qui le reçoit relit les préférences avant de prendre l'écoute, et ne la prend que si elles le veulent.
  */
 export function useHandsFreeLease(sessionId: string, wanted: boolean): ListeningLease {
+  const queryClient = useQueryClient()
   const [lease, setLease] = useState<ListeningLease>(WAITING)
   // La libération de la prise d'avant : une prise qui partirait avant elle serait aussitôt rendue.
   const released = useRef<Promise<void>>(Promise.resolve())
@@ -43,15 +47,26 @@ export function useHandsFreeLease(sessionId: string, wanted: boolean): Listening
         if (!stop.signal.aborted) setLease(OTHER_TAB)
       }),
     )
-    // `sent` : une prise est partie, à rendre ; `taking` : la prise en vol, une à la fois.
-    const run: { sent: boolean; taking: Promise<void> | null; networkFailures: number } = {
+    // `sent` : une prise est partie, à rendre ; `taking` : la prise en vol, une à la fois ; `confirmed` : les préférences relues après un
+    // verrou rendu par un autre onglet veulent toujours l'écoute.
+    const run: { sent: boolean; taking: Promise<void> | null; networkFailures: number; confirmed: boolean } = {
       sent: false,
       taking: null,
       networkFailures: 0,
+      confirmed: false,
     }
 
     const take = async () => {
-      if (!(await (await tab).granted) || stop.signal.aborted) return
+      const turn = await (await tab).turn
+      if (turn === 'withdrawn' || stop.signal.aborted) return
+      if (turn === 'handedOver' && !run.confirmed) {
+        setLease(WAITING)
+        // Relues de l'API, elles remplacent celles de l'écran : éteint, l'écran rend le verrou sans avoir rien pris.
+        const read = await queryClient.fetchQuery({ ...preferencesOptions, staleTime: 0 }).catch(() => null)
+        // Sans réponse, la reprise suivante relira.
+        if (read?.device.hands_free !== true || stop.signal.aborted) return
+        run.confirmed = true
+      }
       run.sent = true
       try {
         const answer = await takeHandsFree(sessionId)
@@ -84,7 +99,7 @@ export function useHandsFreeLease(sessionId: string, wanted: boolean): Listening
         .then(() => tab)
         .then(({ release }) => release())
     }
-  }, [sessionId, active])
+  }, [queryClient, sessionId, active])
 
   return active ? lease : WAITING
 }
@@ -92,40 +107,43 @@ export function useHandsFreeLease(sessionId: string, wanted: boolean): Listening
 /** Le nom du verrou que les onglets de ce navigateur se passent pour écouter une session. */
 export const handsFreeTabLock = (sessionId: string) => `popote:mains-libres:${sessionId}`
 
+/** `free` : le verrou était libre ; `handedOver` : un autre onglet le tenait, et l'a rendu ; `withdrawn` : `stop` est arrivé avant. */
+type TabTurn = 'free' | 'handedOver' | 'withdrawn'
+
 /**
- * Prend le verrou `name` pour cet onglet : `granted` dit s'il l'a eu (faux si `stop` arrive avant), `onBusy` qu'un autre onglet le tient
+ * Prend le verrou `name` pour cet onglet : `turn` dit comment il l'a eu, ou qu'il ne l'a pas eu ; `onBusy` qu'un autre onglet le tient
  * encore après le temps d'un passage de main, et que celui-ci attend son tour ; `release` le rend. Un navigateur sans verrous (Safari
  * avant 15.4) le donne toujours, comme avant.
  */
-function lockThisTab(name: string, stop: AbortSignal, onBusy: () => void): { granted: Promise<boolean>; release: () => void } {
+function lockThisTab(name: string, stop: AbortSignal, onBusy: () => void): { turn: Promise<TabTurn>; release: () => void } {
   let release = () => {}
   const held = new Promise<void>((resolve) => {
     release = resolve
   })
   const locks = navigator.locks as LockManager | null | undefined
-  if (locks == null) return { granted: Promise.resolve(true), release }
+  if (locks == null) return { turn: Promise.resolve('free'), release }
 
-  let grant: (got: boolean) => void = () => {}
-  const granted = new Promise<boolean>((resolve) => {
+  let grant: (turn: TabTurn) => void = () => {}
+  const turn = new Promise<TabTurn>((resolve) => {
     grant = resolve
   })
   let busy: number | undefined
-  const hold = () => {
+  const hold = (how: TabTurn) => {
     window.clearTimeout(busy)
-    grant(true)
+    grant(how)
     return held
   }
   locks
     .request(name, { ifAvailable: true }, (lock) => {
-      if (lock !== null) return hold()
+      if (lock !== null) return hold('free')
       busy = window.setTimeout(onBusy, HANDOVER_MS)
-      return locks.request(name, { signal: stop }, hold)
+      return locks.request(name, { signal: stop }, () => hold('handedOver'))
     })
     .catch(() => {
       window.clearTimeout(busy)
-      grant(false)
+      grant('withdrawn')
     })
-  return { granted, release }
+  return { turn, release }
 }
 
 function useVisible(): boolean {
