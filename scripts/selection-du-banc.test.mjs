@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { testSelection } from './selection-du-banc.mjs'
 
 const DOCUMENTATION_ONLY = ['docs/ci.md', 'docs/superpowers/plans/2026-12-16-un-plan.md', 'README.md', 'AGENTS.md']
-const COMPLETE = { bench: true, suite: 'complete' }
-const TARGETED = { bench: true, suite: 'ciblee' }
+const ALL_PROJECTS = ['telephone', 'pc', 'iphone']
+const COMPLETE = { projects: ALL_PROJECTS, suite: 'complete' }
+const TARGETED = { projects: ['telephone'], suite: 'ciblee' }
 
 describe('la sélection des essais', () => {
   it.each(['push', 'schedule', 'workflow_dispatch'])('joue tout sur un événement %s, quoi qu’il change', (event) => {
@@ -14,11 +15,11 @@ describe('la sélection des essais', () => {
   })
 
   it('saute le banc d’une demande de fusion qui ne change que la documentation', () => {
-    expect(testSelection('pull_request', 'docs(ci): les mesures', DOCUMENTATION_ONLY)).toEqual({ bench: false, suite: 'ciblee' })
+    expect(testSelection('pull_request', 'docs(ci): les mesures', DOCUMENTATION_ONLY)).toEqual({ projects: [], suite: 'ciblee' })
   })
 
   it.each(['src/pages/Settings.tsx', 'e2e/banc.base.spec.ts', 'src/textes/aide.md', 'e2e/LISEZMOI.md', 'public/robots.txt', 'relais/serveur.ts'])(
-    'ne joue que les essais liés quand une demande ordinaire change %s',
+    'ne joue que les essais liés, sous le téléphone seul, quand une demande ordinaire change %s',
     (path) => {
       expect(testSelection('pull_request', 'fix(reglages): un libellé', [...DOCUMENTATION_ONLY, path])).toEqual(TARGETED)
     },
@@ -50,8 +51,8 @@ describe('la sélection des essais', () => {
   it('lit les chemins sur son entrée et écrit les lignes de `$GITHUB_OUTPUT`', () => {
     const script = fileURLToPath(new URL('./selection-du-banc.mjs', import.meta.url))
     const run = (input) => spawnSync(process.execPath, [script, '--event', 'pull_request', '--title', 'docs: x'], { input, encoding: 'utf8' })
-    expect(run('docs/ci.md\n\nREADME.md\n').stdout).toBe('banc=false\nsuite=ciblee\n')
-    expect(run('docs/ci.md\nsrc/main.tsx\n').stdout).toBe('banc=true\nsuite=ciblee\n')
-    expect(run('src/main.tsx\npackage.json\n').stdout).toBe('banc=true\nsuite=complete\n')
+    expect(run('docs/ci.md\n\nREADME.md\n').stdout).toBe('projets=\nsuite=ciblee\n')
+    expect(run('docs/ci.md\nsrc/main.tsx\n').stdout).toBe('projets=telephone\nsuite=ciblee\n')
+    expect(run('src/main.tsx\npackage.json\n').stdout).toBe('projets=telephone,pc,iphone\nsuite=complete\n')
   })
 })

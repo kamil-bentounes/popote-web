@@ -53,6 +53,34 @@ const SUITE_DU_POINTEUR_MS = 500
 /** La part du voile montrée par l'état figé « tenu » du banc. */
 const MI_COURSE = 50
 
+/**
+ * Tenu au doigt jusqu'au bout, le geste peut changer l'écran sous le doigt encore posé : le navigateur fait alors du relâchement un clic
+ * sur ce qui a pris la place du bouton (« Télécharger mes données » après « Quitter le foyer »). Ce clic-là est avalé, à la fenêtre
+ * puisque le bouton n'est sans doute plus là. Un nouvel appui lève la garde ; un clic seul (lecteur d'écran) passe, le doigt encore posé
+ * ou levé depuis 0,5 s.
+ */
+function avaleLeClicDuRelachement() {
+  let releveLe: number | null = null
+  const leve = () => {
+    window.removeEventListener('pointerdown', leve, true)
+    window.removeEventListener('pointerup', releve, true)
+    window.removeEventListener('click', avale, true)
+  }
+  const releve = (evenement: globalThis.PointerEvent) => {
+    if (evenement.isPrimary) releveLe = performance.now()
+  }
+  const avale = (evenement: MouseEvent) => {
+    if (releveLe === null) return
+    leve()
+    if (performance.now() - releveLe >= SUITE_DU_POINTEUR_MS) return
+    evenement.preventDefault()
+    evenement.stopPropagation()
+  }
+  window.addEventListener('pointerdown', leve, true)
+  window.addEventListener('pointerup', releve, true)
+  window.addEventListener('click', avale, true)
+}
+
 const estTouchePourMaintenir = (touche: string): boolean => touche === ' ' || touche === 'Enter'
 const aUnModificateur = (evenement: KeyboardEvent): boolean => evenement.ctrlKey || evenement.altKey || evenement.metaKey || evenement.shiftKey
 
@@ -61,6 +89,7 @@ const aUnModificateur = (evenement: KeyboardEvent): boolean => evenement.ctrlKey
  * seule fois. Au pointeur : `pointerdown` démarre, `pointerup`, `pointerleave` et `pointercancel` annulent. Au clavier (WCAG 2.1.1) : Espace
  * ou Entrée démarrent (un `keydown` répété est ignoré), `keyup`, `blur` et Échap annulent. Un seul minuteur, nettoyé au démontage ; le
  * voile n'est qu'un affichage, jamais l'horloge. Un clic, lui, ne fait rien : ni Espace ni Entrée n'en produisent ici (`preventDefault`).
+ * Tenu au doigt jusqu'au bout, le clic que fait le relâchement est avalé, même sur l'écran suivant (`avaleLeClicDuRelachement`).
  *
  *
  * **L'alternative sans maintien** (WCAG 2.1.1, 2.5.1) : une personne qui ne peut pas tenir 2 s (clavier, doigt, lecteur d'écran, commande vocale)
@@ -110,6 +139,7 @@ export function HoldButton({
   }
 
   const confirme = () => {
+    if (minuteur.current !== null && source.current === 'pointeur') avaleLeClicDuRelachement()
     arreteMaintien()
     arreteArmement()
     setArme(false)
