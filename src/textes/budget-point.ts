@@ -40,6 +40,12 @@ export const point = {
       strong: `${capitalized(month)} est rangé\u202f!`,
       after: ` Le virement ${of(nextMonth)} sera prêt le ${day === 1 ? '1er' : day}.`,
     }),
+    /** Hors spec, comme la suivante : le mois rangé rappelle comment son manque a été réglé. */
+    covered: (month: string, amount: string): Phrase => ({ strong: `${capitalized(month)} est rangé\u202f!`, after: ` Les ${amount} ont été pris sur le coussin.` }),
+    paidMore: (month: string, amount: string, effective: string): Phrase => ({
+      strong: `${capitalized(month)} est rangé\u202f!`,
+      after: ` Les ${amount} de plus s’ajoutent au virement ${of(effective)}.`,
+    }),
     proposed: (partner: string): Phrase => ({ strong: `C’est proposé à ${partner}.` }),
     refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour les ${amount} ${of(months)}.` }),
     /** Hors spec : la proposition de « Verser plus », sur le modèle de celle du reste ; sans parts quand l'API ne les donne plus. */

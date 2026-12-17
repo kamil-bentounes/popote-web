@@ -6215,7 +6215,7 @@ export interface components {
             incurred_on: string;
             /**
              * Kind
-             * @description `expense` : une dépense à la main, sur des postes seulement ; `advance` : au moins une charge fixe.
+             * @description `expense` : une dépense dite à la main, sur des postes seulement ; `advance` : au moins une charge fixe, ou une opération du perso rangée « pour le foyer ».
              * @enum {string}
              */
             kind: "expense" | "advance";
@@ -8740,6 +8740,11 @@ export interface components {
              */
             choice: "cover_from_cushion" | "pay_more";
             decided_by: components["schemas"]["PersonneNommee"] | null;
+            /**
+             * Effective Month
+             * @description Le mois du virement où « Verser plus » s'ajoute ; nul tant que l'autre n'a pas accepté.
+             */
+            effective_month: string | null;
             /**
              * Proposal Id
              * @description La proposition de « Verser plus », que l'autre accepte.
@@ -14700,7 +14705,7 @@ export interface components {
         PasPrevu: {
             /** Count */
             count: number;
-            /** @description Les opérations validées « Pas prévu », avoirs déduits. */
+            /** @description Les opérations validées « Pas prévu », avoirs déduits : positif, dépensé ; négatif, plus reçu que dépensé. */
             total: components["schemas"]["Montant"];
         };
         /** PastilleDuCatalogue */

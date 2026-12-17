@@ -172,7 +172,7 @@ async function simuleLApi(context: BrowserContext, issue: 'reste' | 'manque') {
       api.point = {
         ...api.point,
         version: api.point.version + 1,
-        decision: { amount: api.point.shortfall, choice, decided_by: SAM, proposal_id: choice === 'pay_more' ? PROPOSITION : null, proposal_state: choice === 'pay_more' ? 'open' : null },
+        decision: { amount: api.point.shortfall, choice, decided_by: SAM, proposal_id: choice === 'pay_more' ? PROPOSITION : null, proposal_state: choice === 'pay_more' ? 'open' : null, effective_month: null },
       }
       return route.fulfill({ json: api.point })
     }
@@ -230,7 +230,7 @@ test('un manque : « Prendre sur le coussin » se décide, puis le point se vali
   await expect(bulle(page)).toContainText('Novembre a coûté 48 € de plus.')
   await page.getByRole('button', { name: 'Prendre sur le coussin' }).click()
   await page.getByRole('button', { name: 'C’est noté' }).click()
-  await expect(bulle(page)).toContainText('Novembre est rangé !')
+  await expect(bulle(page)).toHaveText('Novembre est rangé ! Les 48 € ont été pris sur le coussin.')
   await enRepos(page)
   await sansViolation(page)
 
