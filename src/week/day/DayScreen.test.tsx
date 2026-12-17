@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -240,10 +240,10 @@ type User = ReturnType<typeof userEvent.setup>
 
 async function opens(at = YESTERDAY, title = 'Samedi 14 novembre') {
   const user = userEvent.setup()
-  mountWeek({ at: `/semaine/jour/${at}` })
+  const { router } = mountWeek({ at: `/semaine/jour/${at}` })
   await screen.findByRole('heading', { level: 1, name: title })
   await screen.findByRole('region', { name: texts.day.blocks.lunch })
-  return { user }
+  return { user, router }
 }
 
 const block = (name: string) => screen.getByRole('region', { name })
@@ -592,6 +592,21 @@ describe('La feuille d’une ligne', () => {
     expect(sent.ifMatch).toBe('"v3"')
     expect(estCleIdempotence(sent.key)).toBe(true)
     expect(sent.body).toEqual({ quantity: { amount: 200, unit: 'g' } })
+  })
+
+  it('le retour arrière du navigateur ferme la feuille d’une ligne et laisse sur le jour ; fermée autrement, elle ne laisse pas de retour à faire', async () => {
+    dayApi()
+    const { user, router } = await opens()
+    const lineSheet = () => screen.queryByRole('dialog', { name: /^yaourt nature/ })
+
+    await openLine(user, 'yaourt nature')
+    act(() => router.history.back())
+    await waitFor(() => expect(lineSheet()).toBeNull())
+    expect(router.state.location.pathname).toBe(`/semaine/jour/${YESTERDAY}`)
+
+    fireEvent(await openLine(user, 'yaourt nature'), new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(lineSheet()).toBeNull())
+    await waitFor(() => expect(router.history.canGoBack()).toBe(false))
   })
 
   it('une ligne en pièces se change au compteur, dans son unité', async () => {

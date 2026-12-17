@@ -46,6 +46,7 @@ import type { Phrase } from '../textes/budget'
 import { IN_KITCHEN, keptKitchenOptions, ownerOf } from './kept-kitchen'
 import { forgetKitchens, keepKitchen, sameOwner, type KeptKitchen, type LastDone, type Owner } from './kitchen-store'
 import { shownTimers } from './shownTimers'
+import { serverTime } from './useServerClock'
 
 /** « Annuler » reste sous la nouvelle carte 10 secondes (§ 11.2), puis seulement dans « … ». */
 const UNDO_SHOWN_MS = 10_000
@@ -77,7 +78,8 @@ export type KitchenNotice =
   | { kind: 'still_started' }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
   | { kind: 'back_in_pause'; arrival: Arrival }
-  | { kind: 'timer'; minutes: number }
+  /** Le minuteur à la demande lancé, que la bulle dit tant qu'il tourne. */
+  | { kind: 'timer'; timerId: string; minutes: number }
   | { kind: 'taken'; holder: OtherCook | null }
   | { kind: 'failed'; gesture: KitchenGesture['kind'] | Gesture['kind'] }
   | { kind: 'finish'; at: string }
@@ -294,6 +296,29 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       )
   }
 
+  // « C'est parti » ne se dit que tant que le minuteur tourne : à zéro, l'alarme a la parole ; sorti d'un autre téléphone, il quitte la
+  // relecture. Un minuteur que la relecture n'a jamais montré ne fait pas taire la bulle.
+  const timerIds = read.kitchen.timers.map((timer) => timer.id)
+  const [seenTimerIds, setSeenTimerIds] = useState(timerIds)
+  const saidTimerId = bubble.notice?.kind === 'timer' ? bubble.notice.timerId : null
+  if (timerIds.join() !== seenTimerIds.join()) {
+    setSeenTimerIds(timerIds)
+    if (saidTimerId !== null && seenTimerIds.includes(saidTimerId) && !timerIds.includes(saidTimerId)) setNotice(null)
+  }
+  const saidTimerEnd = read.kitchen.timers.find((timer) => timer.id === saidTimerId)?.ends_at ?? null
+  const serverNow = read.kitchen.server_now
+  const readAt = read.readAt
+  useEffect(() => {
+    if (saidTimerId === null || saidTimerEnd === null) return
+    const quiet = () =>
+      setBubble((current) => {
+        const stillSaid = current.notice?.kind === 'timer' && current.notice.timerId === saidTimerId
+        return stillSaid ? { ...current, notice: null } : current
+      })
+    const rings = setTimeout(quiet, Math.max(0, Date.parse(saidTimerEnd) - serverTime(serverNow, readAt)))
+    return () => clearTimeout(rings)
+  }, [saidTimerId, saidTimerEnd, serverNow, readAt])
+
   /**
    * La file ou le dernier « Fait » change, ou l'écran a été relu : la mémoire de la page d'abord, l'appareil ensuite, tant que la session
    * est en cuisine. Un appareil qui refuse d'écrire (navigation privée, disque plein) ne gêne pas l'écran : seul un rechargement les
@@ -420,7 +445,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       }
       case 'timer': {
         const answer = await thenReread(startTimer(id, gesture.timerId, gesture.minutes, gesture.key))
-        return answer === 'started' ? { kind: 'timer', minutes: gesture.minutes } : { kind: 'too_many_timers' }
+        return answer === 'started' ? { kind: 'timer', timerId: gesture.timerId, minutes: gesture.minutes } : { kind: 'too_many_timers' }
       }
       case 'resume': {
         const answer = await thenReread(resumeSession(id, gesture.key))

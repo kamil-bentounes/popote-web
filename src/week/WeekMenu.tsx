@@ -3,6 +3,7 @@ import type { Week } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { FillMealsSettingSheet } from './placement/FillMealsSheet'
 import type { Placement } from './placement/usePlacement'
 
@@ -18,6 +19,7 @@ export function WeekMenu({ week, placement, onCatchUp }: { week: Week | undefine
   const [open, setOpen] = useState(false)
   const [settingOpen, setSettingOpen] = useState(false)
   const next = useRef<Next | null>(null)
+  useBackCloses('weekMenu', open, () => setOpen(false))
   const others = week?.people.filter((person) => person.person_id !== week.me) ?? []
   const openNext = (sheet: Next) => {
     next.current = sheet
