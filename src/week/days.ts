@@ -48,8 +48,13 @@ export function isDay(day: string): boolean {
   return DAY.test(day) && civilDay(day).toISOString().slice(0, 10) === day
 }
 
-/** « samedi 14 novembre » */
-export const formatLongDay = (day: string): string => `${weekdayFormat.format(civilDay(day))} ${formatDayMonth(day)}`
+/** « samedi 14 novembre » dans l'année de `today`, « mercredi 1er janvier 2025 » hors d'elle. */
+export function formatLongDay(day: string, today: string): string {
+  const date = civilDay(day)
+  const year = date.getUTCFullYear()
+  const long = `${weekdayFormat.format(date)} ${formatDayMonth(day)}`
+  return year === civilDay(today).getUTCFullYear() ? long : `${long} ${year}`
+}
 
 /** « 19 novembre », « 1er décembre » */
 export function formatDayMonth(day: string): string {

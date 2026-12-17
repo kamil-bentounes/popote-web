@@ -29,6 +29,7 @@ import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Stamp } from '../ui/Stamp'
 import { MenuTalkBar } from './MenuTalkBar'
+import { useStepLimit } from './step-limit'
 import { useProposedMenu, type PendingPress, type ProposalOutcome } from './useProposedMenu'
 
 const texts = cooking.proposal
@@ -231,13 +232,17 @@ interface CardProps {
 
 /**
  * Une carte : la photo et le titre (ils ouvrent la fiche), ses parts, sa raison ; tant que le menu n'est pas validé, une part de moins
- * (à 0 la carte s'en va), une de plus (20 au plus) et « Changer ».
+ * (à 0 la carte s'en va), une de plus (20 au plus) et « Changer » ; une limite atteinte dit pourquoi.
  */
 function Card({ item, pending, alone, edits, fewerRef, changeRef }: CardProps) {
   const title = item.title ?? recipeTexts.untitled
   const reason = reasonOf(item.reason)
   const pendingHere = pending !== null && 'card' in pending && pending.card === item.recipe_id ? pending.kind : null
   const resizing = pendingHere === 'resize'
+  const fewerOff = alone && item.servings <= 1
+  const moreOff = item.servings >= SERVINGS_MAX
+  const limit = edits === undefined ? null : moreOff ? cooking.menu.atMost(SERVINGS_MAX) : fewerOff ? texts.lastCard : null
+  const steps = useStepLimit(limit)
   return (
     // Au téléphone, une colonne serrée entre la photo et « Changer » cassait le titre, les parts et la raison : le titre a la place à côté
     // de la photo, les boutons et la raison toute la largeur de la carte.
@@ -256,7 +261,7 @@ function Card({ item, pending, alone, edits, fewerRef, changeRef }: CardProps) {
       >
         {title}
       </Link>
-      <div className="col-span-2 flex flex-wrap items-center gap-2">
+      <div ref={steps.row} onFocus={steps.onFocus} className="col-span-2 flex flex-wrap items-center gap-2">
         {edits !== undefined && (
           <Button
             size="petit"
@@ -264,8 +269,9 @@ function Card({ item, pending, alone, edits, fewerRef, changeRef }: CardProps) {
             ref={fewerRef}
             className={classes(STEP, 'relative z-10')}
             aria-label={cooking.menu.fewer(title)}
+            aria-describedby={steps.describedBy}
             busy={resizing}
-            disabled={alone && item.servings <= 1}
+            disabled={fewerOff}
             onClick={() => edits.resize(item.servings - 1)}
           >
             <Minus className="size-5" />
@@ -279,8 +285,9 @@ function Card({ item, pending, alone, edits, fewerRef, changeRef }: CardProps) {
               variant="blanc"
               className={classes(STEP, 'relative z-10')}
               aria-label={cooking.menu.more(title)}
+              aria-describedby={steps.describedBy}
               busy={resizing}
-              disabled={item.servings >= SERVINGS_MAX}
+              disabled={moreOff}
               onClick={() => edits.resize(item.servings + 1)}
             >
               <Plus className="size-5" />
@@ -299,6 +306,11 @@ function Card({ item, pending, alone, edits, fewerRef, changeRef }: CardProps) {
           </>
         )}
       </div>
+      {limit !== null && (
+        <p id={steps.noteId} className="col-span-2 text-note">
+          {limit}
+        </p>
+      )}
       {reason !== null && (
         <span className="pastille pastille--menthe col-span-2 max-w-full justify-self-start whitespace-normal">{reason}</span>
       )}

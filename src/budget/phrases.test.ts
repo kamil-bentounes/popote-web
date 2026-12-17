@@ -4,7 +4,7 @@ import type { Proposal, ProposedChange } from '../api/ressources/budget-proposal
 import { bubble, budgetState, charge, euros, LEA_SEAT, SAM_SEAT } from '../test/budget'
 import { chargeJson, proposal } from '../test/budget-settings'
 import { bubblePhrase, tilePhrase } from './phrases'
-import type { ProposalDetail } from './proposalChanges'
+import { refusedChange, type ProposalDetail } from './proposalChanges'
 
 // Les montants portent des espaces insécables (« 299 € ») : les attentes s'écrivent avec des espaces simples.
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
@@ -84,7 +84,7 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
   describe('le refus de ma proposition, que je lis dans ma bulle (§ 12.1)', () => {
     const refusedState = budgetState({ bubble: bubble({ situation: 'proposal_refused', proposal_id: proposal().id }), partner: { joined: true, first_name: 'Léa' } })
     const refused = (changes: ProposedChange[]) => {
-      const phrase = bubblePhrase(refusedState, 'Sam', undefined, proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes }))
+      const phrase = bubblePhrase(refusedState, 'Sam', undefined, refusedChange(proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes })))
       return phrase && plain(`${phrase.before ?? ''}[${phrase.strong}]${phrase.after ?? ''}`)
     }
 

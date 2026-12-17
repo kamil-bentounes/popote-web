@@ -6478,7 +6478,7 @@ export interface components {
             other_already_paid: boolean;
             /**
              * Proposal Id
-             * @description Pour `proposal_refused` : la proposition refusée, détaillée dans `last_answered` de `GET /budget/proposals/current` ; `POST /budget/proposals/{id}/acknowledgements` la dit lue.
+             * @description Pour `proposal_refused` : la proposition refusée, détaillée dans `last_answered` de `GET /budget/proposals/current` (budget) ou dans `rule_refusal` de `GET /budget/leftovers/current` (règle du reste) ; `POST /budget/proposals/{id}/acknowledgements` la dit lue.
              */
             proposal_id: string | null;
             /**
@@ -17997,6 +17997,21 @@ export interface components {
              */
             rule: "ask" | "take" | "cushion" | "deduct";
         };
+        /** RegleRefusee */
+        RegleRefusee: {
+            /**
+             * Id
+             * Format: uuid
+             * @description La proposition refusée, dont l'auteur prend acte (`acknowledgements`).
+             */
+            id: string;
+            /**
+             * Rule
+             * @description La règle que l'autre a refusée.
+             * @enum {string}
+             */
+            rule: "ask" | "take" | "cushion" | "deduct";
+        };
         /** RegleRetenue */
         RegleRetenue: {
             /**
@@ -18435,6 +18450,8 @@ export interface components {
             rule: "ask" | "take" | "cushion" | "deduct";
             /** @description Le changement de règle qui attend la réponse de l'autre ; nul sinon. */
             rule_proposal: components["schemas"]["RegleProposee"] | null;
+            /** @description Le « non » de l'autre à ma dernière proposition de règle, tant que je n'en ai pas pris acte et qu'aucune proposition sur le reste ne l'a suivie ; nul sinon. */
+            rule_refusal: components["schemas"]["RegleRefusee"] | null;
             /** @description « Le reprendre » : les parts que personne n'a reprises avant le dernier point validé, versées au coussin ; lisible jusqu'au point suivant, nul sinon. */
             untaken_to_cushion: components["schemas"]["PartsNonReprises"] | null;
         };

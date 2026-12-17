@@ -40,7 +40,7 @@ export const RULE_PROPOSAL = '00000000-0000-4000-8000-0000000000d2'
 
 /** Le reste du mois sans question ouverte, avec la règle « on demande » et aucun changement de règle en attente. */
 export function currentLeftover(overrides: Partial<CurrentLeftover> = {}): CurrentLeftover {
-  return { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null, ...overrides }
+  return { leftover: null, rule: 'ask', rule_proposal: null, rule_refusal: null, untaken_to_cushion: null, ...overrides }
 }
 
 /** Les 60 € de novembre, dont Sam a proposé que faire : la réponse de Léa attend. */

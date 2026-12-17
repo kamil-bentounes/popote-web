@@ -116,7 +116,26 @@ describe('La semaine en chiffres (§ 7)', () => {
     reviewApi()
     await opens()
 
-    expect(screen.getByRole('link', { name: 'samedi 14 novembre' })).toHaveAttribute('href', `/semaine/jour/${day(-1)}`)
+    expect(screen.getByRole('link', { name: 'samedi 14 novembre' })).toHaveAttribute('href', `/semaine/jour/${day(-1)}?person=${SAM}`)
+  })
+
+  it('toucher une colonne du bilan de Léa ouvre son jour, pas le mien', async () => {
+    reviewApi({ [`${SAM}:last_7_days`]: reviewRead(), [`${LEA}:last_7_days`]: reviewRead({ person_id: LEA }) })
+    const { user } = await opens()
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    await screen.findByRole('heading', { level: 1, name: texts.review.titleFor('Léa') })
+    expect(await screen.findByRole('link', { name: 'samedi 14 novembre' })).toHaveAttribute('href', `/semaine/jour/${day(-1)}?person=${LEA}`)
+  })
+
+  it('au début de janvier, les jours de décembre disent leur année ; ceux de janvier la taisent', async () => {
+    const days = [reviewed(-7, { day: '2026-12-31' }), reviewed(-6, { day: '2027-01-01' })]
+    reviewApi({ [`${SAM}:last_7_days`]: reviewRead({ days, server_now: '2027-01-02T09:00:00Z' }) })
+    await opens()
+
+    expect(columns().map((link) => link.textContent)).toEqual([expect.stringContaining('jeudi 31 décembre 2026'), expect.stringContaining('vendredi 1er janvier')])
+    expect(rows().map((row) => row[0])).toEqual(['jeudi 31 décembre 2026', 'vendredi 1er janvier'])
   })
 
   it('un jour incomplet porte « ? », un jour marqué « je ne note pas » : la couleur n’est jamais le seul signe', async () => {
