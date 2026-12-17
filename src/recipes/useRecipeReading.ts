@@ -21,16 +21,25 @@ export function textRefusal(text: string, said: { tooShort: string; tooLong: str
   return null
 }
 
+const WRITTEN_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i
+// Une adresse IP s'écrit, une fois lue par `URL`, en chiffres et points (IPv4) ou entre crochets (IPv6).
+const IP_HOST = /^(?:[\d.]+|\[.*\])$/
+
 /**
- * L'adresse que l'API acceptera de lire, ou `null` : une page en `https`, sur le port 443, sans identifiant. Le reste (adresses
- * privées, redirections, `robots.txt`) est vérifié par l'API ; ce premier filtre épargne un aller-retour et dit pourquoi tout de suite.
+ * L'adresse que l'API acceptera de lire, ou `null` : une page en `https`, sur le port 443, sans identifiant, chez un nom de
+ * domaine. Écrite sans schéma (« www.exemple.fr/… ») ou en `http`, elle est lue en `https`, comme le navigateur l'ouvrirait. Le
+ * reste (adresses privées, redirections, `robots.txt`) est vérifié par l'API ; ce premier filtre épargne un aller-retour et dit
+ * pourquoi tout de suite.
  */
 export function readableAddress(written: string): string | null {
   const trimmed = written.trim()
-  if (trimmed.length > URL_MAX || !URL.canParse(trimmed)) return null
-  const address = new URL(trimmed)
+  const completed = WRITTEN_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`
+  if (!URL.canParse(completed)) return null
+  const address = new URL(completed)
+  if (address.protocol === 'http:' && address.port === '') address.protocol = 'https:'
   if (address.protocol !== 'https:' || address.port !== '' || address.username !== '' || address.password !== '') return null
-  return address.href
+  if (!address.hostname.includes('.') || IP_HOST.test(address.hostname)) return null
+  return address.href.length > URL_MAX ? null : address.href
 }
 
 // La raison d'un refus de lecture, comme le brouillon `failed` l'écrit.
