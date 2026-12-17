@@ -98,7 +98,7 @@ export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
 interface NamedLine {
   text: string
   unit: string | null
-  food: { name: string } | null
+  food: { everyday_name: string } | null
 }
 
 /**
@@ -120,10 +120,7 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
   return named.length > 0 ? named : lines
 }
 
-/** Le nom de tous les jours d'un aliment reconnu, sans les précisions de la table (« oignon, cru » : « oignon »). */
-export const foodName = (food: { name: string }) => food.name.replace(/,.*/s, '').trim()
-
-const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(foodName(line.food)))
+const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(line.food.everyday_name))
 
 /** Le texte d'une ligne sans aliment reconnu, sans sa quantité ni son unité : « 100 g de Laguiole AOP » se nomme « laguiole aop ». */
 function writtenName({ text, unit }: NamedLine) {

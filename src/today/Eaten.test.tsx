@@ -66,7 +66,7 @@ function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey
     entries: new Map<string, Entry>(),
     cancels: [] as { id: string; key: string | null; body: EntryCancellation }[],
     cancelAnswer: 'cancel' as CancelAnswer,
-    /** Les repas où les parts annulées étaient prévues, pris entre-temps : elles reviennent libres. */
+    /** Les repas où les parts annulées étaient prévues et qu'elles ne retrouvent pas : elles reviennent libres. */
     lostMeals: [] as MealEntryCancelled['lost_meals'],
     state: start,
     reads: 0,
@@ -563,17 +563,17 @@ describe('« Annuler » la saisie montrée', () => {
     await cancelled()
   })
 
-  it('la part mangée en plus était prévue sur un repas pris entre-temps : elle revient libre, et la bulle le dit (§ 10)', async () => {
+  it('la part mangée en plus ne retrouve pas son repas prévu (pris entre-temps, ou plus loin que, sortie du congélateur, elle ne tient) : elle revient au frigo, libre, et la bulle le dit (§ 6.1, § 10)', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 1))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
     api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id }]
 
     await user.click(undo('Annuler la part en plus'))
-    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Une part revient libre : le repas prévu demain soir a changé entre-temps.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.'))
   })
 
-  it('deux repas pris entre-temps, au même moment ou non : chacun se dit une fois', async () => {
+  it('deux repas perdus, au même moment ou non : chacun se dit une fois', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 3))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
@@ -585,7 +585,7 @@ describe('« Annuler » la saisie montrée', () => {
 
     await user.click(undo('Annuler les 3 parts en plus'))
     await waitFor(() =>
-      expect(bubbleText()).toBe('C’est annulé. 3 parts reviennent libres : les repas prévus demain soir et mardi midi ont changé entre-temps.'),
+      expect(bubbleText()).toBe('C’est annulé. Je les remets au frigo : une part sortie ne retourne pas au congélateur. Elles ne sont plus prévues demain soir et mardi midi.'),
     )
   })
 

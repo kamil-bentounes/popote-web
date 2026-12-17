@@ -13,6 +13,7 @@ import { formatMonth } from './calendar'
 // s'y fier, et un changement qu'il ne sait pas lire se dit quand même.
 
 const catchUpList = new Intl.ListFormat('fr', { type: 'conjunction' })
+const percent = new Intl.NumberFormat('fr', { maximumFractionDigits: 2 })
 
 type Period = Charge['period']
 type Raw = ProposedChange['before']
@@ -41,11 +42,16 @@ export function chargeOf(raw: Raw | undefined): ProposedCharge | null {
 export const formatCost = ({ cents, period }: Cost, withPeriod = period !== 'month') =>
   withPeriod ? `${formatAmount(cents)} ${budgetSetup.summary.per[period]}` : formatAmount(cents)
 
-/** La proposition de l'autre, lue en entier : un changement du budget (B11), ou de la règle du reste (avec celle qu'elle remplacerait). */
-export type ProposalDetail = { kind: 'budget'; proposal: Proposal } | { kind: 'leftover_rule'; rule: LeftoverRule; current: LeftoverRule }
+/**
+ * La proposition de l'autre, lue en entier : un changement du budget (B11), ou de la règle du reste (avec celle qu'elle remplacerait).
+ * `firstSeat` : la première place du foyer, dont « Autre » donne la part (`custom_bps`) ; nulle tant qu'elle n'est pas lue.
+ */
+export type ProposalDetail =
+  | { kind: 'budget'; proposal: Proposal; firstSeat: string | null }
+  | { kind: 'leftover_rule'; rule: LeftoverRule; current: LeftoverRule }
 
 export function proposalDetailPhrase(detail: ProposalDetail, author: string): Phrase {
-  if (detail.kind === 'budget') return budgetProposalPhrase(detail.proposal, author)
+  if (detail.kind === 'budget') return budgetProposalPhrase(detail.proposal, detail.firstSeat, author)
   const choices = budgetSettings.leftover.choices
   return texts.bubble.leftoverRuleChange(author, choices[detail.rule], choices[detail.current])
 }
@@ -54,7 +60,7 @@ export function proposalDetailPhrase(detail: ProposalDetail, author: string): Ph
  * Chaque changement, puis les virements que la proposition donnerait, le mien d'abord. « Verser plus » (le point du mois) se dit comme
  * sur l'écran du point. Le lecteur n'est jamais l'auteur : toute autre place est la sienne.
  */
-function budgetProposalPhrase(proposal: Proposal, author: string): Phrase {
+function budgetProposalPhrase(proposal: Proposal, firstSeat: string | null, author: string): Phrase {
   const mine = (seatId: string) => seatId !== proposal.author_seat_id
   const shortfall = proposal.changes.find((change) => change.type === 'shortfall')
   if (proposal.kind === 'review' && proposal.changes.length === 1 && shortfall?.amount_cents != null && shortfall.month != null) {
@@ -68,7 +74,7 @@ function budgetProposalPhrase(proposal: Proposal, author: string): Phrase {
     .map((transfer) => `${mine(transfer.seat_id) ? texts.bubble.change.you : author} ${formatAmount(transfer.amount.amount_cents)}`)
   return texts.bubble.planChangeDetail(
     author,
-    proposal.changes.map((change) => changeSentence(change, author, mine)),
+    proposal.changes.map((change) => changeSentence(change, author, mine, firstSeat)),
     formatMonth(proposal.effective_month.slice(0, 7)),
     transfers.length === 0 ? null : transfers.join(', '),
     catchUpSentence(proposal),
@@ -87,7 +93,7 @@ export function catchUpSentence(proposal: Proposal): string | null {
   return said.catchUp(formatMonth(proposal.effective_month.slice(0, 7)), catchUpList.format(parts))
 }
 
-function changeSentence(change: ProposedChange, author: string, mine: (seatId: string) => boolean): string {
+function changeSentence(change: ProposedChange, author: string, mine: (seatId: string) => boolean, firstSeat: string | null): string {
   const said = texts.bubble.change
   switch (change.type) {
     case 'charge_changed':
@@ -106,14 +112,27 @@ function changeSentence(change: ProposedChange, author: string, mine: (seatId: s
       return mine(change.seat_id) ? said.myIncome(formatAmount(change.after_cents), before) : said.income(author, formatAmount(change.after_cents), before)
     }
     case 'share_rule': {
-      const after = change.after?.rule
-      const before = change.before?.rule
-      if (!isShareRule(after)) return said.unreadable
-      return said.shareRule(budgetSetup.share.rules[after], isShareRule(before) ? budgetSetup.share.rules[before] : null)
+      const share = (side: Raw | undefined) => shareSaid(side, author, firstSeat === null ? null : mine(firstSeat))
+      const after = share(change.after)
+      return after === null ? said.unreadable : said.shareRule(after, share(change.before))
     }
     case 'shortfall':
       return change.amount_cents == null || change.month == null ? said.unreadable : said.shortfall(formatAmount(change.amount_cents), formatMonth(change.month))
   }
+}
+
+/**
+ * Une règle de partage d'un changement : « Autre » se dit par la part de chacun, la mienne d'abord (`firstIsMine` : la première place,
+ * dont `custom_bps` est la part, est la mienne), sinon par son nom ; illisible, `null`.
+ */
+function shareSaid(side: Raw | undefined, author: string, firstIsMine: boolean | null): string | null {
+  const rule = side?.rule
+  if (!isShareRule(rule)) return null
+  const said = texts.bubble.change
+  const firstBps = side?.custom_bps
+  if (rule !== 'custom' || typeof firstBps !== 'number' || firstIsMine === null) return said.ruleName(budgetSetup.share.rules[rule])
+  const mineBps = firstIsMine ? firstBps : 10_000 - firstBps
+  return said.shareParts(percent.format(mineBps / 100), author, percent.format((10_000 - mineBps) / 100))
 }
 
 function chargeChanged(before: ProposedCharge | null, after: ProposedCharge | null): string | null {

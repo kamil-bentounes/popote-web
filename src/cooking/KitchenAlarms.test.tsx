@@ -167,6 +167,28 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     expect(await ready()).toHaveFocus()
   })
 
+  it('sans carte pendant la sonnerie, son dernier « Sorti » donne le focus à la carte que la fin du minuteur lui apporte', async () => {
+    fakeCooking(server, [session(1, { state: 'cooking', recipes: [recipe(CURRY, 'Curry'), recipe(LASAGNES, 'Lasagnes')] })])
+    fakeKitchen(server, {
+      screens: { me: kitchen({ session_state: 'cooking', current: null, timers: [lasagnes(0)] }) },
+      onGesture: (gesture, change) => {
+        change('me', { timers: [], current: card('c1') })
+        return HttpResponse.json({
+          kind: 'out',
+          timer_id: gesture.target_id,
+          outcome: 'applied',
+          step_id: 'l3',
+          done_at: atSecond(1),
+          finished: null,
+        })
+      },
+    })
+    const { user } = mount(`/cuisiner/session/${ID}/cuisine`)
+    await shownAlarm()
+    await user.click(out())
+    expect(await ready()).toHaveFocus()
+  })
+
   it('un repos ou un préchauffage finit son étape à zéro : son alarme n’offre qu’un bouton, sans « + 5 min » qui ne rallongerait rien', async () => {
     open({
       timers: [

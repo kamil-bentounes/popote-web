@@ -54,22 +54,22 @@ export const budgetSetup = {
     // Proposée : deux revenus à 0, aucune règle n'est choisie d'avance.
     shareUnproposed: { strong: 'Qui verse combien\u202f?', after: ' Choisis comment partager.' },
     /** « Selon les revenus » : l'effort de chacun, en pour cent de ce qu'il gagne. */
-    sameEffort: (percent: number): Phrase => ({ strong: 'Le même effort.', after: ` Chacun verse ${percent} % de ce qu’il gagne.` }),
+    sameEffort: (percent: number): Phrase => ({ strong: 'Le même effort.', after: ` Chacun verse ${percent}\u202f% de ce qu’il gagne.` }),
     /**
      * « Moitié-moitié » : la part de chacun, puis ce qu'elle pèse, le plus lourd d'abord ; une personne sans revenu n'a pas d'effort
      * à dire.
      */
     halfEach: (amount: string, effort: string): Phrase => ({ strong: `${amount} chacun.`, after: effort }),
     halfEffort: {
-      mine: (percent: number, other: string, theirs: number | null) => ` Tu y laisserais ${percent} % de ton salaire${theirs === null ? '' : `, ${other} ${theirs} %`}.`,
-      theirs: (other: string, percent: number, mine: number | null) => ` ${other} y laisserait ${percent} % de son salaire${mine === null ? '' : `, toi ${mine} %`}.`,
+      mine: (percent: number, other: string, theirs: number | null) => ` Tu y laisserais ${percent}\u202f% de ton salaire${theirs === null ? '' : `, ${other} ${theirs}\u202f%`}.`,
+      theirs: (other: string, percent: number, mine: number | null) => ` ${other} y laisserait ${percent}\u202f% de son salaire${mine === null ? '' : `, toi ${mine}\u202f%`}.`,
     },
     custom: { strong: 'À vous de voir.', after: ' Dis-moi les deux parts.' },
     // Proposées : « Autre » qui fait verser plus que son salaire à quelqu'un (plus de 100 %) ; Popote le dit sans l'interdire.
     overSalary: {
-      mine: (percent: number): Phrase => ({ strong: 'Plus que ton salaire.', after: ` Tu y laisserais ${percent} %. C’est voulu\u202f?` }),
-      theirs: (other: string, percent: number): Phrase => ({ strong: `Plus que le salaire de ${other}.`, after: ` ${other} y laisserait ${percent} %. C’est voulu\u202f?` }),
-      both: (mine: number, other: string, theirs: number): Phrase => ({ strong: 'Plus que vos deux salaires.', after: ` Toi ${mine} %, ${other} ${theirs} %. C’est voulu\u202f?` }),
+      mine: (percent: number): Phrase => ({ strong: 'Plus que ton salaire.', after: ` Tu y laisserais ${percent}\u202f%. C’est voulu\u202f?` }),
+      theirs: (other: string, percent: number): Phrase => ({ strong: `Plus que le salaire de ${other}.`, after: ` ${other} y laisserait ${percent}\u202f%. C’est voulu\u202f?` }),
+      both: (mine: number, other: string, theirs: number): Phrase => ({ strong: 'Plus que vos deux salaires.', after: ` Toi ${mine}\u202f%, ${other} ${theirs}\u202f%. C’est voulu\u202f?` }),
     },
     // Proposées : « Selon les revenus » quand un revenu vaut 0 (§ 5.4, « Popote le dit avant de valider »).
     allOnMe: (other: string): Phrase => ({ strong: 'Tout sur toi.', after: ` Sans revenu, ${other} ne verse rien.` }),
@@ -156,7 +156,7 @@ export const budgetSetup = {
     pays: (name: string) => `${name} verse`,
     // Proposée : sa propre place sans prénom.
     youPay: 'Tu verses',
-    effort: (percent: number) => `${percent} % de son salaire`,
+    effort: (percent: number) => `${percent}\u202f% de son salaire`,
     // Proposées : une part sans revenu, une part que l'autre n'a pas encore acceptée (§ 12.1).
     noIncome: 'sans revenu',
     toConfirm: 'à confirmer',
@@ -166,7 +166,7 @@ export const budgetSetup = {
     // Proposées : les deux curseurs d'« Autre », le calcul en panne, la pose refusée faute d'un budget complet, la suite.
     mine: 'Ta part',
     theirs: (name: string) => `La part de ${name}`,
-    percent: (percent: number) => `${percent} %`,
+    percent: (percent: number) => `${percent}\u202f%`,
     failed: 'Je n’arrive pas à calculer les parts.',
     retry: 'Réessayer',
     confirm: 'C’est bon',

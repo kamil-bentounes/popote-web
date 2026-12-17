@@ -134,7 +134,7 @@ describe('ajouts.css : les composants que le système n’a pas encore', () => {
     expect(regles(ajouts).filter((s) => duPortage.has(s))).toEqual([])
   })
 
-  it.each(['.interrupteur:focus-visible', '.curseur-valeur input:focus-visible', '.curseur-glissiere > input:focus-visible', '.carte-reglage:focus-visible', '.liens-reglages a:focus-visible'])(
+  it.each(['.interrupteur:focus-visible', '.curseur-valeur input:focus-visible', '.curseur-glissiere > input:focus-visible', '.carte-reglage:focus-visible', '.liens-reglages a:focus-visible', '.pastille:focus-visible'])(
     'donne à %s l’anneau du système : encre de 4 px cernée de jaune',
     (selecteur) => {
       expect(lisSansCommentaires('ajouts.css')).toMatch(new RegExp(`${ECHAPPE(selecteur)}\\s*\\{[^}]*outline:\\s*4px solid var\\(--color-encre\\)[^}]*0 0 0 11px var\\(--color-jaune\\)`))

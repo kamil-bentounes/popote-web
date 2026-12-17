@@ -156,9 +156,9 @@ function sheetOf(recipe: (typeof RECIPES)[number], servings: number): RecipeShee
         quantity: 400 * factor,
         unit: 'g',
         state: 'recognized',
-        food: { id: 'a1', name: 'épinard, cru' },
+        food: { id: 'a1', name: 'épinard, cru', everyday_name: 'épinards' },
       },
-      { rank: 2, text: '250 g de ricotta', quantity: 250 * factor, unit: 'g', state: 'recognized', food: { id: 'a2', name: 'ricotta' } },
+      { rank: 2, text: '250 g de ricotta', quantity: 250 * factor, unit: 'g', state: 'recognized', food: { id: 'a2', name: 'ricotta', everyday_name: 'ricotta' } },
       { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
       ...(recipe.withoutQuantity === undefined
         ? []
@@ -455,6 +455,7 @@ export function shopping(
       name: food.name,
       state: fate.taken !== null ? 'checked' : atHome ? 'at_home' : fate.place === 'to_resume' ? 'to_resume' : 'to_buy',
       to_buy: atHome ? [] : wanted,
+      needed: wanted,
       taken: fate.taken?.quantities ?? null,
       at_home: atHome ? wanted : [],
       at_home_unknown: false,

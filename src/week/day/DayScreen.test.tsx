@@ -118,7 +118,7 @@ const patch: MealPatch = {
 
 const restored = (askDiscarded: boolean, portion: Partial<NonNullable<LineRemoved['restored_portion']>> = {}): LineRemoved => ({
   removed: 'entry',
-  restored_portion: { portion_id: PART, dish_id: LASAGNES, version: 5, taken_out: false, due_on: '2026-11-17', ...portion },
+  restored_portion: { portion_id: PART, dish_id: LASAGNES, version: 5, taken_out: false, due_on: day(1), ...portion },
   ask_discarded: askDiscarded,
   lost_meals: [],
   patch,

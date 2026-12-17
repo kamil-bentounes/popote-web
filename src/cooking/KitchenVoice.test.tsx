@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HANDS_FREE_CHANNEL } from '../api/ressources/preferences'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA_ID, SAM_ID } from '../test/foyer'
@@ -205,14 +206,14 @@ describe('maintenir pour parler', () => {
       quantity,
       unit: 'cl',
       state: 'recognized' as const,
-      food: { id: 'a2', name: 'lait de coco' },
+      food: { id: 'a2', name: 'Lait de coco ou crème de coco', everyday_name: 'lait de coco' },
     })
     const { api, talk } = open(
       {
         screens: { me: kitchen({ current: card('c1', { recipe_ids: [LASAGNES] }) }) },
         sheets: [
           {
-            ...sheet(CURRY, 'Curry', [coconut(40), { ...coconut(200), text: 'farine', unit: 'g', food: { id: 'a3', name: 'farine' } }]),
+            ...sheet(CURRY, 'Curry', [coconut(40), { ...coconut(200), text: 'farine', unit: 'g', food: { id: 'a3', name: 'Farine de blé tendre ou froment T55', everyday_name: 'farine' } }]),
             servings: null,
           },
           { ...sheet(LASAGNES, 'Lasagnes', [coconut(60)]), servings: 6 },
@@ -234,12 +235,21 @@ describe('maintenir pour parler', () => {
   })
 
   it('« combien de sel ? » : un ingrédient sans quantité le dit ; une fiche qui ne se lit pas aussi', async () => {
+    const butter = { id: 'a4', name: 'Beurre à 82% MG, doux', everyday_name: 'beurre' }
     const { talk } = open({
       screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY] }) }) },
-      sheets: [sheet(CURRY, 'Curry', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+      sheets: [
+        sheet(CURRY, 'Curry', [
+          { rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 2, text: 'du beurre', quantity: null, unit: null, state: 'no_quantity', food: butter },
+        ]),
+      ],
     })
     await talk('combien de sel')
     await expect.poll(said).toBe('Sel : la recette ne dit pas combien.')
+
+    await talk('combien de beurre')
+    await expect.poll(said).toBe('Beurre : la recette ne dit pas combien.')
 
     await talk('combien de bœuf')
     await expect.poll(said).toBe('Les ingrédients ne se lisent pas pour l’instant.')
@@ -751,6 +761,24 @@ describe('mains libres', () => {
     listening()
     await act(() => vi.advanceTimersByTimeAsync(2_000))
     expect(said()).not.toBe('Tu écoutes déjà sur un autre appareil.')
+  })
+
+  it('mains libres éteint dans l’onglet qui écoute l’éteint dans celui-ci, qui attendait son tour : aucune prise ne part, le micro reste fermé', async () => {
+    const other = browserTabs().otherTab()
+    await other.granted
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    await expect.poll(said).toBe('Tu écoutes déjà sur un autre appareil.')
+
+    const otherTabPreferences = new BroadcastChannel(HANDS_FREE_CHANNEL)
+    otherTabPreferences.postMessage(false)
+    otherTabPreferences.close()
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    other.release()
+    await act(() => vi.advanceTimersByTimeAsync(45_000))
+    expect(api.handsFree).toEqual([])
+    expect(FakeRecognition.all).toEqual([])
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
   })
 
   it('cet onglet passé derrière un autre ne lui passe l’écoute qu’après la réponse de sa libération, qui sinon rendrait le bail repris', async () => {
