@@ -36,6 +36,8 @@ describe('ofName', () => {
     ['Homard', 'de homard'],
     ['Riz', 'de riz'],
     ['Lait', 'de lait'],
+    ['Yaourt ou spécialité laitière nature', 'de yaourt ou spécialité laitière nature'],
+    ['Ylang-ylang', 'd’ylang-ylang'],
   ])('« %s » : « %s »', (name, written) => {
     expect(ofName(name)).toBe(written)
   })

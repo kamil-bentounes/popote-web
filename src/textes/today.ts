@@ -19,6 +19,11 @@ const portions = (count: number) => (single(count) ? 'une part' : `${number.form
 
 /** « lasagnes », « soupe de potiron » : le nom d'un plat ou d'un aliment au milieu d'une phrase, sans sa majuscule ; un sigle la garde. */
 export const inSentence = (name: string) => (/^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))
+/**
+ * Le « de » s'élide devant une voyelle ; devant un « y », seulement quand une consonne le suit (« d’Yves ») : suivi d'une voyelle, il se
+ * prononce comme une consonne (« de yaourt », « de Yaël »). Le « h », muet ou aspiré selon le mot, se décide à chaque phrase.
+ */
+export const elides = (word: string) => /^(?:[aeiouàâäéèêëîïôöùûüœ]|y(?![aeiouàâäéèêëîïôöùûü]))/i.test(word)
 /** « de granola », « d’ananas » : le nom d'un aliment dans une phrase. */
 const of = (name: string) => {
   const lower = inSentence(name)
@@ -27,7 +32,7 @@ const of = (name: string) => {
 /** « de lasagnes », « d’omelette » : un plat dans une phrase, ici comme dans la Semaine ; jamais élidé devant un « h », souvent aspiré (« de hachis »). */
 export const ofDish = (dish: string) => {
   const lower = inSentence(dish)
-  return /^[aeiouyàâäéèêëîïôöùûüœ]/i.test(lower) ? `d’${lower}` : `de ${lower}`
+  return elides(lower) ? `d’${lower}` : `de ${lower}`
 }
 /** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
 export const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
