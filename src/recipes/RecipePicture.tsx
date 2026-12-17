@@ -34,7 +34,8 @@ export function RecipePicture({ recipe, className, eager = false }: RecipePictur
       />
     )
   }
-  const initial = [...(recipe.title?.trim() ?? '')][0]?.toLocaleUpperCase('fr') ?? ''
+  // La première lettre ou le premier chiffre : un titre repris d'un site s'ouvre souvent sur un guillemet.
+  const initial = recipe.title?.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase('fr') ?? ''
   return (
     <span data-recipe-initial aria-hidden="true" className={classes(frame, squareColor(recipe.id), 'grid place-items-center titre')}>
       {initial}
