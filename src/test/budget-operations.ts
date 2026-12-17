@@ -30,6 +30,7 @@ export function operation(overrides: Partial<Operation> = {}): Operation {
     amount: { amount_cents: -6_340, currency: 'EUR' },
     label: post(COURSES, 'Courses'),
     estimated: true,
+    chosen: false,
     question: null,
     status: 'to_sort',
     validated_at: null,

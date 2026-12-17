@@ -43,8 +43,9 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   const question = personalQuestionOf(operation)
   const choicesId = useId()
   const validated = celebrated || operation.status === 'validated'
-  // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé.
-  const proposed = operation.estimated ? texts.label.estimated : operation.status === 'to_sort' && operation.label?.kind === 'fixed' ? texts.label.fixedCharge : null
+  // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé ; jamais celle que la personne a choisie.
+  const recognized = operation.status === 'to_sort' && operation.label?.kind === 'fixed' && !operation.chosen
+  const proposed = operation.estimated ? texts.label.estimated : recognized ? texts.label.fixedCharge : null
   const failure = writes.failureOf(operation.id)
   // « C'était pour le foyer » choisi parmi les étiquettes : l'API rend le brouillon de l'avance, que le bloc récapitule (§ 8.1).
   const [draft, setDraft] = useState<AdvanceDraft | null>(null)
@@ -110,7 +111,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   return (
     <li className="border-t-[2.5px] border-filet py-2.25 first:border-t-0">
       <div className="flex items-baseline justify-between gap-2">
-        <span id={bankId} className="min-w-0 truncate text-pastille font-extrabold tracking-wide texte-doux">
+        <span id={bankId} className={classes('min-w-0 text-pastille font-extrabold tracking-wide texte-doux', open ? 'wrap-anywhere' : 'truncate')}>
           {operation.bank_label}
         </span>{' '}
         <SignedAmount cents={Math.abs(operation.amount.amount_cents)} direction={operation.direction} />
@@ -232,20 +233,23 @@ function Choices({
   const others = shown.filter((choice) => choice.kind !== 'post' && choice.kind !== 'fixed')
   // Rangée autrement, l'opération perso « pour le foyer » annule l'avance qu'elle avait notée : c'est dit avant le choix.
   const advanceNoted = operation.label?.kind === 'for_household'
-  const item = (choice: ChosenLabel) => (
-    <li key={`${choice.kind}-${choice.charge_id ?? ''}-${choice.seat_id ?? ''}`}>
-      <Button
-        variant="blanc"
-        size="petit"
-        aria-pressed={operation.label !== null && sameLabel(operation.label, choice)}
-        aria-describedby={advanceNoted ? advanceNoteId : undefined}
-        onClick={() => onChoose(choice)}
-        onKeyDown={onKeyDown}
-      >
-        {labelText(choice)}
-      </Button>
-    </li>
-  )
+  const item = (choice: ChosenLabel) => {
+    const current = operation.label !== null && sameLabel(operation.label, choice)
+    return (
+      <li key={`${choice.kind}-${choice.charge_id ?? ''}-${choice.seat_id ?? ''}`}>
+        <Button
+          variant={current ? 'jaune' : 'blanc'}
+          size="petit"
+          aria-pressed={current}
+          aria-describedby={advanceNoted ? advanceNoteId : undefined}
+          onClick={() => onChoose(choice)}
+          onKeyDown={onKeyDown}
+        >
+          {labelText(choice)}
+        </Button>
+      </li>
+    )
+  }
   return (
     <>
       <ul id={id} aria-label={texts.choices} className="mt-2.25 flex flex-wrap gap-1.75">

@@ -173,7 +173,7 @@ function fakeApi({
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'precondition_echouee', { current })
       if (api.monthValidated && current.status === 'validated') return problem(409, 'mois_valide')
       const label = [...everyLabel, ...myLabels].find((one) => sameLabel(one, body.label))!
-      const changed: Operation = { ...current, version: current.version + 1, label, estimated: false }
+      const changed: Operation = { ...current, version: current.version + 1, label, estimated: false, chosen: true }
       replace(changed)
       if (current.label?.kind === 'for_household') api.advances = api.advances.filter((one) => one.id !== api.advanceOf.get(current.id))
       const rule =
@@ -447,6 +447,13 @@ describe('l’écran « À ranger »', () => {
     expect(plain(row('CB BURGER EXPRESS 2341').textContent)).toBe('CB BURGER EXPRESS 2341 −11,90 € mercredi 11 Fast-food à emporter')
   })
 
+  it('une charge fixe choisie à la main ne se dit pas « charge du mois », que Popote réserve à celle qu’elle a reconnue (§ 8)', async () => {
+    const { user } = await opens()
+    await choose(user, 'VIR SEPA M. MARTIN', 'Électricité')
+    await waitFor(() => expect(plain(row('VIR SEPA M. MARTIN').textContent)).toBe('VIR SEPA M. MARTIN −45,00 € mardi 10 Électricité'))
+    expect(plain(row('PRLV SEPA ENERGIE').textContent)).toBe('PRLV SEPA ENERGIE −60,00 € mardi 10 charge du mois Électricité')
+  })
+
   it('une opération « À toi de dire » retient « Tout valider » ; une fois dite, tout a son étiquette (captures 31 à 33)', async () => {
     const { api, user } = await opens()
     await user.click(bottom())
@@ -526,6 +533,26 @@ describe('l’écran « À ranger »', () => {
     await user.keyboard('{Escape}')
     expect(within(row('CB SUPERMARCHE DU PORT')).queryByRole('list')).toBeNull()
     expect(document.activeElement).toBe(labelOf('CB SUPERMARCHE DU PORT'))
+  })
+
+  it('le libellé de la banque, coupé sur la ligne fermée, se lit en entier une fois la ligne ouverte (§ 8)', async () => {
+    const { user } = await opens()
+    const bankLabel = screen.getByText('PRLV SEPA ENERGIE')
+    expect(bankLabel).toHaveClass('truncate')
+    await user.click(labelOf('PRLV SEPA ENERGIE'))
+    await choices('PRLV SEPA ENERGIE')
+    expect(bankLabel).not.toHaveClass('truncate')
+    expect(bankLabel).toHaveClass('wrap-anywhere')
+  })
+
+  it('parmi les choix, l’étiquette en cours se voit : pressée, en jaune ; les autres restent blanches', async () => {
+    const { user } = await opens()
+    await user.click(labelOf('PRLV SEPA ENERGIE'))
+    const offered = within(await choices('PRLV SEPA ENERGIE')).getAllByRole('button')
+    const current = offered.filter((button) => button.getAttribute('aria-pressed') === 'true')
+    expect(current.map((button) => button.textContent)).toEqual(['Électricité'])
+    expect(current[0]).toHaveClass('bouton--jaune')
+    for (const other of offered.filter((button) => button !== current[0])) expect(other).toHaveClass('bouton--blanc')
   })
 
   it('les étiquettes ne se lisent pas : le dit, et « Réessayer » les relit', async () => {

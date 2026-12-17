@@ -134,6 +134,7 @@ const operation = (id: string, date: string, bank_label: string, cents: number, 
   label: { kind: 'post', charge_id: '00000000-0000-4000-8000-0000000000c1', charge_label: 'Courses', seat_id: null, seat_name: null },
   status,
   estimated: status === 'to_sort',
+  chosen: false,
   question: null,
   validated_at: status === 'validated' ? '2026-11-12T20:00:00Z' : null,
   validated_by: status === 'validated' ? { first_name: 'Sam', is_me: true } : null,
@@ -184,7 +185,7 @@ const FOYER = {
 
 const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: null, entities_count: 1 }], next: null }
 
-async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') {
+async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed', operations: typeof OPERATIONS = OPERATIONS) {
   await context.route('**/api/**', async (route) => {
     const reponses: Record<string, unknown> = {
       ...QUIET_POPOTE,
@@ -202,7 +203,7 @@ async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') 
       '/api/v1/budget/leftovers/current': { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null },
     }
     const url = new URL(route.request().url())
-    const reponse = url.pathname === '/api/v1/budget/operations' ? OPERATIONS[url.searchParams.get('status') as keyof typeof OPERATIONS] : reponses[url.pathname]
+    const reponse = url.pathname === '/api/v1/budget/operations' ? operations[url.searchParams.get('status') as keyof typeof OPERATIONS] : reponses[url.pathname]
     // Toute autre adresse est une lecture que ce test ne prévoit pas : la garde relèvera l'erreur de console.
     return reponse === undefined ? route.abort() : route.fulfill({ json: reponse })
   })
@@ -250,6 +251,40 @@ test('l’écran Budget : à gauche le bloc du haut, les virements et les postes
   const colonnes = page.locator('.bloc').first().locator('xpath=ancestor::div[contains(@class, "grid")][1]')
   await centree(page, colonnes)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+test('le libellé de la banque passe à la ligne entre deux mots, jamais au milieu d’un mot ni d’un nombre', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  const libelles = ['PRLV SEPA EDF CLIENTS PARTICULIERS', 'PRLV SEPA CAF 0123456789 ALLOCATIONS FAMILIALES']
+  await simuleLApi(context, 'posed', {
+    ...OPERATIONS,
+    validated: {
+      items: libelles.map((libelle, rang) => operation(`00000000-0000-4000-8000-000000000b1${rang}`, '2026-11-12', libelle, -2_150, 'validated')),
+      next_cursor: null,
+    },
+  })
+  await page.goto('/budget')
+  const tableau = page.getByRole('table', { name: 'Les dernières opérations' })
+  for (const libelle of libelles) {
+    const lignes = await tableau.getByText(libelle, { exact: true }).evaluate((cellule) => {
+      const texte = cellule.firstChild as Text
+      const lignesDe = (debut: number, fin: number) => {
+        const range = document.createRange()
+        range.setStart(texte, debut)
+        range.setEnd(texte, fin)
+        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+      }
+      let debut = 0
+      const mots = texte.data.split(' ').map((mot) => {
+        const lignes = lignesDe(debut, debut + mot.length)
+        debut += mot.length + 1
+        return [mot, lignes] as const
+      })
+      return { libelle: lignesDe(0, texte.data.length), mots: mots.filter(([, nombre]) => nombre > 1).map(([mot]) => mot) }
+    })
+    expect(lignes.libelle, `« ${libelle} » tient sur plusieurs lignes : la mesure a un sens`).toBeGreaterThan(1)
+    expect(lignes.mots, `les mots coupés de « ${libelle} »`).toEqual([])
+  }
 })
 
 test('à 899 px, l’écran Budget garde sa colonne de téléphone', async ({ page, context }, info) => {

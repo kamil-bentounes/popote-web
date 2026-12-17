@@ -32,6 +32,7 @@ function operation(overrides: Partial<PersonalOperation> = {}): PersonalOperatio
     label: { kind: 'post', charge_id: PHARMACY, charge_label: 'Pharmacie', seat_id: null, seat_name: null },
     status: 'validated',
     estimated: false,
+    chosen: false,
     question: null,
     validated_at: '2026-11-12T20:00:00Z',
     validated_by: SAM_PERSON,

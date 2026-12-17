@@ -489,6 +489,7 @@ export class MonthWorld {
     if (chosen === undefined) return problem(422, 'etiquette_inconnue')
     operation.label = chosen
     operation.estimated = false
+    operation.chosen = true
     operation.version += 1
     const pattern = this.patterns.get(operation.id)
     // Seule une correction vers un poste devient une règle, ici ; celle d'un compte perso ne vaut que pour les comptes perso.
@@ -1011,6 +1012,7 @@ export class MonthWorld {
           : { ...NO_TARGET, kind: 'post', charge_id: charge.id, charge_label: charge.label },
       status,
       estimated: false,
+      chosen: false,
       question: alreadyAdvanced ? 'double_payment' : forHousehold !== undefined ? 'for_household' : transferToJoint ? 'transfer_to_joint' : null,
       validated_at: validated ? '2026-11-05T21:00:00Z' : null,
       validated_by: validated ? { first_name: 'Sam', is_me: false } : null,
