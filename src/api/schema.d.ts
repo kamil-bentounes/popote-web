@@ -3053,7 +3053,7 @@ export interface paths {
         };
         /**
          * Les repas à rattraper
-         * @description Une carte par repas passé et pas noté des 7 derniers jours, du plus ancien au plus récent, sans les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ». Chaque carte dit ce qui était prévu, et la part d'origine même partie depuis. `for_person_id` (soi par défaut) : un membre du foyer ; une autre personne, `404`.
+         * @description Une carte par repas passé et pas noté des 7 derniers jours, du plus ancien au plus récent, sans les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ». Chaque carte dit ce qui était prévu, et la part d'origine même partie depuis. `for_person_id` (soi par défaut) : un membre du foyer ; une autre personne, `404`. `day` et `meal`, ensemble : la carte de ce seul repas s'il est encore à noter, même passé par « je ne sais plus » (le détail du jour le note encore), ou aucune ; un seul des deux, `422`.
          */
         get: operations["get_catch_up"];
         put?: never;
@@ -8302,12 +8302,12 @@ export interface components {
         Counts: {
             /**
              * Done
-             * @description Les lignes cochées.
+             * @description Les lignes cochées de cette liste.
              */
             done: number;
             /**
              * Total
-             * @description Les lignes des rayons, cochées comprises.
+             * @description Les lignes de cette liste dans les rayons, cochées comprises ; une coche gardée un jour après que sa session est rangée n'en est plus.
              */
             total: number;
         };
@@ -9260,7 +9260,7 @@ export interface components {
         /** DraftStep */
         DraftStep: {
             /** Appliance Type */
-            appliance_type: ("four" | "plaques") | null;
+            appliance_type: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Checks
              * @description Ce qui est « à vérifier » ; vide une fois l'étape relue.
@@ -17866,7 +17866,7 @@ export interface components {
         /** RecipeStep */
         RecipeStep: {
             /** Appliance Type */
-            appliance_type: ("four" | "plaques") | null;
+            appliance_type: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Hands Minutes
              * @description Une étape sans toi : les gestes faits avant son attente (`minutes`), à l'échelle des parts choisies. Nulle sans gestes.
@@ -19705,7 +19705,7 @@ export interface components {
              * @description Ce que coûteront les articles à acheter, d'après les derniers prix du foyer (moins de 12 mois) ; nulle dès qu'un article alimentaire n'a pas de prix.
              */
             estimate_cents: number | null;
-            /** @description Le rayon de la dernière coche d'une autre personne, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
+            /** @description Le rayon de la dernière coche d'une autre personne sur cette liste, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
             last_aisle_of_other: components["schemas"]["LastAisleOfOther"] | null;
         };
         /** ShoppingOffer */
@@ -20077,7 +20077,7 @@ export interface components {
         /** StepEdit */
         StepEdit: {
             /** Appliance Type */
-            appliance_type?: ("four" | "plaques") | null;
+            appliance_type?: ("four" | "plaques" | "air_fryer" | "micro_ondes" | "robot_cuiseur" | "autocuiseur" | "blender" | "batteur") | null;
             /**
              * Id
              * Format: uuid
@@ -47743,6 +47743,10 @@ export interface operations {
             query?: {
                 /** @description Le membre dont on lit les cartes ; la personne connectée par défaut. */
                 for_person_id?: string | null;
+                /** @description Le jour du seul repas à lire (Paris), avec `meal`. */
+                day?: string | null;
+                /** @description Le seul repas à lire, avec `day`. */
+                meal?: ("lunch" | "dinner") | null;
             };
             header?: {
                 /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
@@ -47838,7 +47842,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Données invalides */
             422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
