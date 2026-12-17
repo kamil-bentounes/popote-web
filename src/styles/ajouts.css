@@ -38,7 +38,8 @@
   .curseur-valeur input[aria-invalid="true"] { background: var(--color-tomate-pale); }
   .curseur-valeur input:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: 0 0 0 11px var(--color-jaune); }
   .curseur > small { margin-left: 4px; font-size: var(--text-note); color: var(--color-erreur); }
-  .curseur-glissiere { position: relative; height: 50px; }
+  /* L'anneau de focus déborde de 11 px (plus bas) ; avec les 4 px d'écart que laissent ses parents, il ne mord plus sur le texte voisin. */
+  .curseur-glissiere { position: relative; height: 50px; margin-block: 7px; }
   .curseur-piste { position: absolute; left: 0; right: 0; top: 13px; height: 24px; border: 3px solid var(--color-encre); border-radius: var(--radius-pastille); background: var(--color-papier); overflow: hidden; }
   /* Le remplissage s'arrête au centre de la poignée (46 px), qui va d'un bout à l'autre de la piste (3 px de contour) : `--part` va de 0 à 1. */
   .curseur-piste > i { display: block; height: 100%; width: calc(20px + (100% - 40px) * var(--part, 0)); border-right: 3px solid var(--color-encre);

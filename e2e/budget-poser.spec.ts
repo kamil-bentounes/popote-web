@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { CONTROLES } from './banc.ts'
 import { BROUILLON, LEA, PROBLEME, SAM, charge, euros, simuleLApi } from './aides/budget-poser.ts'
@@ -23,6 +23,29 @@ async function tropPetits(page: Page) {
       .filter(({ nom, boite }) => nom !== 'Aller au contenu' && boite.width > 0 && (boite.height < 44 || boite.width < 44))
       .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
   )
+}
+
+// L'anneau de focus déborde du curseur (contour décalé, ombre jaune) : il ne doit cacher aucun texte autour.
+async function textesSousLAnneau(curseur: Locator) {
+  return curseur.evaluate((input) => {
+    const style = getComputedStyle(input)
+    const ombre = Math.max(0, ...[...style.boxShadow.matchAll(/(-?[\d.]+)px/g)].map((nombre) => Number(nombre[1])))
+    const debord = Math.max(ombre, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset))
+    const boite = input.getBoundingClientRect()
+    const anneau = { haut: boite.top - debord, bas: boite.bottom + debord, gauche: boite.left - debord, droite: boite.right + debord }
+    const textes: string[] = []
+    const parcours = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let noeud = parcours.nextNode(); noeud !== null; noeud = parcours.nextNode()) {
+      if (noeud.textContent?.trim() === '') continue
+      const plage = document.createRange()
+      plage.selectNodeContents(noeud)
+      const touche = [...plage.getClientRects()].some(
+        (ligne) => ligne.bottom > anneau.haut && ligne.top < anneau.bas && ligne.right > anneau.gauche && ligne.left < anneau.droite,
+      )
+      if (touche) textes.push(noeud.textContent?.trim() ?? '')
+    }
+    return textes
+  })
 }
 
 test.use({ serviceWorkers: 'block' })
@@ -72,6 +95,24 @@ test('une charge déjà dite ailleurs : la pastille en pointillés fait 44 px, s
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 
+test('le récapitulatif : « Modifier » et « C’est tout bon » tiennent chacun sur une ligne', async ({ page, context }) => {
+  await simuleLApi(context, { ...BROUILLON, theme: null, forgotten: [] })
+  await page.goto('/budget/poser')
+  await page.getByRole('button', { name: 'Rien de tout ça' }).click()
+  await page.evaluate(() => document.fonts.ready)
+  for (const name of ['Modifier', 'C’est tout bon']) {
+    const button = page.getByRole('button', { name, exact: true })
+    await expect(button).toBeVisible()
+    const lines = await button.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+    })
+    expect(lines, name).toBe(1)
+  }
+  await expectNoHorizontalScroll(page)
+})
+
 // Au partage (§ 5.4), 90 € par mois à deux. Les parts, comme l'API les rend : la première place d'abord.
 const AU_PARTAGE = { ...BROUILLON, plan_version: 7, step: 'share', theme: null }
 const TOTAL = 9_000
@@ -83,7 +124,7 @@ function parts(firstCents: number) {
   ]
 }
 
-test('« Autre » au clavier : les flèches font bouger les deux curseurs liés, « C’est bon » attend le calcul ; 44 px et axe', async ({ page, context }) => {
+test('« Autre » au clavier : les flèches font bouger les deux curseurs liés, « C’est bon » attend le calcul ; 44 px, axe, anneau qui ne cache rien', async ({ page, context }) => {
   const writes: string[] = []
   let answer = () => {}
   const held = new Promise<void>((resolve) => (answer = resolve))
@@ -124,6 +165,8 @@ test('« Autre » au clavier : les flèches font bouger les deux curseurs liés,
   await page.keyboard.press('ArrowRight')
   await expect(mine).toHaveValue('53')
   await expect(theirs).toHaveValue('47')
+  expect(await mine.evaluate((curseur) => curseur.matches(':focus-visible'))).toBe(true)
+  expect(await textesSousLAnneau(mine)).toEqual([])
   await expect(theirs).toHaveAttribute('aria-valuetext', '47\u202f%')
   await expect(carte.getByText('Je calcule…')).toBeVisible()
   const confirm = carte.getByRole('button', { name: 'C’est bon' })
@@ -146,4 +189,5 @@ test('« Autre » au clavier : les flèches font bouger les deux curseurs liés,
   await page.keyboard.press('ArrowLeft')
   await expect(theirs).toHaveValue('46')
   await expect(mine).toHaveValue('54')
+  expect(await textesSousLAnneau(theirs)).toEqual([])
 })

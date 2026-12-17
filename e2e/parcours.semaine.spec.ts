@@ -1141,7 +1141,7 @@ test.describe('mardi 17, midi, manger en plus', () => {
 test.describe('mercredi 18, midi, manger en plus', () => {
   test.use({ at: MERCREDI_MIDI })
 
-  test('69. une part du congélateur se mange en plus « à décongeler » et se retire : elle revient ; retirée après son dernier jour, Popote demande si elle est jetée', async ({
+  test('69. une part du congélateur se mange en plus « à décongeler » et se retire : elle reste sortie ; retirée après son dernier jour, Popote demande si elle est jetée', async ({
     page,
     world,
   }) => {
@@ -1160,7 +1160,7 @@ test.describe('mercredi 18, midi, manger en plus', () => {
     const restored = page.getByRole('dialog', { name: 'curry' })
     await restored.getByRole('button', { name: 'Retirer' }).click()
     await expect(restored).toBeHidden()
-    await expect(page.getByText('Retiré : curry. La part revient où elle était.')).toBeVisible()
+    await expect(page.getByText('Retiré : curry. La part reste sortie, à manger d’ici vendredi.')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: /^curry/ })).toHaveCount(0)
 
     await page.goto(`/semaine/jour/${world.day(-3)}`)

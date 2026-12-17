@@ -21,6 +21,8 @@ import { WriteLine } from './WriteLine'
 interface RowProps {
   operation: Operation
   list: ListName
+  /** Le mois du budget : une opération d'un autre mois dit le sien. */
+  month: string | undefined
   writes: LabelWrites
   /** « Tout valider » a rangé la liste : la ligne prend sa coche avant le retour à l'écran Budget. */
   celebrated?: boolean
@@ -36,7 +38,7 @@ interface RowProps {
  * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé pendant que l'écran est
  * ouvert, l'API refuse la correction, et la ligne le dit.
  */
-export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onSay, arrived = false }: RowProps) {
+export function OperationRow({ operation, list, month, writes, celebrated = false, onOpen, onSay, arrived = false }: RowProps) {
   const [open, setOpen] = useState(arrived)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
@@ -117,7 +119,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         <SignedAmount cents={Math.abs(operation.amount.amount_cents)} direction={operation.direction} />
       </div>{' '}
       <div className="mt-1.25 flex items-center gap-1.5">
-        <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
+        <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month, month)}</span>{' '}
         {proposed !== null && (
           <Badge tone={operation.estimated ? 'lilas' : 'menthe'} className="px-2 py-0.5">
             {proposed}

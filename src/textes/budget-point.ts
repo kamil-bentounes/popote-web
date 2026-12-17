@@ -19,12 +19,16 @@ export const point = {
   loading: 'Je lis le point…',
   postsHeading: (month: string) => `Les postes ${of(month)}`,
   fixed: 'Charges fixes',
+  /** Hors spec : ce qui est rangé « Autre », net (la spec l'écrit au § 8 sans le montrer au point). */
+  otherSpent: 'Autres dépenses',
+  otherReceived: 'Autres rentrées',
   even: 'pile',
   /** Hors spec : le lecteur d'écran entend l'écart sous le prévu en mots (« −30 » à l'œil). */
   under: (amount: string) => `${amount} de moins`,
   over: (amount: string) => `dépassé de ${amount}`,
   cushion: (amount: string) => `Dans le coussin\u202f: ${amount}`,
-  readOn: (day: number, time: string) => `Chiffres lus le ${day === 1 ? '1er' : day} à ${time}`,
+  /** `day` : « 30 », ou « 17 décembre » hors du mois du point. */
+  readOn: (day: string, time: string) => `Chiffres lus le ${day} à ${time}`,
   refresh: 'Actualiser',
   toDecide: (amount: string) => `${amount} à décider`,
   /** Hors spec : le point validé par l'un pendant que l'autre décidait (`409 point_valide`) ; rien de ce geste n'est noté. */

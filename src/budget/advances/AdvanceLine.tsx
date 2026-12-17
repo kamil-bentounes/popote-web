@@ -4,7 +4,7 @@ import { postCancellation, type AdvanceEntry } from '../../api/ressources/budget
 import { advances as texts } from '../../textes/budget-advances'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
-import { formatWeekday } from '../calendar'
+import { formatOperationDay } from '../calendar'
 import { WriteLine } from '../operations/WriteLine'
 import { nameOf } from '../phrases'
 import { StrongPhrase } from '../StrongPhrase'
@@ -13,9 +13,9 @@ import { useWrite } from './useWrite'
 /**
  * Une dépense à la main ou une avance du mois, dans « Les dernières opérations » (spec du monde Budget, § 9) : elle s'annule tant
  * que le point du mois n'est pas validé (`can_cancel`, dit par l'API). L'annulation se confirme ; l'API remet le poste et recalcule
- * le virement suivant, et l'état du budget se relit.
+ * le virement suivant, et l'état du budget se relit. `month` : le mois du budget ; une ligne d'un autre mois dit le sien.
  */
-export function AdvanceLine({ entry, onCancelled }: { entry: AdvanceEntry; onCancelled: () => void }) {
+export function AdvanceLine({ entry, month, onCancelled }: { entry: AdvanceEntry; month: string; onCancelled: () => void }) {
   const queryClient = useQueryClient()
   const [asking, setAsking] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
@@ -42,7 +42,7 @@ export function AdvanceLine({ entry, onCancelled }: { entry: AdvanceEntry; onCan
       </div>{' '}
       <div className="mt-1.25 flex flex-wrap items-center gap-1.5">
         <span className="mr-auto text-pastille texte-doux">
-          {formatWeekday(entry.incurred_on)} · {entry.label}, {texts.cancel.byWho(who)}
+          {formatOperationDay(entry.incurred_on, null, month)} · {entry.label}, {texts.cancel.byWho(who)}
           {entry.state === 'pending_confirmation' && `, ${texts.cancel.toConfirm}`}
         </span>{' '}
         {entry.can_cancel && (

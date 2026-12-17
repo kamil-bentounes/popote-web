@@ -26,7 +26,7 @@ export function RecentOperations({ month }: { month: string }) {
       <h2 id={headingId} className="titre mb-1 text-libelle">
         {texts.latestHeading}
       </h2>
-      {rows.length === 0 ? <p className="text-note texte-doux">{texts.noOperation}</p> : <OperationsTable operations={rows} correctable />}
+      {rows.length === 0 ? <p className="text-note texte-doux">{texts.noOperation}</p> : <OperationsTable operations={rows} month={month} correctable />}
     </Block>
   )
 }
