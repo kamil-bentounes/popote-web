@@ -99,21 +99,6 @@ async function opensCurry(path = '/frigo', detail: DishAnswer = curryDetail()) {
 }
 
 describe('la fiche d’un plat (§ 9)', () => {
-  it('hors ligne, la fiche d’un plat pas encore lu garde le nom de sa carte et dit qu’elle attend le réseau, puis se lit à son retour', async () => {
-    answers(VIEW, curryDetail())
-    mount('/frigo')
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('tab', { name: texts.place.freezer }))
-    act(() => onlineManager.setOnline(false))
-
-    await user.click(curryCard())
-
-    const waiting = await screen.findByRole('dialog', { name: CURRY.short_name })
-    expect(within(waiting).getByText(texts.waitingForNetwork)).toBeInTheDocument()
-    act(() => onlineManager.setOnline(true))
-    expect(await screen.findByRole('dialog', { name: 'Curry de lentilles' })).toBeInTheDocument()
-  })
-
   it('toucher la carte d’un plat ouvre sa fiche par-dessus le frigo, lue une fois', async () => {
     const { reads, routeur } = await opensCurry()
 
@@ -305,25 +290,14 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(bubbleText()).toBe(bubble)
   })
 
-  it('avant la réponse : le nom de sa carte en titre et la forme vide, aucun jeton inventé', async () => {
+  it('avant la réponse : un titre d’attente et la forme vide, aucun jeton inventé', async () => {
     await opensCurry('/frigo', async () => {
       await delay('infinite')
       return HttpResponse.json({})
     })
 
-    expect(screen.getByRole('dialog', { name: CURRY.short_name })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: texts.dish.untitled })).toBeInTheDocument()
     expect(within(sheet()).queryByRole('list')).toBeNull()
-  })
-
-  it('ouverte par son adresse, un plat que le frigo ne montre pas : un titre d’attente avant la réponse', async () => {
-    const elsewhere = dishDetail('soupe')
-    answers(VIEW, async () => {
-      await delay('infinite')
-      return HttpResponse.json({})
-    })
-    mount(`/frigo/plat/${elsewhere.dish.dish_id}`)
-
-    expect(await screen.findByRole('dialog', { name: texts.dish.untitled })).toBeInTheDocument()
   })
 
   it('un plat qui n’est plus là le dit, sans « Réessayer »', async () => {

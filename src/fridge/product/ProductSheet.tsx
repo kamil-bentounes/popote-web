@@ -38,8 +38,6 @@ export function ProductSheet({ productId, label, onLeave }: ProductSheetProps) {
             {write.retry}
           </button>
         </div>
-      ) : sheet.waiting ? (
-        <p className="text-texte">{fridge.waitingForNetwork}</p>
       ) : sheet.form === null ? (
         <p className="text-texte">{texts.loading}</p>
       ) : (

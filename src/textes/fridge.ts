@@ -23,8 +23,6 @@ export const fridge = {
   backToHome: 'Retour à l’accueil',
   /** Proposé, sur le modèle de « Je lis la semaine… ». */
   loading: 'J’ouvre le frigo…',
-  /** Une fiche pas encore lue, hors ligne (proposé) : sa lecture attend le réseau. */
-  waitingForNetwork: 'Je lirai sa fiche quand le réseau revient.',
   /** Le nom des onglets, pour un lecteur d'écran (proposé). */
   places: 'Les coins du frigo',
   place: { fridge: 'Frigo', freezer: 'Congélateur', pantry: 'Placard' },

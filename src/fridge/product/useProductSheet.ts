@@ -216,8 +216,6 @@ export function useProductSheet(productId: string, { onSaved }: { onSaved: () =>
     refused,
     // Une relecture en panne garde le produit déjà lu ; seule une 404 dit qu'il est parti (fini, retiré par l'autre).
     unreadable: product === undefined && read.isError && !readGone,
-    /** Pas encore lu et hors ligne : la lecture attend le réseau, elle n'est pas « en cours ». */
-    waiting: product === undefined && read.isPaused,
     gone: gone || readGone,
     said,
     failure: failure?.status ?? null,

@@ -42,18 +42,10 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
   const landedRef = useRef<HTMLElement>(null)
   const dish = useQuery(dishOptions(dishId))
   const household = useQuery(foyerOptions)
-  const fridgeRead = useQuery({ ...fridgeOptions(arrival), select: (view) => parisDay(view.server_now) })
-  const today = fridgeRead.data
-  // Le nom de la carte touchée : le titre de la fiche avant qu'elle soit lue.
-  const { data: shortName } = useQuery({
-    ...fridgeOptions(arrival),
-    select: (view) => [...view.places.fridge.dishes, ...view.places.freezer.dishes].find((card) => card.dish_id === dishId)?.short_name,
-  })
+  const { data: today } = useQuery({ ...fridgeOptions(arrival), select: (view) => parisDay(view.server_now) })
   // Une relecture en panne garde ce qui est déjà lu ; seule une 404 dit que le plat est parti (mangé, jeté par l'autre).
   const gone = dish.error instanceof ErreurApi && dish.error.status === 404
   const unread = (dish.data === undefined && dish.isError) || (household.data === undefined && household.isError)
-  // Hors ligne, une lecture pas encore faite attend le réseau : elle n'est pas « en cours ».
-  const waiting = [dish, household, fridgeRead].some((read) => read.data === undefined && read.isPaused)
 
   const retry = () => {
     if (dish.isError) void dish.refetch()
@@ -61,7 +53,7 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
   }
 
   return (
-    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} title={dish.data?.dish.label ?? shortName ?? texts.untitled}>
+    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} title={dish.data?.dish.label ?? texts.untitled}>
       {gone ? (
         <p className="text-texte">{texts.gone}</p>
       ) : unread ? (
@@ -71,8 +63,6 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
             {texts.retry}
           </button>
         </div>
-      ) : waiting ? (
-        <p className="text-texte">{fridge.waitingForNetwork}</p>
       ) : dish.data === undefined || household.data === undefined || today === undefined ? (
         <DishSkeleton />
       ) : (
