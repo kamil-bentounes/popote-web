@@ -551,7 +551,7 @@ describe('Popote place les parts : « … » (§ 5.1)', () => {
 })
 
 describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', () => {
-  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; « Je les congèle ? » quand « Congeler » est permis', async () => {
+  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; « Je les congèle ? » quand « Congeler » est permis, sinon pourquoi', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -560,6 +560,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
           wont_last: [
             { dish: DISHES.lasagnes, count: 2, due_on: day(2), freezable: 'yes' },
             { dish: DISHES.gratin, count: 1, due_on: day(2), freezable: 'no' },
+            { dish: DISHES.curry, count: 3, due_on: day(1), freezable: 'too_late' },
           ],
         }),
       ],
@@ -573,9 +574,11 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
       'Il reste 12 parts de chili au congélateur.',
       '2 parts de lasagnes ne tiendront pas. Je les congèle ?',
       'Une part de gratin ne tiendra pas. Ce plat ne se congèle pas.',
+      '3 parts de curry ne tiendront pas. Trop tard pour les congeler.',
     ])
     expect(screen.getAllByRole('link', { name: /^Congèle-l/ })).toHaveLength(1)
     expect(within(noteItems()[3]!).queryByRole('button')).toBeNull()
+    expect(within(noteItems()[4]!).queryByRole('button')).toBeNull()
   })
 
   it.each([

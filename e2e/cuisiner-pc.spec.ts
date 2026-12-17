@@ -191,6 +191,7 @@ const apercu = (cooked_on: string) => ({
   version: DRESSAGE.version,
   cooked_on,
   to_eat_before: { fridge: cooked_on, freezer: cooked_on },
+  freezer_offered: true,
   placements: RECETTES.flatMap(({ recipe_id }) => ['p1', 'p2'].map((person_id) => ({ recipe_id, person_id, fridge: 1, freezer: 1 }))),
   warnings: [],
   pantry: { items: [], uncountable: 0 },

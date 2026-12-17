@@ -180,6 +180,38 @@ describe('Où je les range ? (§ 12.2)', () => {
     expect(storing.previews).toEqual([null, shiftDay(TODAY, -1)])
   })
 
+  it('« Cuit le » il y a trois jours : trop tard pour congeler, tout va au frigo, et aucun jeton ne s’y met', async () => {
+    const { storing, user } = open([LASAGNES_4, CURRY_6], { notFreezable: [LASAGNES] })
+    const card = await places()
+    await within(card).findByText(phrase('« Lasagnes » ne se congèle pas : 4 à manger d’ici mercredi.'))
+
+    await user.click(within(card).getByRole('radio', { name: 'Jeudi' }))
+
+    await within(card).findByText(phrase('Trop tard pour congeler. 10 au frigo, à manger avant lundi.'))
+    expect(within(card).queryByRole('list', { name: 'Congélateur (3 mois)' })).not.toBeInTheDocument()
+    expect(within(card).queryAllByRole('button', { name: /mettre au congélateur/ })).toEqual([])
+    expect(within(column('Frigo (4 jours)')).getAllByRole('listitem')).toHaveLength(10)
+    expect(within(card).queryByText(/ne se congèle pas/)).not.toBeInTheDocument()
+    await user.click(storeButton())
+    await waitFor(() => expect(storages(storing)[0]?.body).toMatchObject({ cooked_on: shiftDay(TODAY, -3) }))
+    const { placements } = storages(storing)[0]!.body as { placements: { freezer: number }[] }
+    expect(placements.map(({ freezer }) => freezer)).toEqual(placements.map(() => 0))
+  })
+
+  it('« Tout ranger » refusé parce qu’il est devenu trop tard pour congeler (minuit passé) : Popote le dit et relit où ranger', async () => {
+    const { storing, user } = open()
+    const card = await places()
+    await user.click(within(card).getByRole('radio', { name: 'Avant-\u2060hier' }))
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant mardi pour le frigo.'))
+    server.use(http.post(`${API}/cooking-sessions/${ID}/storages`, () => problem(422, 'congeler_trop_tard')))
+    const before = storing.previews.length
+
+    await user.click(storeButton())
+
+    await waitFor(() => expect(said()).toBe('Trop tard pour congeler. Tout va au frigo : regarde, et range.'))
+    await waitFor(() => expect(storing.previews.length).toBeGreaterThan(before))
+  })
+
   it('« Cuit le » sorti des bornes (minuit passé) : Popote le dit et reprend aujourd’hui', async () => {
     const { storing, user } = open()
     const card = await places()
