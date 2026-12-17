@@ -10,7 +10,7 @@ import { capitalized } from '../textes/plan'
 import { shopping } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
-import { foodName, namedOrAll } from './kitchenVoice'
+import { namedOrAll } from './kitchenVoice'
 import type { MissingChosen } from './useKitchenGestures'
 
 /** La carte vue à l'ouverture de « Un souci ». */
@@ -28,7 +28,7 @@ function useMissableFoods({ text, recipe_ids, ingredients }: TroubledCard, recip
   })
   const lines = [...ingredients, ...sheets.flatMap(({ data }) => (data === undefined ? [] : namedOrAll(text, data.ingredients)))]
   const foods = new Map<string, IngredientFood>()
-  for (const { food } of lines) if (food !== null && !foods.has(food.id)) foods.set(food.id, { id: food.id, name: foodName(food) })
+  for (const { food } of lines) if (food !== null && !foods.has(food.id)) foods.set(food.id, { id: food.id, name: food.everyday_name })
   return {
     foods: [...foods.values()],
     fromSheets: unlinked.length > 0,

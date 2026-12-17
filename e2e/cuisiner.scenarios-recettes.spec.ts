@@ -186,7 +186,14 @@ test('34 et 51. un lien vers une adresse privée ou interne n’est pas lu : ref
   const link = sheet(page, 'Un lien')
   const refused = 'Je ne peux pas lire cette adresse. Colle plutôt le texte.'
 
-  for (const address of ['http://2130706433/', 'https://moi:secret@exemple.fr/recette', 'https://exemple.fr:8443/recette']) {
+  const refusedOnDevice = [
+    'http://2130706433/',
+    'https://[::ffff:a9fe:a9fe]/',
+    'https://100.64.0.1/',
+    'https://moi:secret@exemple.fr/recette',
+    'https://exemple.fr:8443/recette',
+  ]
+  for (const address of refusedOnDevice) {
     await page.getByRole('button', { name: 'Un lien' }).click()
     await link.getByLabel('L’adresse de la page').fill(address)
     await link.getByRole('button', { name: 'Lire' }).click()
@@ -199,8 +206,6 @@ test('34 et 51. un lien vers une adresse privée ou interne n’est pas lu : ref
 
   // L'API résout le nom, suit les redirections et lit `robots.txt` : l'écran n'en sait que son refus.
   const sentToApi = [
-    'https://[::ffff:a9fe:a9fe]/',
-    'https://100.64.0.1/',
     'https://interne.exemple.fr/recette',
     'https://redirige-vers-le-reseau.exemple.fr/recette',
     'https://robots-interdit.exemple.fr/recette',

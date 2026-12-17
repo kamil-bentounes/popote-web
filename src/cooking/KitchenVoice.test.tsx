@@ -205,14 +205,14 @@ describe('maintenir pour parler', () => {
       quantity,
       unit: 'cl',
       state: 'recognized' as const,
-      food: { id: 'a2', name: 'lait de coco' },
+      food: { id: 'a2', name: 'Lait de coco ou crème de coco', everyday_name: 'lait de coco' },
     })
     const { api, talk } = open(
       {
         screens: { me: kitchen({ current: card('c1', { recipe_ids: [LASAGNES] }) }) },
         sheets: [
           {
-            ...sheet(CURRY, 'Curry', [coconut(40), { ...coconut(200), text: 'farine', unit: 'g', food: { id: 'a3', name: 'farine' } }]),
+            ...sheet(CURRY, 'Curry', [coconut(40), { ...coconut(200), text: 'farine', unit: 'g', food: { id: 'a3', name: 'Farine de blé tendre ou froment T55', everyday_name: 'farine' } }]),
             servings: null,
           },
           { ...sheet(LASAGNES, 'Lasagnes', [coconut(60)]), servings: 6 },
@@ -234,12 +234,21 @@ describe('maintenir pour parler', () => {
   })
 
   it('« combien de sel ? » : un ingrédient sans quantité le dit ; une fiche qui ne se lit pas aussi', async () => {
+    const butter = { id: 'a4', name: 'Beurre à 82% MG, doux', everyday_name: 'beurre' }
     const { talk } = open({
       screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY] }) }) },
-      sheets: [sheet(CURRY, 'Curry', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+      sheets: [
+        sheet(CURRY, 'Curry', [
+          { rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 2, text: 'du beurre', quantity: null, unit: null, state: 'no_quantity', food: butter },
+        ]),
+      ],
     })
     await talk('combien de sel')
     await expect.poll(said).toBe('Sel : la recette ne dit pas combien.')
+
+    await talk('combien de beurre')
+    await expect.poll(said).toBe('Beurre : la recette ne dit pas combien.')
 
     await talk('combien de bœuf')
     await expect.poll(said).toBe('Les ingrédients ne se lisent pas pour l’instant.')

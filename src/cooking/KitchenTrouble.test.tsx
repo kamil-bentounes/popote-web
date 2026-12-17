@@ -217,7 +217,7 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
   const SPINACH = 'f0000000-0000-4000-8000-000000000001'
   const FROZEN = 'f0000000-0000-4000-8000-000000000002'
   const spinach = (recipe_id: string) => ({
-    food: { id: SPINACH, name: 'Épinards frais' },
+    food: { id: SPINACH, name: 'Épinard, frais, cru', everyday_name: 'épinards frais' },
     quantity: 800,
     unit: 'g',
     recipe_id,
@@ -287,8 +287,8 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
     const ONION = 'f0000000-0000-4000-8000-000000000003'
     const RICE = 'f0000000-0000-4000-8000-000000000004'
     const curry = recipeSheet(CURRY, 'Curry', [
-      { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: ONION, name: 'oignon, cru' } },
-      { rank: 2, text: '200 g de riz', quantity: 200, unit: 'g', state: 'recognized', food: { id: RICE, name: 'riz blanc, cru' } },
+      { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: ONION, name: 'Oignon, cru', everyday_name: 'oignon' } },
+      { rank: 2, text: '200 g de riz', quantity: 200, unit: 'g', state: 'recognized', food: { id: RICE, name: 'Riz blanc, cru', everyday_name: 'riz' } },
       { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
     ])
     const choices = (sheet: HTMLElement) => within(sheet).queryAllByRole('button', { name: /^(?!Fermer)/ }).map((each) => each.textContent)
@@ -323,7 +323,8 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
       const sheet = await whichOne(user)
 
       await within(sheet).findByRole('button', { name: 'Oignon' })
-      expect(choices(sheet)).toEqual(['Oignon', 'Riz blanc'])
+      // Par leur nom de tous les jours, celui de la liste de courses, non celui de la table des aliments.
+      expect(choices(sheet)).toEqual(['Oignon', 'Riz'])
     })
 
     it('une fiche qui ne se lit pas le dit, à la place des aliments', async () => {
@@ -852,6 +853,19 @@ describe('« Le four est pris » (§ 11.4)', () => {
     await waitFor(() => expect(said()).toBe('Le four est de retour : je refais le plan. Fin vers 12 h 30.'))
     expect(api.returns).toEqual([{ appliance: 'four', idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument()
+    // Le bouton part avec la panne : le focus va à la carte, comme après « Fait », non au corps de la page.
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
+  })
+
+  it('« Je l’enlève » qui emporte la panne rend le focus à la carte', async () => {
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1'), appliances_out: out({ recipe_id: LASAGNES, removable: true }) }) } })
+    // La recette retirée, plus rien n'attend le four : l'écran relu n'a plus la panne. Le retrait suit la fausse session.
+    server.use(http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, () => api.change('me', { appliances_out: [] })))
+    await gesture('Émince 3 oignons.')
+    await user.click(within(ovenOut()).getByRole('button', { name: 'Je l’enlève' }))
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Le four est pris' })).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
   })
 
   it('« Le four est libre », dans « … », le rend aussi quand rien ne l’attend', async () => {
@@ -938,7 +952,7 @@ describe('accessibilité', () => {
   })
 
   it('les choix de « Il me manque un ingrédient » passent axe', async () => {
-    const food = { id: 'f0000000-0000-4000-8000-000000000001', name: 'Épinards frais' }
+    const food = { id: 'f0000000-0000-4000-8000-000000000001', name: 'Épinard, frais, cru', everyday_name: 'épinards frais' }
     const replacement = { food_id: 'f0000000-0000-4000-8000-000000000002', name: 'Épinards surgelés', quantities: [] }
     const answer = { outcome: 'options', food_id: food.id, step_id: 'c1', recipe_ids: [LASAGNES], replacement, state: 'cooking' }
     const { user, container } = open({

@@ -172,7 +172,7 @@ async function simuleLApi(context: BrowserContext, issue: 'reste' | 'manque') {
       api.point = {
         ...api.point,
         version: api.point.version + 1,
-        decision: { amount: api.point.shortfall, choice, decided_by: SAM, proposal_id: choice === 'pay_more' ? PROPOSITION : null, proposal_state: choice === 'pay_more' ? 'open' : null, effective_month: null },
+        decision: { amount: api.point.shortfall, choice, decided_by: SAM, effective_month: null, proposal_id: choice === 'pay_more' ? PROPOSITION : null, proposal_state: choice === 'pay_more' ? 'open' : null },
       }
       return route.fulfill({ json: api.point })
     }

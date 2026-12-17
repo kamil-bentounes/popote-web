@@ -117,9 +117,9 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
           amount: current.shortfall,
           choice,
           decided_by: SAM_PERSON,
+          effective_month: null,
           proposal_id: choice === 'pay_more' ? PROPOSAL_ID : null,
           proposal_state: choice === 'pay_more' ? 'open' : null,
-          effective_month: null,
         },
       }
       return HttpResponse.json(api.point)
@@ -386,7 +386,7 @@ describe('le point du mois', () => {
 
     it('le point a changé entre-temps (Léa propose de verser plus) : rien n’est noté, l’écran relu montre sa proposition', async () => {
       const { api, user } = await opens({ point: shortfallReview() })
-      api.point = shortfallReview({ version: 4, decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, proposal_id: PROPOSAL_ID, proposal_state: 'open', effective_month: null } })
+      api.point = shortfallReview({ version: 4, decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, effective_month: null, proposal_id: PROPOSAL_ID, proposal_state: 'open' } })
       await user.click(choice('Prendre sur le coussin'))
       await user.click(bottom())
       await waitFor(() => expect(bubbleText()).toBe('Léa propose : verser les 48 € de plus de novembre. Toi 32 €, Léa 17 €. D’accord ?'))
@@ -402,7 +402,7 @@ describe('le point du mois', () => {
         version: 5,
         validated_at: '2026-12-01T08:00:00Z',
         validated_by: LEA_PERSON,
-        decision: { amount: euros(4_800), choice: 'cover_from_cushion', decided_by: LEA_PERSON, proposal_id: null, proposal_state: null, effective_month: null },
+        decision: { amount: euros(4_800), choice: 'cover_from_cushion', decided_by: LEA_PERSON, effective_month: null, proposal_id: null, proposal_state: null },
       })
       await user.click(choice('Verser plus'))
       await user.click(bottom())
@@ -418,7 +418,7 @@ describe('le point du mois', () => {
         point: shortfallReview({
           state: 'done',
           version: 6,
-          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: SAM_PERSON, proposal_id: PROPOSAL_ID, proposal_state: 'refused', effective_month: null },
+          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: SAM_PERSON, effective_month: null, proposal_id: PROPOSAL_ID, proposal_state: 'refused' },
         }),
       })
       expect(bubbleText()).toBe('Léa a dit non pour les 48 € de novembre.')
@@ -430,7 +430,7 @@ describe('le point du mois', () => {
         point: shortfallReview({
           state: 'done',
           version: 5,
-          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, proposal_id: PROPOSAL_ID, proposal_state: 'open', effective_month: null },
+          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, effective_month: null, proposal_id: PROPOSAL_ID, proposal_state: 'open' },
         }),
       })
       await user.click(screen.getByRole('button', { name: 'D’accord' }))
