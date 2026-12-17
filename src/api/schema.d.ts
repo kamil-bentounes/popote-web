@@ -9267,6 +9267,11 @@ export interface components {
              */
             checks: components["schemas"]["CheckCode"][];
             /**
+             * Hands Minutes
+             * @description Une étape sans toi : les gestes écrits avant son attente (`minutes`). Nulle sans gestes.
+             */
+            hands_minutes: number | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -17863,6 +17868,11 @@ export interface components {
             /** Appliance Type */
             appliance_type: ("four" | "plaques") | null;
             /**
+             * Hands Minutes
+             * @description Une étape sans toi : les gestes faits avant son attente (`minutes`), à l'échelle des parts choisies. Nulle sans gestes.
+             */
+            hands_minutes: number | null;
+            /**
              * Learned From
              * @description Durée apprise par le foyer (`time_origin = learned`) : le nombre de mesures retenues.
              */
@@ -17891,7 +17901,7 @@ export interface components {
         RecipeTimes: {
             /**
              * For You
-             * @description Tes gestes et ce qui est à surveiller, en minutes.
+             * @description Tes gestes et ce qui est à surveiller, gestes d'une étape sans toi compris, en minutes.
              */
             for_you: number | null;
             /**
