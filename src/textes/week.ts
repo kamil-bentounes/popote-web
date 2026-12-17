@@ -408,11 +408,16 @@ export const week = {
     },
     /** Proposé : ce que dit l'écran d'une ligne retirée ; « Retiré » d'abord, qui ne s'accorde avec aucun nom. */
     removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
-    /** `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). */
-    restored: (label: string, taken: string | null): Phrase => ({
-      strong: `Retiré\u202f: ${inSentence(label)}.`,
-      after: taken === null ? ' La part revient où elle était.' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`,
-    }),
+    /**
+     * `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). `out` : la part
+     * venait du congélateur ; elle revient sortie, jamais au congélateur, et se mange jusqu'au jour qu'il porte (§ 6.1).
+     */
+    restored: (label: string, taken: string | null, out: { offset: number; weekday: string } | null): Phrase => {
+      const freed = taken === null ? '' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`
+      if (out === null) return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: freed || ' La part revient où elle était.' }
+      const until = out.offset < 0 ? '' : out.offset === 0 ? ', à manger aujourd’hui' : `, à manger d’ici ${dayWord(out.offset, out.weekday)}`
+      return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: `${freed} ${taken === null ? 'La part' : 'Elle'} reste sortie${until}.` }
+    },
     discarded: { strong: 'Tu l’as jetée\u202f?' } satisfies Phrase,
     discardedYes: 'Oui',
     discardedNo: 'Non, je l’ai encore',
