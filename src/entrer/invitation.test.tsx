@@ -36,7 +36,13 @@ afterAll(() => serveur.close())
 const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const JETON = 'Zm9vYmFyLWxpZW4tZGUtbGVh_x-1'
-const DU_MAIL = { host_first_name: 'Sam', invited_first_name: 'Léa', expires_at: '2026-11-20T10:00:00Z', needs_mail_code: false }
+const DU_MAIL = {
+  host_first_name: 'Sam',
+  host_color_slot: 1,
+  invited_first_name: 'Léa',
+  expires_at: '2026-11-20T10:00:00Z',
+  needs_mail_code: false,
+}
 const COPIE = { ...DU_MAIL, needs_mail_code: true }
 const CODE = { code_request_id: '6d1c9f0e-2b7a-4c55-8e0f-1a2b3c4d5e6f', expires_in_s: 600 }
 const AUTRE_CODE = { code_request_id: '0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b', expires_in_s: 600 }
@@ -140,6 +146,20 @@ describe('le lien du mail', () => {
     expect(screen.queryByLabelText(entrer.codeLibelle)).toBeNull()
     expect(document.title).toBe(navigation.titreRejoindre)
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('l’hôte a sa couleur du foyer, et l’invitée celle qu’elle recevra : la première libre', async () => {
+    apiDuLien({ ...DU_MAIL, host_color_slot: 2 })
+    monte()
+    expect(await screen.findByRole('img', { name: 'Sam' })).toHaveClass('avatar--menthe')
+    expect(screen.getByRole('img', { name: 'Léa' }).className).not.toMatch(/avatar--(menthe|ciel|rose|orange|lilas)/)
+  })
+
+  it('un hôte en jaune laisse le menthe à l’invitée', async () => {
+    apiDuLien()
+    monte()
+    expect((await screen.findByRole('img', { name: 'Sam' })).className).not.toMatch(/avatar--(menthe|ciel|rose|orange|lilas)/)
+    expect(screen.getByRole('img', { name: 'Léa' })).toHaveClass('avatar--menthe')
   })
 
   it('mène à la confidentialité et aux conditions avant de rejoindre', async () => {
@@ -339,7 +359,7 @@ describe('le lien du mail', () => {
   })
 
   it('sans prénom d’invitée ni d’hôte : le salut seul, une place libre, et aucune phrase sur l’hôte', async () => {
-    apiDuLien({ ...DU_MAIL, host_first_name: null, invited_first_name: null })
+    apiDuLien({ ...DU_MAIL, host_first_name: null, host_color_slot: null, invited_first_name: null })
     monte()
     expect(await screen.findByRole('heading', { name: textes.salut(null), level: 1 })).toBeInTheDocument()
     expect(screen.queryByText(/t’attend en cuisine/)).toBeNull()

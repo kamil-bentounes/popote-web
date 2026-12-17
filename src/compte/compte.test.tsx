@@ -915,7 +915,7 @@ describe('télécharger mes données', () => {
     expect(lectures).toEqual([...LECTURE_COMPLETE, ...LECTURE_COMPLETE])
   })
 
-  it('sans preuve récente : « Prouve que c’est toi » prend le focus ; prouvée, un nouvel appui reprend à la page refusée, sans relire le reste', async () => {
+  it('sans preuve récente : « Prouve que c’est toi » prend le focus ; prouvée, la lecture reprend seule à la page refusée, sans relire le reste', async () => {
     apiDuCompte()
     navigateurAvecCles()
     const lectures = apiDeLExport()
@@ -936,19 +936,17 @@ describe('télécharger mes données', () => {
     await user.click(telecharger())
 
     await waitFor(() => expect(prouve()).toHaveFocus())
-    expect(prouve()).toHaveAccessibleDescription(textes.preuveDemandee)
+    expect(prouve()).toHaveAccessibleDescription(textes.preuvePuisReprise)
     expect(fichiers).toEqual([])
     expect(screen.queryByRole('alert')).toBeNull()
 
     await user.click(prouve())
-    await screen.findByRole('button', { name: textes.cEstBienToi })
-    await user.click(telecharger())
     await screen.findByText(textes.donneesTelechargees)
     expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 2), 'refusée', ...LECTURE_COMPLETE.slice(2)])
     expect(JSON.parse(await fichiers[0]!.contenu.text()).sections.donnees).toEqual([REPAS(1), REPAS(2), REPAS(3)])
     // La preuve a servi : le bloc s'en va, rien ne dit de recommencer.
     expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
-    expect(screen.queryByText(textes.preuveDemandee)).toBeNull()
+    expect(screen.queryByText(textes.preuvePuisReprise)).toBeNull()
   })
 
   it('prouvée, puis une panne : l’alerte le dit, le bloc de la preuve s’en va', async () => {
@@ -969,12 +967,10 @@ describe('télécharger mes données', () => {
     await titre()
     await user.click(telecharger())
     await user.click(await waitFor(() => prouve()))
-    await screen.findByRole('button', { name: textes.cEstBienToi })
 
-    await user.click(telecharger())
     expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.serveur)
     expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
-    expect(screen.queryByText(textes.preuveDemandee)).toBeNull()
+    expect(screen.queryByText(textes.preuvePuisReprise)).toBeNull()
   })
 
   it('une panne : l’alerte le dit, rien n’est téléchargé ; un nouvel appui reprend au même curseur', async () => {

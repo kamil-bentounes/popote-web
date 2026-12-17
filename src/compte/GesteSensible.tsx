@@ -29,8 +29,6 @@ interface GesteSensibleProps {
   fait: string
   /** Le geste. Il rejette sa panne ; réussi, il quitte la page lui-même. */
   agit: () => Promise<void>
-  /** La phrase d'une panne propre au geste ; sinon, la phrase commune. */
-  phrase?: (erreur: unknown) => string | undefined
 }
 
 /**
@@ -48,7 +46,6 @@ export function GesteSensible({
   maintiens,
   fait,
   agit,
-  phrase,
 }: GesteSensibleProps) {
   const { data: moi } = useMoi()
   const [preuve, setPreuve] = useState<Preuve>({ faite: false, expiree: false, generation: 0 })
@@ -72,7 +69,7 @@ export function GesteSensible({
     } catch (erreur) {
       setEnCours(false)
       if (estRefus(erreur, 403, 'reauthentification_requise')) redemandeLaPreuve()
-      else setAlerte(phrase?.(erreur) ?? phraseDErreur(erreur).phrase)
+      else setAlerte(phraseDErreur(erreur).phrase)
     }
   }
 

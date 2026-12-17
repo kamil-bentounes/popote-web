@@ -2697,7 +2697,7 @@ export interface paths {
         get?: never;
         /**
          * Choisir la couleur d'un membre du foyer
-         * @description Chaque membre choisit la sienne ou celle de l'autre, de 1 à 6, sans `If-Match`. Une couleur déjà à l'autre : `409 couleur_prise` avec la grille du foyer dans `colors`, rien n'est écrit (pas d'échange). Reprendre la même couleur ne change rien. Un identifiant inconnu et celui d'un autre foyer rendent le même `404 membre_introuvable`. Rend la grille et le correctif des réglages.
+         * @description Chaque membre choisit la sienne ou celle de l'autre, de 1 à 6, sans `If-Match`. Une couleur déjà à l'autre : `409 couleur_prise` avec la grille du foyer dans `colors`, rien n'est écrit (pas d'échange). Avec `expected_color_slot`, la couleur lue : si elle a changé depuis, `409 couleur_changee` avec la grille, rien n'est écrit. Reprendre la même couleur ne change rien, même lue avant. Un identifiant inconnu et celui d'un autre foyer rendent le même `404 membre_introuvable`. Rend la grille et le correctif des réglages.
          */
         put: operations["set_household_member_color"];
         post?: never;
@@ -2818,7 +2818,7 @@ export interface paths {
         put?: never;
         /**
          * Lire un lien d'invitation
-         * @description Dit si le lien est valide, les deux prénoms et si l'invité devra taper un code (`needs_mail_code`) ; note la première ouverture. Jamais d'adresse. Un jeton inconnu ou mal formé rend le même `404`. Un lien échu depuis moins de sept jours rend `410 invitation_expiree` avec `host_first_name`. Sans `Idempotency-Key` (route publique).
+         * @description Dit si le lien est valide, les deux prénoms, la couleur de l'hôte et si l'invité devra taper un code (`needs_mail_code`) ; note la première ouverture. Jamais d'adresse. Un jeton inconnu ou mal formé rend le même `404`. Un lien échu depuis moins de sept jours rend `410 invitation_expiree` avec `host_first_name`. Sans `Idempotency-Key` (route publique).
          */
         post: operations["inspect_invitation"];
         delete?: never;
@@ -6215,7 +6215,7 @@ export interface components {
             incurred_on: string;
             /**
              * Kind
-             * @description `expense` : une dépense à la main, sur des postes seulement ; `advance` : au moins une charge fixe.
+             * @description `expense` : une dépense dite à la main, sur des postes seulement ; `advance` : au moins une charge fixe, ou une opération du perso rangée « pour le foyer ».
              * @enum {string}
              */
             kind: "expense" | "advance";
@@ -7579,10 +7579,17 @@ export interface components {
              * @description La couleur, de 1 à 6.
              */
             color_slot: number;
+            /**
+             * Expected Color Slot
+             * @description La couleur du membre que l'écran a lue : si elle a changé depuis, rien n'est écrit.
+             */
+            expected_color_slot?: number | null;
         };
         /**
          * ColorTaken
-         * @description Le `409 couleur_prise` : l'autre membre a cette couleur ; la grille du foyer est dans `colors`.
+         * @description Le `409` d'une couleur, avec la grille du foyer dans `colors`.
+         *
+         *     `couleur_prise` : l'autre membre l'a ; `couleur_changee` : la couleur lue a changé depuis.
          */
         ColorTaken: {
             /**
@@ -11613,6 +11620,11 @@ export interface components {
              */
             expires_at: string;
             /**
+             * Host Color Slot
+             * @description La couleur de qui invite, de 1 à 6 ; `null` sans hôte (compte effacé).
+             */
+            host_color_slot: number | null;
+            /**
              * Host First Name
              * @description Le prénom de qui invite, ou `null`.
              */
@@ -14700,7 +14712,7 @@ export interface components {
         PasPrevu: {
             /** Count */
             count: number;
-            /** @description Les opérations validées « Pas prévu », avoirs déduits. */
+            /** @description Les opérations validées « Pas prévu », avoirs déduits : positif, dépensé ; négatif, plus reçu que dépensé. */
             total: components["schemas"]["Montant"];
         };
         /** PastilleDuCatalogue */
@@ -44599,7 +44611,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description La couleur est à l'autre membre (`colors`). */
+            /** @description La couleur est à l'autre membre, ou a changé depuis sa lecture (`colors`). */
             409: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
