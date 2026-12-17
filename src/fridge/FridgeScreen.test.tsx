@@ -143,7 +143,7 @@ describe('l’écran Frigo : les onglets (§ 8, § 16)', () => {
       fridgeView({
         fridge: {
           dishes: [
-            dish('lasagnes', { portions: 2, urgency: { code: 'to_discard', since: day(-1) }, to_discard: 2 }),
+            dish('lasagnes', { portions: 0, urgency: { code: 'to_discard', since: day(-1) }, to_discard: 2 }),
             dish('gratin', { portions: 1, urgency: { code: 'eat_today' } }),
             dish('chili', { take_out: null }),
           ],
@@ -151,7 +151,10 @@ describe('l’écran Frigo : les onglets (§ 8, § 16)', () => {
         },
       }),
     )
-    expect(shelf(texts.dishes)).toEqual(['lasagnes, 2 parts, à jeter, 2 à jeter', 'gratin, 1 part, à manger aujourd’hui', 'chili, 4 parts, encore 4 jours'])
+    // Les parts d'un plat ne comptent que les bonnes (le contrat) : un plat qui n'a plus que des parts à jeter le dit une fois.
+    expect(shelf(texts.dishes)).toEqual(['lasagnes, 2 parts à jeter', 'gratin, 1 part, à manger aujourd’hui', 'chili, 4 parts, encore 4 jours'])
+    const drawn = within(panel()).getByRole('link', { name: /^lasagnes/ }).querySelector('[aria-hidden="true"]')!
+    expect([...drawn.querySelectorAll('span')].filter((part) => part.children.length === 0).map((part) => part.textContent)).toEqual(['l', 'lasagnes', '2 parts à jeter'])
     expect(shelf(texts.products)).toEqual(['Épinards 800 g', 'Skyr 3 pots, à vérifier'])
   })
 
