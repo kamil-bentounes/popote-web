@@ -581,6 +581,34 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     expect(within(noteItems()[4]!).queryByRole('button')).toBeNull()
   })
 
+  it('une part sortie du congélateur ne tiendra pas : elle a été décongelée, même si le plat se congèle (verif-monde-semaine, l.782)', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          left_free: [
+            { dish: DISHES.chili, state: 'freezer', count: 9 },
+            { dish: DISHES.chili, state: 'taken_out', count: 1 },
+            { dish: DISHES.curry, state: 'taken_out', count: 2 },
+          ],
+          wont_last: [
+            { dish: DISHES.chili, count: 1, due_on: day(1), freezable: 'taken_out' },
+            { dish: DISHES.curry, count: 2, due_on: day(1), freezable: 'taken_out' },
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(notes()).toEqual([
+      'Il reste 9 parts de chili au congélateur.',
+      'Une part de chili ne tiendra pas. Elle a déjà été décongelée : elle ne se recongèle pas.',
+      '2 parts de curry ne tiendront pas. Elles ont déjà été décongelées : elles ne se recongèlent pas.',
+    ])
+    expect(screen.queryByRole('link', { name: /^Congèle-l/ })).toBeNull()
+  })
+
   it.each([
     ['yes', texts.placement.freezeThem(2)],
     ['check', `${texts.placement.freezeThem(2)} ${fridge.toCheck}`],

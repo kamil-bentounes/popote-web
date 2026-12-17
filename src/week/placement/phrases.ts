@@ -48,7 +48,7 @@ type WontLast = PlacementProposal['wont_last'][number]
 
 /**
  * Une note de la proposition ; `freeze` : des parts qui ne tiendront pas et que « Congeler » permet, d'où « Je les congèle ? ». Sinon, la
- * note dit pourquoi : la recette ne se congèle pas, ou les parts ont cuit il y a plus de deux jours.
+ * note dit pourquoi : la recette ne se congèle pas, les parts ont cuit il y a plus de deux jours, ou elles sont sorties du congélateur.
  */
 export type ProposalNote = { text: string; freeze: WontLast | null }
 
@@ -66,6 +66,7 @@ export function proposalNotes(proposal: PlacementProposal): ProposalNote[] {
       const line = texts.placement.wontLast(wont.count, wont.dish.short_name)
       if (wont.freezable === 'no') return said(`${line} ${texts.placement.notFreezable}`)
       if (wont.freezable === 'too_late') return said(`${line} ${texts.placement.tooLateToFreeze(wont.count)}`)
+      if (wont.freezable === 'taken_out') return said(`${line} ${texts.placement.takenOut(wont.count)}`)
       return { text: line, freeze: wont }
     }),
   ]
