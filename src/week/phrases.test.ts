@@ -86,6 +86,9 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
     const bubble = { kind: 'all_set' as const, next: { ...dinner(0), plan: portion('lasagnes') }, covered_until: dinner(4) }
     expect(said(bubble)).toEqual({ strong: 'Ce soir\u202f: lasagnes.', text: 'Ce soir\u202f: lasagnes. C’est prévu jusqu’à jeudi soir.' })
     expect(said({ ...bubble, covered_until: null }).text).toBe('Ce soir\u202f: lasagnes.')
+    // le nom court d'un plat garde sa majuscule de fiche ; au milieu de la phrase, il la perd, comme sur la tuile de l'accueil
+    expect(said({ ...bubble, next: { ...dinner(0), plan: portion('Ratatouille') } }).strong).toBe('Ce soir\u202f: ratatouille.')
+    expect(said({ kind: 'empty_meal_ahead', empty: lunch(1), next_planned: { ...dinner(0), plan: portion('Ratatouille') } }).strong).toBe('Ce soir\u202f: ratatouille.')
     // « pas là » toute la semaine : rien de prévu à manger, mais tout est couvert
     expect(said({ ...bubble, next: null })).toEqual({ strong: 'C’est prévu jusqu’à jeudi soir.', text: 'C’est prévu jusqu’à jeudi soir.' })
     expect(said({ ...bubble, next: null, covered_until: null })).toEqual({ strong: 'Rien à faire pour l’instant.', text: 'Rien à faire pour l’instant.' })

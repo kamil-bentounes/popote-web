@@ -826,7 +826,7 @@ describe('Changer un repas : la bulle pendant le placement (§ 5.1, § 5.2)', ()
     await tap(user, sheet, 'Resto')
     await waitFor(() => expect(bubbleText()).toBe(`Ta part de gratin redevient libre. ${said(texts.bubble.freshPortions(10, false))}`))
 
-    await user.click(screen.getByRole('button', { name: texts.placement.placeThem }))
+    await user.click(screen.getByRole('button', { name: texts.placement.placeThem(10) }))
 
     await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ?'))
     // L'aperçu n'est pas écrit : changer un repas par-dessus écrirait sur des cases que « Ça me va » s'apprête à remplir.

@@ -50,7 +50,7 @@ function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: s
             {dish.short_name.charAt(0)}
           </span>
           <span className={classes('flex min-w-0 flex-col gap-0.5 text-pastille font-extrabold text-gris', layout === 'tile' && 'px-2 pt-1 pb-2')}>
-            <span className="font-titre text-tampon text-encre wrap-break-word first-letter:uppercase">{dish.short_name}</span>
+            <span className="font-titre text-tampon text-encre wrap-break-word hyphens-auto first-letter:uppercase">{dish.short_name}</span>
             <span>{texts.card.portions(dish.portions)}</span>
             {/* Une pastille qui passe à la ligne garde ses bords arrondis sur chaque ligne. */}
             <span>
