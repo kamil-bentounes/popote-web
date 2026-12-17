@@ -129,6 +129,7 @@ function mount() {
       </QueryClientProvider>
     </StrictMode>,
   )
+  return routeur
 }
 
 const plain = (text: string | null | undefined) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -145,14 +146,19 @@ const shelf = (place: 'fridge' | 'freezer' | 'pantry') => plain(document.getElem
 
 /** Ouvre le frigo sur le coin du produit, et touche le produit. */
 async function touches(user: ReturnType<typeof userEvent.setup>, place: 'fridge' | 'pantry' = 'pantry') {
-  mount()
+  const routeur = mount()
   await user.click(await screen.findByRole('tab', { name: texts.place[place] }))
-  await user.click(await within(document.getElementById(panelId(place))!).findByRole('button', { name: /^Café/ }))
+  await touchesAgain(user, place)
+  return routeur
 }
 
+const touchesAgain = async (user: ReturnType<typeof userEvent.setup>, place: 'fridge' | 'pantry' = 'pantry') =>
+  user.click(await within(document.getElementById(panelId(place))!).findByRole('button', { name: /^Café/ }))
+
 async function opens(user: ReturnType<typeof userEvent.setup>, place: 'fridge' | 'pantry' = 'pantry') {
-  await touches(user, place)
+  const routeur = await touches(user, place)
   await within(sheet()).findByRole('textbox', { name: texts.product.quantity })
+  return routeur
 }
 
 describe('La feuille d’un produit (§ 11.4)', () => {
@@ -166,6 +172,21 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(within(sheet()).getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual(['fridge', 'freezer', 'pantry'])
     expect(within(sheet()).getByLabelText(texts.product.dueOn)).toHaveValue('2027-02-28')
     expect(await verifieAxe(sheet())).toEqual([])
+  })
+
+  it('le retour arrière du navigateur ferme la feuille et laisse sur le frigo ; fermée autrement, elle ne laisse pas de retour à faire', async () => {
+    answers()
+    const user = userEvent.setup()
+    const routeur = await opens(user)
+
+    act(() => routeur.history.back())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(routeur.state.location.pathname).toBe('/frigo')
+
+    await touchesAgain(user)
+    fireEvent(await screen.findByRole('dialog', { name: 'Café' }), new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(routeur.history.canGoBack()).toBe(false))
   })
 
   it('« Bon jusqu’au » nomme le dernier bon jour : l’API compte le jour où il cesse de l’être, la feuille passe de l’un à l’autre', async () => {

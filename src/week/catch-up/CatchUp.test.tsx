@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -558,6 +558,27 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
 
     await waitFor(() => expect(api.sent).toHaveLength(1))
     expect(api.sent[0]!.body).toMatchObject({ person_id: LEA, answer: 'nothing' })
+  })
+
+  it('le retour arrière du navigateur ferme « … », puis le rattrapage ouvert depuis « … », et laisse sur la semaine', async () => {
+    catchUpApi({ cards: [card()] })
+    const user = userEvent.setup()
+    const { router } = mountWeek()
+    await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+
+    await user.click(screen.getByRole('button', { name: texts.more }))
+    await screen.findByRole('dialog', { name: texts.more })
+    act(() => router.history.back())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/semaine')
+
+    await user.click(screen.getByRole('button', { name: texts.more }))
+    await user.click(await screen.findByRole('button', { name: 'Rattraper pour Léa' }))
+    await screen.findByRole('dialog', { name: 'Les repas de Léa' })
+    act(() => router.history.back())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/semaine')
+    expect(router.history.canGoBack()).toBe(false)
   })
 
   it('seul au foyer, « … » n’offre pas de rattraper pour un autre', async () => {
