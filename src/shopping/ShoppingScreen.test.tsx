@@ -476,6 +476,8 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     ['une quantité qui n’est pas un nombre', 'Riz', 'beaucoup', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
     ['une quantité nulle', 'Riz', '0', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
     ['des pièces à virgule', 'Yaourts nature', '4,5', 'Un nombre entier de pièces.'],
+    ['des milliers mal groupés', 'Riz', '10 00', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
+    ['un nombre en exposant', 'Riz', '1e3', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
   ])('%s : le champ dit quoi faire, rien ne part', async (_case, name, amount, error) => {
     const shop = fakeShopping(server, shoppingList({}))
     const { user } = await opens()
@@ -486,6 +488,22 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
     expect(await sheet.findByRole('alert')).toHaveTextContent(error)
     expect(shop.writes).toEqual([])
+  })
+
+  it.each([
+    ['1 000', 'pièces', { amount: 1000, unit: 'piece' }],
+    ['100\u202f000', 'g', { amount: 100_000, unit: 'g' }],
+    ['2\u00a0500,5', 'cl', { amount: 2500.5, unit: 'cl' }],
+  ])('« %s » %s : les milliers se séparent d’une espace, comme la feuille écrit son plafond', async (amount, unit, quantity) => {
+    const shop = fakeShopping(server, shoppingList({}))
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Sel')
+    await user.type(sheet.getByRole('textbox', { name: 'Combien\u202f? (facultatif)' }), amount)
+    await user.click(sheet.getByRole('radio', { name: unit }))
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(shop.writes[0]?.body).toEqual({ id: expect.any(String), name: 'Sel', quantity }))
   })
 
   it.each([

@@ -696,7 +696,12 @@ main** si elle s'est trompée ou a oublié quelque chose. **« À la main » n'a
 |---|---|---|
 | Quota de photos ou d'étiquettes atteint | **Plus de photos pour le moment.** Ajoute à la main, ou reviens plus tard. | « À la main » |
 | Popote ne répond pas | **Popote ne répond pas.** Ajoute à la main, ou réessaie dans un moment. | « À la main », « Réessayer » |
+| Popote se repose (P9) | **Je me repose.** Tu peux l'ajouter à la main. | « À la main » |
 | Photo trop lourde, même réduite sur l'appareil | **Cette photo est trop lourde.** Reprends-en une plus petite. | « Reprendre » |
+
+Au repos, la feuille le dit dès l'ouverture : « Le dire », « Photo du frigo » et « Une étiquette » restent focalisables mais
+n'ouvrent rien, comme dans « Ajouter une recette » ; « Un plat tout prêt » et « À la main » s'écrivent sans modèle et restent.
+Un refus de repos pendant une lecture éteint ces tuiles de la même façon.
 
 Les quotas restants se disent sur la tuile quand ils sont bas.
 

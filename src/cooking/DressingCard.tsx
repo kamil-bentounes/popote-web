@@ -17,6 +17,9 @@ import { memberName } from './phrases'
 
 const texts = kitchen.dressing
 const grams = (weight: number) => formatQuantity(weight, 'g')
+// Un nombre entier de grammes ; les milliers se séparent d'une espace, simple, insécable ou fine, comme l'appli
+// les écrit elle-même (« de 1 à 50 000 »).
+const WHOLE_GRAMS = /^(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)$/
 
 /** Ce que la bulle dit après un geste sur une carte : le plat pesé, le dressage changé par l'autre, ou l'écriture qui n'est pas partie. */
 export type DressingEvent = 'weighed' | 'outdated' | 'failed'
@@ -194,8 +197,9 @@ function DishWeighing({ id, recipeId, title, onWeighed, onFailed }: DishWeighing
   }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const weight = Number(typed.trim())
-    if (!/^\d+$/.test(typed.trim()) || weight < WEIGHT_G.min || weight > WEIGHT_G.max) return setInvalid(true)
+    const written = typed.trim()
+    const weight = Number(written.replace(/\D/g, ''))
+    if (!WHOLE_GRAMS.test(written) || weight < WEIGHT_G.min || weight > WEIGHT_G.max) return setInvalid(true)
     setInvalid(false)
     send(weight, false)
   }

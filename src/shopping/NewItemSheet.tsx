@@ -12,12 +12,19 @@ const NAME_MAX = 80
 
 const UNITS = (Object.keys(texts.add.units) as Quantity['unit'][]).map((unit) => ({ value: unit, text: texts.add.units[unit] }))
 
-/** « 20,5 » ou « 20.5 » ; rien de dit, pas de quantité ; ce qui n'est pas un nombre plus grand que zéro, `undefined`. */
+// Les milliers se séparent d'une espace, simple, insécable ou fine, comme la feuille écrit elle-même son plafond
+// (« Au plus 1 000 pièces. »).
+const AMOUNT = /^(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d*)(?:[.,](\d+))?$/
+
+/** « 20,5 », « 20.5 » ou « 1 000 » ; rien de dit, pas de quantité ; ce qui n'est pas un nombre plus grand que zéro, `undefined`. */
 function amountOf(typed: string): number | null | undefined {
   const trimmed = typed.trim()
   if (trimmed === '') return null
-  const amount = Number(trimmed.replace(',', '.'))
-  return Number.isFinite(amount) && amount > 0 ? amount : undefined
+  const match = AMOUNT.exec(trimmed)
+  if (match === null) return undefined
+  const [, whole = '', decimals = '0'] = match
+  const amount = Number(`${whole.replace(/\D/g, '')}.${decimals}`)
+  return amount > 0 ? amount : undefined
 }
 
 /** Ce que l'API prend au plus d'un article (`TAKEN_LIMITS`) : au-delà, elle le refuse. */
