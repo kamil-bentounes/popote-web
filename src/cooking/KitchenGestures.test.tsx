@@ -59,7 +59,7 @@ const tom = (current: OtherCook['current'] = null): OtherCook => ({
   cook_id: TOM,
   person_id: null,
   display_name: 'Tom',
-  name: null,
+  name: 'Tom',
   current,
 })
 const todo = (step_id: string, text: string, cook_id = LEA_COOK) => ({

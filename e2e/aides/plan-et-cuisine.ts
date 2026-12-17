@@ -296,7 +296,7 @@ export function kitchen(
           cook_id: cook,
           person_id: PERSON_OF[cook]!,
           display_name: guestNames[cook] ?? null,
-          name: null,
+          name: guestNames[cook] ?? null,
           current: theirs === null ? null : { step_id: theirs, label_code: null, text: steps.get(theirs)!.text },
         }
       }),

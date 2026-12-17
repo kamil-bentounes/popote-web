@@ -73,6 +73,9 @@ export function HouseholdScreen() {
       const holder = members.find((other) => other.id !== member.id && other.color_slot === slot) ?? members.find((other) => other.id !== member.id)
       setSpeech({ strong: textes.color.taken.strong(holder === undefined ? settings.unnamed : nameOf(holder)), after: textes.color.taken.after })
     },
+    onChanged: () => {
+      setSpeech({ strong: member.is_me ? textes.color.changed.mine : textes.color.changed.theirs(nameOf(member)), after: textes.color.changed.after })
+    },
   })
 
   const waiting = (rename.pending !== undefined && rename.paused) || (color.pending !== undefined && color.paused)

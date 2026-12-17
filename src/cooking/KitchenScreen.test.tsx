@@ -44,7 +44,7 @@ function open(script: Parameters<typeof fakeKitchen>[1]) {
 }
 
 const lea = (current: OtherCook['current']): OtherCook => ({ cook_id: LEA_COOK, person_id: LEA.id, display_name: null, name: null, current })
-const tom = (current: OtherCook['current']): OtherCook => ({ cook_id: TOM, person_id: null, display_name: 'Tom', name: null, current })
+const tom = (current: OtherCook['current']): OtherCook => ({ cook_id: TOM, person_id: null, display_name: 'Tom', name: 'Tom', current })
 const gesture = (name: string) => screen.findByRole('heading', { level: 2, name })
 const cardOf = async (name: string) => (await gesture(name)).closest('article') as HTMLElement
 // Les régions qui annoncent les cartes, sans nom ; la bulle de Popote, elle, se nomme.

@@ -201,9 +201,11 @@ test('le prénom se change dans sa feuille ; « Télécharger mes données » de
   const telecharger = page.getByRole('button', { name: 'Télécharger mes données' })
   await telecharger.click()
   await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
+  // La preuve faite, le téléchargement reprend seul : aucun second appui.
+  const telechargementAttendu = page.waitForEvent('download')
   await page.getByRole('dialog').getByRole('textbox').first().pressSequentially('123456')
   await expect(page.getByRole('dialog')).toBeHidden()
-  const [telechargement] = await Promise.all([page.waitForEvent('download'), telecharger.click()])
+  const telechargement = await telechargementAttendu
   expect(telechargement.suggestedFilename()).toMatch(/^popote-mes-donnees-\d{4}-\d{2}-\d{2}\.json$/)
   const fichier = JSON.parse(await readFile(await telechargement.path(), 'utf8')) as unknown
   expect(fichier).toEqual({ format_version: 1, exported_at: HIER, sections: { compte: [{ email: SAM.email }] } })

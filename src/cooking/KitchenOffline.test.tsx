@@ -51,7 +51,7 @@ const lea = (text: string): OtherCook => ({
   name: null,
   current: { step_id: 'l1', label_code: null, text },
 })
-const tom: OtherCook = { cook_id: TOM, person_id: null, display_name: 'Tom', name: null, current: null }
+const tom: OtherCook = { cook_id: TOM, person_id: null, display_name: 'Tom', name: 'Tom', current: null }
 
 /** L'API fait avancer mes cartes à chaque « Fait » reçu, comme elle le ferait. */
 function open(screen: Parameters<typeof kitchen>[0] = {}) {
