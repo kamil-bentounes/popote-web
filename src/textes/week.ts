@@ -176,6 +176,8 @@ export const week = {
     nothing: 'Je n’ai rien à placer.',
     /** Proposé : des parts, mais aucun repas vide pour elles jusqu'au dernier jour rempli. */
     noRoom: (until: string) => `Je ne trouve aucun repas vide d’ici ${until}.`,
+    /** Proposé : des parts qui tourneront toutes avant le premier repas vide ; `before` est leur date, comme dans la bulle. */
+    noRoomBefore: (before: string) => `Je ne trouve aucun repas vide avant ${before}.`,
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',
