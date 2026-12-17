@@ -21,16 +21,25 @@ export function textRefusal(text: string, said: { tooShort: string; tooLong: str
   return null
 }
 
+const WRITTEN_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i
+// Une adresse IP s'écrit, une fois lue par `URL`, en chiffres et points (IPv4) ou entre crochets (IPv6).
+const IP_HOST = /^(?:[\d.]+|\[.*\])$/
+
 /**
- * L'adresse que l'API acceptera de lire, ou `null` : une page en `https`, sur le port 443, sans identifiant. Le reste (adresses
- * privées, redirections, `robots.txt`) est vérifié par l'API ; ce premier filtre épargne un aller-retour et dit pourquoi tout de suite.
+ * L'adresse que l'API acceptera de lire, ou `null` : une page en `https`, sur le port 443, sans identifiant, chez un nom de
+ * domaine. Écrite sans schéma (« www.exemple.fr/… ») ou en `http`, elle est lue en `https`, comme le navigateur l'ouvrirait. Le
+ * reste (adresses privées, redirections, `robots.txt`) est vérifié par l'API ; ce premier filtre épargne un aller-retour et dit
+ * pourquoi tout de suite.
  */
 export function readableAddress(written: string): string | null {
   const trimmed = written.trim()
-  if (trimmed.length > URL_MAX || !URL.canParse(trimmed)) return null
-  const address = new URL(trimmed)
+  const completed = WRITTEN_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`
+  if (!URL.canParse(completed)) return null
+  const address = new URL(completed)
+  if (address.protocol === 'http:' && address.port === '') address.protocol = 'https:'
   if (address.protocol !== 'https:' || address.port !== '' || address.username !== '' || address.password !== '') return null
-  return address.href
+  if (!address.hostname.includes('.') || IP_HOST.test(address.hostname)) return null
+  return address.href.length > URL_MAX ? null : address.href
 }
 
 // La raison d'un refus de lecture, comme le brouillon `failed` l'écrit.
@@ -44,9 +53,9 @@ const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
   pas_encore_possible: 'not_yet',
 }
 
-function failureOf(error: Error, reading: Reading): Said | string {
+function failureOf(error: Error, reading: Reading, resting: boolean): Said | string {
   const reason = error instanceof ErreurApi && error.code !== undefined ? FAILURE_OF_CODE[error.code] : undefined
-  if (reason !== undefined) return texts.failure(reason, reading.kind)
+  if (reason !== undefined) return texts.failure(reason, reading.kind, resting)
   // Coupée en route, la lecture a pu aboutir : la redemander avec le même identifiant rend le brouillon sans relire.
   if (error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500)) return texts.unavailable
   return commonFailure(error)
@@ -73,7 +82,7 @@ function sameRequest(left: ReadingRequest, right: ReadingRequest): boolean {
  * l'API rend alors le brouillon déjà lu sans reprendre un usage du mois, ou relit celui dont la lecture a échoué. Une lecture encore
  * en cours (`409 requete_en_cours`, après une coupure) s'ouvre aussi : l'écran du brouillon attend sa fin.
  */
-export function useRecipeReading(opened: (draftId: string) => void) {
+export function useRecipeReading(opened: (draftId: string) => void, resting: boolean) {
   const last = useRef<{ request: ReadingRequest; id: string } | null>(null)
   const pending = useRef(false)
   const open = (draftId: string, reading: Reading) => {
@@ -103,7 +112,8 @@ export function useRecipeReading(opened: (draftId: string) => void) {
   }
 
   const { error, variables } = mutation
-  const failure = error === null || variables === undefined || estRefus(error, 409, 'requete_en_cours') ? null : failureOf(error, variables)
+  const failure =
+    error === null || variables === undefined || estRefus(error, 409, 'requete_en_cours') ? null : failureOf(error, variables, resting)
   // L'échec oublié, la même source redonnée rejoue encore son identifiant : `last` le garde.
   return { read, busy: mutation.isPending, failure, forget: mutation.reset }
 }

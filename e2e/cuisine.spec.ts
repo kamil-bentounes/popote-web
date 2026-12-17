@@ -53,7 +53,7 @@ const ligne = (rank: number, text: string, quantity: number | null, unit: string
   quantity,
   unit,
   state: food === null ? 'seasoning' : 'recognized',
-  food: food === null ? null : { id: `a${rank}`, name: food },
+  food: food === null ? null : { id: `a${rank}`, name: food, everyday_name: food.split(',')[0] },
 })
 const FICHE = {
   id: CURRY,
@@ -77,7 +77,7 @@ const FICHE = {
  * L'écran de cuisine de Sam : une étape fusionnée, Léa au riz, un minuteur au four et un minuteur à la demande. Aucun ne sonne :
  * l'alarme couvrirait l'écran (`KitchenAlarms`).
  */
-type Ingredient = { food: { id: string; name: string } | null; quantity: number | null; unit: string | null; recipe_id: string; text: string }
+type Ingredient = { food: { id: string; name: string; everyday_name: string } | null; quantity: number | null; unit: string | null; recipe_id: string; text: string }
 const cuisine = ({ state = 'cooking', finishIn = 80, ingredients = [] as Ingredient[] } = {}) => {
   const now = Date.now()
   return {
@@ -303,7 +303,7 @@ test('« Un souci » : « C’est raté », puis sa question, aérés sous le ti
 
 test('« Un souci » : « Il me manque un ingrédient », lequel, puis ce qu’on peut faire, aérés sous le titre ; axe', async ({ page }, info) => {
   test.skip(info.project.name === 'pc', 'sur PC, l’écran est déjà partagé : cuisiner-pc.spec.ts')
-  const pois = { food: { id: 'a2', name: 'Pois chiches' }, quantity: 400, unit: 'g', recipe_id: CURRY, text: '400 g de pois chiches' }
+  const pois = { food: { id: 'a2', name: 'Pois chiche, appertisé, égoutté', everyday_name: 'pois chiches' }, quantity: 400, unit: 'g', recipe_id: CURRY, text: '400 g de pois chiches' }
   await simuleLApi(page, () => cuisine({ ingredients: [pois] }))
   await page.goto(`/cuisiner/session/${ID}/cuisine`)
   await page.getByRole('button', { name: /^Un souci/ }).click()

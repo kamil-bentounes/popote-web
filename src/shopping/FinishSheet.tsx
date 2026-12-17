@@ -22,12 +22,12 @@ export function FinishSheet({ left, open, onClose, afterClose, onChoose }: Finis
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={texts.finish.title(left.map((line) => line.name))}>
       <p className="text-texte">{texts.finish.question}</p>
       <div className="mt-5 flex flex-col gap-3">
-        <Button onClick={choose('have_them')}>{texts.finish.haveThem}</Button>
+        <Button onClick={choose('have_them')}>{texts.finish.haveThem(left.length)}</Button>
         <Button variant="blanc" onClick={choose('keep_them')}>
           {texts.finish.keepThem}
         </Button>
         <Button variant="danger" onClick={choose('remove')}>
-          {texts.finish.remove}
+          {texts.finish.remove(left.length)}
         </Button>
       </div>
     </Sheet>

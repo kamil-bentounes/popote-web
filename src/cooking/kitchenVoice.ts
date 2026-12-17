@@ -97,12 +97,13 @@ export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
 
 interface NamedLine {
   text: string
-  food: { name: string } | null
+  unit: string | null
+  food: { everyday_name: string } | null
 }
 
 /**
- * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte quand elle n'en
- * a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »).
+ * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte sans sa quantité
+ * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »).
  */
 export function linesNamedIn<Line extends NamedLine>(text: string, lines: readonly Line[]): Line[] {
   const said = ` ${singular(normalized(text))} `
@@ -119,10 +120,15 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
   return named.length > 0 ? named : lines
 }
 
-/** Le nom de tous les jours d'un aliment reconnu, sans les précisions de la table (« oignon, cru » : « oignon »). */
-export const foodName = (food: { name: string }) => food.name.replace(/,.*/s, '').trim()
+const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(line.food.everyday_name))
 
-const nameOf = (line: NamedLine) => singular(normalized(line.food === null ? line.text : foodName(line.food)))
+/** Le texte d'une ligne sans aliment reconnu, sans sa quantité ni son unité : « 100 g de Laguiole AOP » se nomme « laguiole aop ». */
+function writtenName({ text, unit }: NamedLine) {
+  const written = normalized(text).replace(/^(?:\d+ )+/, '')
+  const measure = unit === null ? null : `${normalized(unit)} `
+  const named = measure !== null && written.startsWith(measure) ? written.slice(measure.length) : written
+  return named.replace(/^(?:de|d|du|des) /, '')
+}
 
 function normalized(text: string) {
   return text

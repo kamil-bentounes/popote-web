@@ -78,6 +78,7 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
     await waitFor(() => expect(sheetText(sheet)).toContain('Épinards surgelés, 800 g : ça marche pareil.'))
     expect(sheetText(sheet)).not.toContain('allergies')
+    expect(sheetText(sheet)).not.toContain('placard')
     expect(await verifieAxe(container)).toEqual([])
     await user.click(within(sheet).getByRole('button', { name: 'D’accord' }))
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Surgelés' })).getByRole('checkbox', { name: 'Épinards surgelés' })).toHaveFocus())
@@ -89,6 +90,20 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     const [asked, accepted] = shop.writes.map((write) => write.key)
     expect(accepted).toMatch(/^"[\w-]+"$/)
     expect(accepted).not.toBe(asked)
+  })
+
+  it.each([
+    ['en quantité', { at_home: [quantity(3, 'piece')] }, 'C’est pour tout ce qu’il en faut : ce que tu en as déjà (3) reste au placard.'],
+    ['sans quantité comparable', { at_home_unknown: true }, 'C’est pour tout ce qu’il en faut : ce que tu en as déjà reste au placard.'],
+  ])('une ligne en partie chez soi (%s) : le remplaçant dit pourquoi il en faut plus que la ligne, et ce que devient ce qu’on a', async (_case, atHome, said) => {
+    const onion = line('Oignon', { line_key: 'food:oignon', to_buy: [quantity(3, 'piece')], ...atHome, needs: [need(1)], version: 2 })
+    const frozen: Proposal = { food_id: '00000000-0000-4000-a000-000000000002', name: 'Oignon surgelé', aisle: 'frozen', quantities: [quantity(6, 'piece')] }
+    fakeShopping(server, shoppingList({ produce: [onion] }), { proposals: { 'food:oignon': frozen } })
+    const { user, container } = await opens()
+    const sheet = await notFound(user, 'Oignon', 'Pas d’oignon\u202f?')
+    await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
+    await waitFor(() => expect(sheetText(sheet)).toContain(`Oignon surgelé, 6 : ça marche pareil. ${said}`))
+    expect(await verifieAxe(container)).toEqual([])
   })
 
   it('le foyer n’a pas dit ses allergies : le remplaçant le dit', async () => {
@@ -233,25 +248,25 @@ describe('« J’ai fini » (§ 9.5)', () => {
   const finish = () => screen.getByRole('button', { name: 'J’ai fini' })
 
   it.each([
-    ['plusieurs', [SPINACH, MILK, PAPER], 'Il en reste 2.'],
-    ['un seul', [NUTMEG, PASTA, PAPER], 'Il en reste 1\u202f: muscade.'],
-  ])('toujours actif, même s’il reste des articles (%s) : « On en fait quoi ? » et trois choix ; un article ajouté à la main ne compte pas', async (_case, lines, title) => {
+    ['plusieurs', [SPINACH, MILK, PAPER], 'Il en reste 2.', ['Je les ai déjà', 'Je repasserai', 'Enlève-les']],
+    ['un seul', [NUTMEG, PASTA, PAPER], 'Il en reste 1\u202f: muscade.', ['Je l’ai déjà', 'Je repasserai', 'On l’enlève']],
+  ])('toujours actif, même s’il reste des articles (%s) : « On en fait quoi ? » et trois choix ; un article ajouté à la main ne compte pas', async (_case, lines, title, choices) => {
     fakeShopping(server, shoppingList({ produce: lines }))
     const { user, container } = await opens()
     expect(finish()).toBeEnabled()
     await user.click(finish())
     const sheet = within(await screen.findByRole('dialog', { name: title }))
     expect(sheet.getByText('On en fait quoi ?')).toBeInTheDocument()
-    expect(sheet.getAllByRole('button').map((button) => button.textContent)).toEqual(['Je les ai déjà', 'Je repasserai', 'Enlève-les'])
+    expect(sheet.getAllByRole('button').map((button) => button.textContent)).toEqual(choices)
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('« Enlève-les » : la session les retire, la liste relue ne les montre plus, la session est relue ; « On peut cuisiner ! »', async () => {
+  it('« On l’enlève » (un seul article) : la session le retire, la liste relue ne le montre plus, la session est relue ; « On peut cuisiner ! »', async () => {
     const shop = fakeShopping(server, shoppingList({ produce: [MILK, PAPER], dry_savory: [PASTA] }))
     const { user, queryClient } = await opens()
     queryClient.setQueryData(sessionOptions(sessionId(1)).queryKey, session(1, { state: 'shopping' }))
     await user.click(finish())
-    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'Enlève-les' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'On l’enlève' }))
     await waitFor(() => expect(bubbleText()).toBe('On peut cuisiner !'))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Lait' })).toBeNull())
     expect(checkbox('Essuie-tout')).toBeInTheDocument()
@@ -381,7 +396,7 @@ describe('« J’ai fini » (§ 9.5)', () => {
     fakeShopping(server, shoppingList({ produce: [MILK] }), { cooking: [sessionId(1)] })
     const { user } = await opens()
     await user.click(finish())
-    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'Enlève-les' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'On l’enlève' }))
     await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'))
   })
 })

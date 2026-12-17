@@ -90,7 +90,7 @@ export const cooking = {
     to_store: 'À ranger',
   } satisfies Record<OpenState, string>,
   servings: parts,
-  sessionServings: (retained: number, target: number) => (retained < target ? `${parts(retained)} sur ${target}` : parts(target)),
+  sessionServings: (retained: number, target: number) => (retained < target ? `${parts(retained)} sur ${target}` : parts(retained)),
   more: (session: string) => `Plus d’actions pour la ${session.charAt(0).toLocaleLowerCase('fr')}${session.slice(1)}`,
   newSession: 'Nouvelle session',
   /** Le menu ouvert est celui du foyer, que l'autre a pu ouvrir : l'API ne dit pas qui, la phrase non plus. */
@@ -148,9 +148,9 @@ export const cooking = {
     ask: { strong: 'On cuisine quoi\u202f?', after: ' Combien de parts\u202f?' },
     label: 'Combien de parts\u202f?',
     other: 'Autre',
-    /** Proposé : le champ de « Autre », et ce qu'il refuse. */
+    /** Proposé : le champ de « Autre », et ce qu'il refuse (« 2,5 » comme « 41 »). */
     otherLabel: 'Combien de parts, de 1 à 40\u202f?',
-    outOfBounds: 'Entre 1 et 40 parts.',
+    refused: 'Un nombre entier de parts, de 1 à 40.',
     /** Proposé : le jour dit à Popote est passé quand la session s'ouvre. */
     pastDay: 'Ce jour est déjà passé\u202f: touche encore, je l’ouvre sans jour.',
     chosen: (count: number): Phrase => ({ strong: `${parts(count)}.`, after: ' Je te propose un menu, ou tu choisis\u202f?' }),

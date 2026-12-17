@@ -184,6 +184,7 @@ describe('l’écran Budget', () => {
       }),
     )
     expect(plain(topBlock().textContent)).toBe('Pour finir novembre299 €Soit 16 € par jour.')
+    expect(bubbleText()).toBe('299 € pour finir novembre. Dis-moi tes dépenses pour le foyer.')
     expect(screen.queryByText(/^Lu /)).toBeNull()
     expect(screen.queryByRole('button', { name: /Actualiser/ })).toBeNull()
   })
@@ -221,6 +222,30 @@ describe('l’écran Budget', () => {
     )
     expect(plain(topBlock().textContent)).toBe('Le budget commence le 1er décembreD’ici là, je range vos opérations.Lu à 21 h')
     expect(screen.queryByRole('region', { name: 'Les virements' })).toBeNull()
+  })
+
+  it('avant le début, sans banque : rien ne promet de ranger des opérations, les dépenses se disent à Popote', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        bank: { ...base.bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+        to_finish: { ...base.to_finish!, mode: 'not_started', state: 'ok', starts_on: '2026-12-01', amount: null, per_day: null, balance: null, read_at: null, read_state: 'none' },
+        tile: { state: 'not_started', starts_on: '2026-12-01' },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe('Le budget commence le 1er décembreD’ici là, dites-moi vos dépenses pour le foyer.')
+    expect(bubbleText()).toBe('Dis-moi tes dépenses pour le foyer : je tiens les comptes.')
+  })
+
+  it('sans banque, un manque : la bulle le dit sans « Tout est rangé »', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        bank: { ...base.bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+        to_finish: { ...base.to_finish!, state: 'negative', amount: euros(-4_200), per_day: null, read_at: null, read_state: 'none', balance: null, balance_kind: null },
+      }),
+    )
+    expect(bubbleText()).toBe('Il manque 42 € pour finir novembre. Dis-moi tes dépenses pour le foyer.')
   })
 
   it('avant le début, le jour de préparation : les premiers virements et le rattrapage qu’ils comprennent', async () => {
@@ -267,6 +292,31 @@ describe('l’écran Budget', () => {
     expect(block.querySelector('h2 strong')!.textContent).toMatch(/^Il manque 42/)
     expect(block.className).toContain('bg-tomate-pale')
     expect(plain(block.textContent)).not.toContain('par jour')
+  })
+
+  it('sans banque, avant les virements : le solde ne contient pas ce qui est à garder, la phrase ne dit pas « dont »', async () => {
+    const base = budgetState()
+    const loyer = { charge_id: '00000000-0000-4000-8000-0000000000f5', label: 'Loyer', due_month: '2026-11', amount: euros(145_099) }
+    await shows(
+      budgetState({
+        to_finish: {
+          ...base.to_finish!,
+          state: 'negative',
+          note: 'awaiting_both_transfers',
+          amount: euros(-145_100),
+          per_day: null,
+          balance: euros(153_605),
+          balance_kind: 'estimated',
+          reserved: { total: euros(145_099), items: [loyer] },
+          cushion: euros(153_605),
+          read_at: null,
+          read_state: 'none',
+        },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe(
+      'Il manque 1 451 € pour finir novembre.Sur le compte : 1 536,05 €, pas assez pour 1 450,99 € gardés pour « Loyer » et 1 536,05 € gardés en coussin. Il manque vos deux virements de novembre.',
+    )
   })
 
   it('écrit les sommes mises de côté, sans les additionner', async () => {

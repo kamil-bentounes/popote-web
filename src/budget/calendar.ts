@@ -53,10 +53,15 @@ export const formatWeekdayMonth = (day: string): string => withFirst(weekdayMont
 /** « dimanche » : le jour de la semaine seul. */
 export const formatWeekdayName = (day: string): string => weekdayNameFormat.format(civilDay(day))
 
-/** Le jour d'une opération ; son mois aussi, quand elle compte dans un autre mois que le sien (spec du monde Budget, § 10). */
-export function formatOperationDay(date: string, countedMonth: string | null | undefined): string {
+/**
+ * Le jour d'une opération ; son mois aussi, quand elle compte dans un autre mois que le sien (spec du monde Budget, § 10) ou qu'elle
+ * n'est pas du mois du budget (`shownMonth`, inconnu quand l'état du budget n'a pas pu être lu) : une liste qui couvre deux mois ne
+ * met pas deux « dimanche 6 » côte à côte.
+ */
+export function formatOperationDay(date: string, countedMonth: string | null | undefined, shownMonth: string | undefined): string {
   const ownMonth = date.slice(0, 7)
-  return (countedMonth ?? ownMonth) === ownMonth ? formatWeekday(date) : formatWeekdayMonth(date)
+  const counted = countedMonth ?? ownMonth
+  return ownMonth === counted && ownMonth === (shownMonth ?? counted) ? formatWeekday(date) : formatWeekdayMonth(date)
 }
 
 /** Les jours du calendrier de `from` à `to` : 1 pour le lendemain, d'un mois ou d'une année à l'autre. */
@@ -127,9 +132,10 @@ export function formatInstantDay(instant: string): string {
 /** L'heure d'un instant, à Paris : 21 pour 21 h 07. */
 export const parisHour = (instant: string): number => Number(parisParts(instant).parts.hour)
 
-/** Le jour du mois d'un instant, à Paris : « Chiffres lus le 30 à 21 h ». */
-export function parisDayOfMonth(instant: string): number {
-  const date = new Date(instant)
-  if (Number.isNaN(date.getTime())) throw new RangeError(`Instant invalide : ${instant}`)
-  return Number(parisFormat.formatToParts(date).find((part) => part.type === 'day')?.value)
+/** Le jour d'un instant, à Paris : « 30 » dans `month`, « 17 octobre » hors de lui (« Chiffres lus le 30 à 21 h »). */
+export function formatParisDayIn(instant: string, month: string): string {
+  const day = parisDay(instant)
+  if (day.slice(0, 7) !== month) return formatFirstDay(day)
+  const number = dayOfMonth(day)
+  return number === 1 ? '1er' : String(number)
 }

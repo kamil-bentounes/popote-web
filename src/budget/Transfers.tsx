@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
+import { isJointConnected, type BudgetState, type BudgetTransfer } from '../api/ressources/budget'
 import { budget as texts } from '../textes/budget'
 import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
@@ -31,7 +31,13 @@ export function Transfers({ state }: { state: BudgetState }) {
       </h2>
       <ul className="grid grid-flow-col auto-cols-fr divide-x-[3px] divide-encre">
         {list.map((transfer) => (
-          <TransferRow key={transfer.id ?? `${transfer.month}-${transfer.person.is_me ? 'me' : 'partner'}`} transfer={transfer} taken={taken} currentMonth={state.month} />
+          <TransferRow
+            key={transfer.id ?? `${transfer.month}-${transfer.person.is_me ? 'me' : 'partner'}`}
+            transfer={transfer}
+            taken={taken}
+            currentMonth={state.month}
+            withBank={isJointConnected(state.bank)}
+          />
         ))}
       </ul>
       {[...shortfalls].map(([key, { month, label, amount }]) => (
@@ -43,7 +49,17 @@ export function Transfers({ state }: { state: BudgetState }) {
   )
 }
 
-function TransferRow({ transfer, taken, currentMonth }: { transfer: BudgetTransfer; taken: readonly (number | null)[]; currentMonth: string }) {
+function TransferRow({
+  transfer,
+  taken,
+  currentMonth,
+  withBank,
+}: {
+  transfer: BudgetTransfer
+  taken: readonly (number | null)[]
+  currentMonth: string
+  withBank: boolean
+}) {
   const name = nameOf(transfer.person)
   return (
     // Le focus y revient après « C'est fait », « Pas encore fait », « Lui rappeler » (spec du monde Budget, § 18).
@@ -52,7 +68,7 @@ function TransferRow({ transfer, taken, currentMonth }: { transfer: BudgetTransf
       <div className="min-w-0 flex-auto">
         <p className="text-pastille texte-doux">{label(transfer, name, currentMonth)}</p>
         <p className="titre text-titre-s leading-tight">{formatAmount(transfer.amount.amount_cents)}</p>
-        <TransferStatus transfer={transfer} />
+        <TransferStatus transfer={transfer} withBank={withBank} />
       </div>
     </li>
   )
@@ -66,7 +82,7 @@ function label(transfer: BudgetTransfer, name: string, currentMonth: string): st
   return transfer.forecast ? `${written}, ${texts.transfers.forecast}` : written
 }
 
-function TransferStatus({ transfer }: { transfer: BudgetTransfer }) {
+function TransferStatus({ transfer, withBank }: { transfer: BudgetTransfer; withBank: boolean }) {
   switch (transfer.state) {
     case 'received':
       return (
@@ -80,6 +96,7 @@ function TransferStatus({ transfer }: { transfer: BudgetTransfer }) {
     case 'partly_received':
       return <p className="text-pastille">{texts.transfers.partlyReceived(formatAmount(transfer.received.amount_cents), formatAmount(transfer.amount.amount_cents))}</p>
     case 'announced':
+      if (!withBank) return <p className="text-pastille">{texts.transfers.paid}</p>
       return (
         <p className="text-pastille">
           {transfer.person.is_me && transfer.announced_source !== null && transfer.announced_source !== 'declared'

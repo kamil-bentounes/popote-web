@@ -1,3 +1,4 @@
+import type { Arrival } from '../cooking/useKitchenGestures'
 import type { Phrase } from './budget'
 import { formatDuration } from '../recipes/format'
 import { lowerFirst } from '../shopping/written'
@@ -258,7 +259,10 @@ export const kitchen = {
     /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
     gone: { strong: 'C’est noté\u202f:', after: ' je refais le plan sans toi.' } satisfies Phrase,
     /** Proposé : la spec ne dit que la phrase de ceux qui restent (« Léa est là ! Je lui donne la sauce. »). */
-    back: { strong: 'Te revoilà\u202f!', after: ' Je refais le plan avec toi.' } satisfies Phrase,
+    back: {
+      first: { strong: 'Te voilà\u202f!', after: ' Je refais le plan avec toi.' },
+      again: { strong: 'Te revoilà\u202f!', after: ' Je refais le plan avec toi.' },
+    } satisfies Record<Arrival, Phrase>,
     nobodyLeft: { strong: 'Plus personne en cuisine\u202f:', after: ' je mets en pause.' } satisfies Phrase,
     /** Proposé : ce qui attend l'appareil se dit sous la bulle, sur chaque téléphone (`applianceOut`). */
     outage: (code: string): Phrase => ({ strong: 'C’est noté\u202f:', after: ` je refais le plan sans ${applianceName(code).the}.` }),
@@ -307,7 +311,10 @@ export const kitchen = {
     /** Après plus de 24 heures. */
     long: { strong: 'On reprend, ou on arrête\u202f?' } satisfies Phrase,
     /** Proposé : « Je suis là ! » pendant la pause, qui ne la reprend pas ; la spec ne dit que l'arrivée en cuisine. */
-    back: { strong: 'Te revoilà\u202f!', after: ' On reprend quand tu veux.' } satisfies Phrase,
+    back: {
+      first: { strong: 'Te voilà\u202f!', after: ' On reprend quand tu veux.' },
+      again: { strong: 'Te revoilà\u202f!', after: ' On reprend quand tu veux.' },
+    } satisfies Record<Arrival, Phrase>,
     resume: 'Reprendre',
   },
   /** « Arrêter la session » et « Terminer quand même » (§ 11.6), recette par recette. */
@@ -329,6 +336,8 @@ export const kitchen = {
   /** Ce que la session a pris au placard (§ 12.4) ; le rangement la reprend telle quelle. */
   pantry: {
     intro: 'Je retire du placard ce que la session a pris.',
+    /** Proposé : « Ne touche pas au placard » coché, la carte dit ce qui se passe (§ 12.4 « laisse tout tel quel »). */
+    untouchedIntro: 'Je laisse le placard tel quel.',
     see: 'Voir',
     line: (label: string, before: string, after: string) => `${label}\u202f: ${before}, il en reste ${after}`,
     /** Proposé : la spec dit « toucher une ligne corrige ce qui reste », sans dire comment. */

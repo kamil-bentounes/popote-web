@@ -13,6 +13,8 @@ const partsInWords = (count: number) => (count === 1 ? 'Une part' : `${count} pa
 const days = (count: number) => `${count} ${isOne(count) ? 'jour' : 'jours'}`
 /** Les symboles de mesure, qui ne prennent jamais de « s ». */
 const SYMBOLS = new Set(['g', 'kg', 'mg', 'l', 'dl', 'cl', 'ml'])
+/** L'unité des pièces de l'API (« 2 u » d'œufs) : le nombre se dit seul. */
+const PIECE = 'u'
 
 export type Place = 'fridge' | 'freezer' | 'pantry'
 
@@ -31,8 +33,14 @@ export const fridge = {
   /** Ce que dit la porte, pour un lecteur d'écran : la porte dessinée est muette (proposé). */
   doorSays: (word: string) => `Sur la porte\u202f: ${word}`,
   seeWeek: 'Voir la semaine',
-  /** « 4 pots », « 1,5 pot », « 200 g » : une unité d'un mot s'accorde à sa quantité ; un symbole, ou une unité de plusieurs mots, non. */
-  unit: (amount: number, unit: string) => (isOne(amount) || SYMBOLS.has(unit.toLowerCase()) || !/^\p{L}+$/u.test(unit) ? unit : pluralOf(unit)),
+  /**
+   * « 4 pots », « 1,5 pot », « 200 g » : une unité d'un mot s'accorde à sa quantité ; un symbole, ou une unité de plusieurs mots, non.
+   * Nulle pour les pièces : « Œuf 2 ».
+   */
+  unit: (amount: number, unit: string): string | null => {
+    if (unit.toLowerCase() === PIECE) return null
+    return isOne(amount) || SYMBOLS.has(unit.toLowerCase()) || !/^\p{L}+$/u.test(unit) ? unit : pluralOf(unit)
+  },
   toCheck: 'à vérifier',
 
   door: {
@@ -59,6 +67,8 @@ export const fridge = {
   /** Une carte de plat : « 4 parts », puis ses étiquettes « 1 à jeter », « 2 à sortir mardi soir ». */
   card: {
     portions: parts,
+    /** Un plat qui n'a plus que des parts à jeter : son compte le dit, une fois. */
+    allToDiscard: (count: number) => `${parts(count)} à jeter`,
     toDiscard: (count: number) => `${count} à jeter`,
     toTakeOut: (count: number, when: string) => `${count} à sortir ${when}`,
   },
@@ -138,11 +148,15 @@ export const fridge = {
     askRelease: (count: number, fromMeals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire ${fromMeals}\u202f?`,
     /**
      * Un repas quitté, dit pour qui il était (§ 9 de la spec Semaine) : « de mardi soir » (le mien), « du mardi soir de Léa » ;
-     * « de votre mardi soir » quand il était aussi le mien (proposé).
+     * « de votre mardi soir » quand il était aussi le mien (proposé). Hier, aujourd'hui et demain se disent comme les jetons des
+     * parts (`relative`) : « de ce soir », « du repas de ce soir de Léa », « de votre repas de demain soir » (proposé).
      */
-    fromMeal: (moment: string, others: readonly string[], mine: boolean) => {
-      if (others.length === 0) return `de ${moment}`
-      return mine ? `de votre ${moment}` : `du ${moment} ${of(names.format(others))}`
+    fromMeal: (moment: string, relative: boolean, others: readonly string[], mine: boolean) => {
+      // « hier » s'élide, lui (`of` ne le fait jamais devant un « h ») : « d’hier soir ».
+      const ofMoment = moment.startsWith('hier') ? `d’${moment}` : `de ${moment}`
+      if (others.length === 0) return ofMoment
+      const meal = relative ? `repas ${ofMoment}` : moment
+      return mine ? `de votre ${meal}` : `du ${meal} ${of(names.format(others))}`
     },
     release: 'Oui',
     /** « Je l'ai mangée » d'une part liée à un repas passé pas noté : la question de la bulle (§ 4.4, règle 3). */

@@ -8,6 +8,7 @@ import { dishTags, productQuantity, productText, urgencyTone, urgencyWord } from
 // La couleur ne fait que confirmer le mot (§ 4.3) : rose pour « à jeter », jaune pour le dernier jour, lilas pour « à sortir ».
 const TONE = { discard: 'bg-rose-pale', last_day: 'bg-jaune-pale' } as const
 const TAG_TONE = { discard: 'bg-rose-pale', take_out: 'bg-lilas-pale' } as const
+const PILL = 'rounded-pastille px-1.5 text-encre box-decoration-clone'
 
 /** Les cartes d'un coin s'ouvrent sur la fiche du plat ; celle qui l'a ouverte reprend le focus quand la fiche se ferme. */
 export interface DishOpening {
@@ -24,7 +25,10 @@ export interface DishOpening {
  * vignette porte l'initiale.
  */
 function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: string; layout: 'tile' | 'row'; opening: DishOpening }) {
-  const urgency = urgencyWord(dish.urgency)
+  // `portions` ne compte que les parts encore bonnes : sans aucune, le plat dit une fois ce qu'il en reste, « 2 parts à jeter ».
+  const allToDiscard = dish.portions === 0
+  const count = allToDiscard ? texts.card.allToDiscard(dish.to_discard) : texts.card.portions(dish.portions)
+  const urgency = allToDiscard ? null : urgencyWord(dish.urgency)
   const tone = urgencyTone(dish.urgency)
   const tags = dishTags(dish, today)
   return (
@@ -39,7 +43,7 @@ function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: s
         data-focus-arrivee={opening.openedDishId === dish.dish_id || undefined}
         className="lien block rounded-champ border-[length:var(--trait-fin)] border-encre bg-papier p-0 text-encre no-underline shadow-[0_4px_0_var(--color-encre)]"
       >
-        <span className="sr-seul">{[dish.short_name, texts.card.portions(dish.portions), urgency, ...tags.map((tag) => tag.text)].join(', ')}</span>
+        <span className="sr-seul">{[dish.short_name, count, ...(urgency === null ? [] : [urgency]), ...tags.map((tag) => tag.text)].join(', ')}</span>
         <div aria-hidden="true" className={classes('flex', layout === 'tile' ? 'flex-col' : 'items-center gap-2.5 p-2')}>
           <span
             className={classes(
@@ -50,12 +54,20 @@ function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: s
             {dish.short_name.charAt(0)}
           </span>
           <span className={classes('flex min-w-0 flex-col gap-0.5 text-pastille font-extrabold text-gris', layout === 'tile' && 'px-2 pt-1 pb-2')}>
-            <span className="font-titre text-tampon text-encre wrap-break-word first-letter:uppercase">{dish.short_name}</span>
-            <span>{texts.card.portions(dish.portions)}</span>
+            <span className="font-titre text-tampon text-encre wrap-break-word hyphens-auto first-letter:uppercase">{dish.short_name}</span>
             {/* Une pastille qui passe à la ligne garde ses bords arrondis sur chaque ligne. */}
-            <span>
-              <span className={classes(tone !== null && `rounded-pastille px-1.5 text-encre box-decoration-clone ${TONE[tone]}`)}>{urgency}</span>
-            </span>
+            {allToDiscard ? (
+              <span>
+                <span className={classes(PILL, TONE.discard)}>{count}</span>
+              </span>
+            ) : (
+              <>
+                <span>{count}</span>
+                <span>
+                  <span className={classes(tone !== null && `${PILL} ${TONE[tone]}`)}>{urgency}</span>
+                </span>
+              </>
+            )}
             {tags.length > 0 && (
               <span className="flex flex-wrap gap-1">
                 {tags.map((tag) => (

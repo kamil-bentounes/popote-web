@@ -183,12 +183,12 @@ function Month({ seatId, wide }: { seatId: string; wide: boolean }) {
         {overview.latest_operations.length === 0 ? (
           <p className="text-note texte-doux">{operations.noOperation}</p>
         ) : wide ? (
-          <OperationsTable operations={overview.latest_operations} holder={holder} correctable={overview.owner.is_me} />
+          <OperationsTable operations={overview.latest_operations} month={overview.month} holder={holder} correctable={overview.owner.is_me} />
         ) : (
           <>
             <ul>
               {overview.latest_operations.map((operation) => (
-                <OperationLine key={operation.id} operation={operation} holder={holder} hint={hint} />
+                <OperationLine key={operation.id} operation={operation} month={overview.month} holder={holder} hint={hint} />
               ))}
             </ul>
             {hint !== undefined && <CorrectHint id={hint} />}
@@ -226,7 +226,17 @@ function Themes({ themes, catalog }: { themes: PersonalOverview['themes']; catal
  * Une opération, en lecture : le libellé de la banque tel quel (du texte, jamais du HTML), le montant signé, le jour, « estimé »,
  * l'étiquette et sa coche. Le rangement se fait dans « À ranger » (§ 8.1) : avec `hint`, l'étiquette y mène.
  */
-function OperationLine({ operation, holder, hint }: { operation: PersonalOperation; holder: string | null; hint: string | undefined }) {
+function OperationLine({
+  operation,
+  month,
+  holder,
+  hint,
+}: {
+  operation: PersonalOperation
+  month: string
+  holder: string | null
+  hint: string | undefined
+}) {
   return (
     <li className="flex gap-2 border-t-[2.5px] border-filet py-2.25 first:border-t-0">
       {holder !== null && <HolderAvatar holder={holder} />}
@@ -237,7 +247,7 @@ function OperationLine({ operation, holder, hint }: { operation: PersonalOperati
           <SignedAmount cents={Math.abs(operation.amount.amount_cents)} direction={operation.direction} />
         </div>{' '}
         <div className="mt-1.25 flex items-center gap-1.5">
-          <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
+          <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month, month)}</span>{' '}
           <OperationLabel operation={operation} hint={hint} holder={holder} />
         </div>
       </div>

@@ -116,9 +116,9 @@ const patch: MealPatch = {
   server_now: '2026-11-15T19:00:00Z',
 }
 
-const restored = (askDiscarded: boolean): LineRemoved => ({
+const restored = (askDiscarded: boolean, portion: Partial<NonNullable<LineRemoved['restored_portion']>> = {}): LineRemoved => ({
   removed: 'entry',
-  restored_portion: { portion_id: PART, dish_id: LASAGNES, version: 5 },
+  restored_portion: { portion_id: PART, dish_id: LASAGNES, version: 5, taken_out: false, due_on: '2026-11-17', ...portion },
   ask_discarded: askDiscarded,
   lost_meals: [],
   patch,
@@ -673,8 +673,30 @@ describe('La feuille d’une ligne', () => {
 
     await tap(user, sheet, texts.day.line.remove)
 
-    const said = await screen.findByText(plain(texts.day.restored('lasagnes', null).strong))
+    const said = await screen.findByText(plain(texts.day.removed('lasagnes').strong))
     expect(plain(said.closest('p')?.textContent ?? null)).toBe('Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre.')
+  })
+
+  // Spec § 6.1 : une part du congélateur mangée en plus revient sortie, avec sa date, jamais au congélateur.
+  it.each([
+    { dueOn: '2026-11-16', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger d’ici demain.' },
+    { dueOn: '2026-11-15', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger aujourd’hui.' },
+    { dueOn: '2026-11-14', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie.' },
+    {
+      dueOn: '2026-11-16',
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }],
+      sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger d’ici demain.',
+    },
+  ])('« Retirer » une part revenue sortie du congélateur le dit : « $sentence »', async ({ dueOn, lostMeals, sentence }) => {
+    const out = { ...restored(false, { taken_out: true, due_on: dueOn }), lost_meals: lostMeals }
+    dayApi({ days: { [SAM]: [dayRead(), withoutLunch] }, remove: () => HttpResponse.json(out) })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'lasagnes')
+
+    await tap(user, sheet, texts.day.line.remove)
+
+    const said = await screen.findByText(plain(texts.day.removed('lasagnes').strong))
+    expect(plain(said.closest('p')?.textContent ?? null)).toBe(sentence)
   })
 
   it('ce que Popote a dit d’une écriture reste au jour où elle a eu lieu : « Léa » l’efface', async () => {
@@ -682,12 +704,12 @@ describe('La feuille d’une ligne', () => {
     const { user } = await opens()
     const sheet = await openLine(user, 'lasagnes')
     await tap(user, sheet, texts.day.line.remove)
-    expect(await screen.findByText(plain(texts.day.restored('lasagnes', null).strong))).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.removed('lasagnes').strong))).toBeVisible()
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true'))
-    expect(screen.queryByText(plain(texts.day.restored('lasagnes', null).strong))).toBeNull()
+    expect(screen.queryByText(plain(texts.day.removed('lasagnes').strong))).toBeNull()
   })
 
   it('une ligne retirée part de la journée sans attendre sa relecture, et le focus va au bloc qui la portait', async () => {
@@ -966,7 +988,8 @@ describe('Ce que le jour offre encore', () => {
 
     await user.click(within(dinner).getByRole('button', { name: texts.day.line.remove }))
 
-    expect(await screen.findByText(plain(texts.day.removed(texts.slot.nothing_eaten).strong))).toBeVisible()
+    // « Retiré : rien. » se lirait « rien n'a été retiré »
+    expect(await screen.findByText('Le soir n’est plus noté.')).toBeVisible()
     const [sent] = cancellations as [Sent]
     expect(sent.url).toBe(`${API}/me/meal-entries/${NOTHING}/cancellations`)
     expect(sent.body).toEqual({ entry_version: 2 })

@@ -247,7 +247,7 @@ function Rejoindre({ lien }: { lien: LienValable }) {
     >
       <form noValidate onSubmit={rejoins} className="flex flex-col gap-2.5 pt-2 min-[900px]:pt-0">
         <Enter rang={1}>
-          <h1 className="titre text-center text-titre-l">{textes.salut(invitation.invited_first_name)}</h1>
+          <h1 className="titre text-center text-titre-l break-words">{textes.salut(invitation.invited_first_name)}</h1>
         </Enter>
         {hote && (
           <Enter rang={2}>

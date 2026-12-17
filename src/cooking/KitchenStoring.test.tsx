@@ -467,6 +467,24 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     await waitFor(() => expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [], touch_pantry: false }))
   })
 
+  it('« Ne touche pas au placard » : la carte dit qu’elle laisse tout, et le lecteur d’écran l’entend', async () => {
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const { user } = open([LASAGNES_4], { pantry: { items: [onions], uncountable: 0 } })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    expect(within(card).getAllByRole('status').map((status) => status.textContent)).toContain('Je retire du placard ce que la session a pris.')
+
+    await user.click(within(card).getByRole('switch', { name: 'Ne touche pas au placard' }))
+
+    expect(card).toHaveAccessibleName('Je laisse le placard tel quel.')
+    expect(within(card).getAllByRole('status').map((status) => status.textContent)).toContain('Je laisse le placard tel quel.')
+    expect(within(card).queryByText('Je retire du placard ce que la session a pris.')).not.toBeInTheDocument()
+
+    await user.click(within(card).getByRole('switch', { name: 'Ne touche pas au placard' }))
+
+    expect(card).toHaveAccessibleName('Je retire du placard ce que la session a pris.')
+  })
+
   it('une ligne du placard corrigée part avec les barquettes', async () => {
     const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
     const pantry = { items: [onions], uncountable: 1 }

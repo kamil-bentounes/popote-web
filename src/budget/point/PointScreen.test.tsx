@@ -117,6 +117,7 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
           amount: current.shortfall,
           choice,
           decided_by: SAM_PERSON,
+          effective_month: null,
           proposal_id: choice === 'pay_more' ? PROPOSAL_ID : null,
           proposal_state: choice === 'pay_more' ? 'open' : null,
         },
@@ -384,7 +385,7 @@ describe('le point du mois', () => {
 
     it('le point a changé entre-temps (Léa propose de verser plus) : rien n’est noté, l’écran relu montre sa proposition', async () => {
       const { api, user } = await opens({ point: shortfallReview() })
-      api.point = shortfallReview({ version: 4, decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, proposal_id: PROPOSAL_ID, proposal_state: 'open' } })
+      api.point = shortfallReview({ version: 4, decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, effective_month: null, proposal_id: PROPOSAL_ID, proposal_state: 'open' } })
       await user.click(choice('Prendre sur le coussin'))
       await user.click(bottom())
       await waitFor(() => expect(bubbleText()).toBe('Léa propose : verser les 48 € de plus de novembre. Toi 32 €, Léa 17 €. D’accord ?'))
@@ -393,12 +394,30 @@ describe('le point du mois', () => {
       expect(screen.queryByRole('button', { name: /Choisis|C’est noté/ })).toBeNull()
     })
 
+    it('Léa a validé le point entre-temps (409) : la ligne dit qu’elle a rangé novembre, et le focus va à la bulle relue', async () => {
+      const { api, user } = await opens({ point: shortfallReview() })
+      api.point = shortfallReview({
+        state: 'done',
+        version: 5,
+        validated_at: '2026-12-01T08:00:00Z',
+        validated_by: LEA_PERSON,
+        decision: { amount: euros(4_800), choice: 'cover_from_cushion', decided_by: LEA_PERSON, effective_month: null, proposal_id: null, proposal_state: null },
+      })
+      await user.click(choice('Verser plus'))
+      await user.click(bottom())
+      await waitFor(() => expect(writeLine()).toBe('Léa a déjà rangé novembre.'))
+      expect(bubbleText()).toMatch(/^Novembre est rangé !/)
+      expect(document.activeElement).toBe(bubbleRegion())
+      expect(api.sent).toHaveLength(1)
+      expect(choices()).toBeNull()
+    })
+
     it('Sam lit le refus de Léa pour « Verser plus »', async () => {
       await opens({
         point: shortfallReview({
           state: 'done',
           version: 6,
-          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: SAM_PERSON, proposal_id: PROPOSAL_ID, proposal_state: 'refused' },
+          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: SAM_PERSON, effective_month: null, proposal_id: PROPOSAL_ID, proposal_state: 'refused' },
         }),
       })
       expect(bubbleText()).toBe('Léa a dit non pour les 48 € de novembre.')
@@ -410,7 +429,7 @@ describe('le point du mois', () => {
         point: shortfallReview({
           state: 'done',
           version: 5,
-          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, proposal_id: PROPOSAL_ID, proposal_state: 'open' },
+          decision: { amount: euros(4_800), choice: 'pay_more', decided_by: LEA_PERSON, effective_month: null, proposal_id: PROPOSAL_ID, proposal_state: 'open' },
         }),
       })
       await user.click(screen.getByRole('button', { name: 'D’accord' }))
@@ -538,6 +557,21 @@ describe('le point du mois', () => {
     expect(textOf('2 opérations à ranger d’abord. Voir')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Voir' }).getAttribute('href')).toBe('/budget/operations')
     expect(screen.queryByRole('button', { name: /Proposer|Choisis|C’est noté/ })).toBeNull()
+  })
+
+  it('une rentrée nette rangée « Autre » a sa ligne sous les charges fixes : le reste dit d’où il vient', async () => {
+    await opens({ point: review({ other: euros(-6_922) }) })
+    expect(within(postsList()).getAllByRole('listitem').map((item) => plain(item.textContent)).at(-1)).toBe('Autres rentrées +69,22 €')
+  })
+
+  it('« Autre » en dépenses nettes : sa ligne dit le montant dépensé', async () => {
+    await opens({ point: review({ other: euros(4_510) }) })
+    expect(within(postsList()).getAllByRole('listitem').map((item) => plain(item.textContent)).at(-1)).toBe('Autres dépenses 45,10 €')
+  })
+
+  it('le compte lu pour la dernière fois un mois plus tôt : « Chiffres lus le 17 octobre à 11 h 41 »', async () => {
+    await opens({ point: review({ figures_read_at: '2026-10-17T09:41:00Z', figures_outdated: true }) })
+    expect(textOf('Chiffres lus le 17 octobre à 11 h 41 Actualiser')).toBeTruthy()
   })
 
   it('le compte n’a pas été lu depuis la fin du mois : « Chiffres lus le 30 à 21 h » et « Actualiser » relit la banque, puis le point', async () => {

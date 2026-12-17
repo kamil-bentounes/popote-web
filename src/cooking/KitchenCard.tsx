@@ -12,7 +12,7 @@ import { Badge } from '../ui/Badge'
 import { classes } from '../ui/classes'
 import { Horloge } from '../ui/icones'
 import { gestureOf, titleIn } from './kitchenPhrases'
-import { foodName, namedOrAll } from './kitchenVoice'
+import { namedOrAll } from './kitchenVoice'
 
 type SessionRecipe = CookingSession['recipes'][number]
 
@@ -149,7 +149,7 @@ function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: rea
       {lines.map((line, index) => (
         // Les lignes d'une recette ne se réordonnent jamais : leur place les nomme.
         <li key={index} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
-          <span className="min-w-0 break-words">{line.food === null ? line.text : planTexts.timeline.capitalized(foodName(line.food))}</span>
+          <span className="min-w-0 break-words">{line.food === null ? line.text : planTexts.timeline.capitalized(line.food.everyday_name)}</span>
           {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
         </li>
       ))}

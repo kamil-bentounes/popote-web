@@ -370,7 +370,7 @@ test('11. « J’ai fini » puis « Je repasserai » : la session est prête, le
   expect(unexpected).toEqual([])
 })
 
-test('11. « J’ai fini » avec un article mineur non pris, puis « Enlève-les » : il quitte la liste, la session est prête', async ({
+test('11. « J’ai fini » avec un article mineur non pris, puis « On l’enlève » : il quitte la liste, la session est prête', async ({
   page,
 }) => {
   const unexpected: string[] = []
@@ -379,7 +379,7 @@ test('11. « J’ai fini » avec un article mineur non pris, puis « Enlève-les
   await page.goto('/courses')
 
   await check(page, 'Épinards', 'Courge butternut', 'Pois chiches')
-  await finish(page, 'Il en reste 1 : muscade.', 'Enlève-les')
+  await finish(page, 'Il en reste 1 : muscade.', 'On l’enlève')
   await expect(bubbleSaying(page, 'On peut cuisiner !')).toHaveText('On peut cuisiner !')
   await expect(box(page, 'Muscade')).toHaveCount(0)
   await expectSessionState(page, 'Prête')

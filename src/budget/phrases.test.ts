@@ -239,7 +239,7 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
 
 describe('la tuile Budget (spec § 13)', () => {
   it.each<[BudgetState['tile'], string]>([
-    [{ state: 'not_set' }, 'À régler ensemble'],
+    [{ state: 'not_set' }, 'À régler'],
     [{ state: 'paused' }, 'En pause'],
     [{ state: 'bank_access', reason: 'renew' }, 'Banque à renouveler'],
     [{ state: 'bank_access', reason: 'stopped' }, 'Banque à renouveler'],

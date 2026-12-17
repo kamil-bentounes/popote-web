@@ -92,6 +92,8 @@ export const budget = {
       after: ` À toi\u202f: ${amount} à verser.`,
     }),
     transferAnnounced: { strong: 'Merci\u202f!', after: ' Je regarde ce soir s’il est arrivé.' },
+    /** Sans banque, « C'est fait » tient lieu de reçu (§ 3) : aucune lecture à promettre. Proposée. */
+    transferAnnouncedWithoutBank: { strong: 'Merci\u202f!', after: ' Je le compte comme versé.' },
     transferReceivedOtherPending: (amount: string, partner: string): Phrase => ({
       strong: `${amount} bien reçus.`,
       after: ` ${partner} n’a pas encore versé.`,
@@ -128,6 +130,10 @@ export const budget = {
     refuse: 'Non',
     allSortedRemaining: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` ${amount} pour finir ${month}.` }),
     allSortedShortfall: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` Il manque ${amount} pour finir ${month}.` }),
+    /** Sans banque, rien ne se range : les dépenses se disent à Popote (§ 3). Proposées. */
+    withoutBank: { strong: 'Dis-moi tes dépenses pour le foyer\u202f:', after: ' je tiens les comptes.' },
+    withoutBankRemaining: (amount: string, month: string): Phrase => ({ strong: `${amount} pour finir ${month}.`, after: ' Dis-moi tes dépenses pour le foyer.' }),
+    withoutBankShortfall: (amount: string, month: string): Phrase => ({ strong: `Il manque ${amount} pour finir ${month}.`, after: ' Dis-moi tes dépenses pour le foyer.' }),
   },
 
   top: {
@@ -146,8 +152,15 @@ export const budget = {
     chargesCovered: 'Vos charges sont couvertes.',
     startsOn: (day: string) => `Le budget commence le ${day}`,
     beforeStart: 'D’ici là, je range vos opérations.',
+    /** Proposée : sans banque, aucune opération à ranger (§ 3). */
+    beforeStartWithoutBank: 'D’ici là, dites-moi vos dépenses pour le foyer.',
     /** « Sur le compte : 379,30 €, dont 80 € gardés pour « Copropriété » et 60 € à décider. » ; `parts` est déjà une liste écrite. */
     balance: (amount: string, parts: string | null) => (parts === null ? `Sur le compte\u202f: ${amount}.` : `Sur le compte\u202f: ${amount}, dont ${parts}.`),
+    /**
+     * Hors spec : quand il manque de quoi finir le mois, les sommes à garder dépassent ce qui est sur le compte (sans banque, avant
+     * les virements, il n'y a que le coussin) ; « dont » dirait qu'elles y sont.
+     */
+    balanceShort: (amount: string, parts: string) => `Sur le compte\u202f: ${amount}, pas assez pour ${parts}.`,
     keptFor: (amount: string, label: string) => `${amount} gardés pour «\u202f${label}\u202f»`,
     cushion: (amount: string) => `${amount} gardés en coussin`,
     toDecide: (amount: string) => `${amount} à décider`,
@@ -177,6 +190,8 @@ export const budget = {
     toPay: 'À verser',
     announced: 'Annoncé',
     announcedSeenOnPersonal: 'Annoncé, vu sur ton compte perso',
+    /** Sans banque, un virement annoncé tient lieu de reçu (§ 3). Proposé. */
+    paid: 'Versé',
     received: 'Reçu',
     receivedOn: (day: number) => `Reçu le ${day === 1 ? '1er' : day}`,
     partlyReceived: (received: string, expected: string) => `Reçu ${received} sur ${expected}`,
@@ -203,7 +218,8 @@ export const budget = {
   },
 
   tile: {
-    notSet: 'À régler ensemble',
+    /** « ensemble » parlait d'un autre au foyer d'une seule personne, que rien ne distingue ici : un texte qui vaut pour les deux. */
+    notSet: 'À régler',
     paused: 'En pause',
     bankAccess: 'Banque à renouveler',
     shareToConfirm: 'Ta part à confirmer',

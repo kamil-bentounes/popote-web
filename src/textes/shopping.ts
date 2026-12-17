@@ -166,6 +166,12 @@ export const shopping = {
     later: 'Je repasserai',
     without: 'On fait sans',
     proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`}\u202f: ça marche pareil.`,
+    /**
+     * § 9.4 : le remplaçant prend tout le besoin de la recette, pas seulement ce que la ligne achetait ; ce que le placard a de l'aliment
+     * remplacé y reste. Sans cette phrase, « Oignon surgelé, 6 » pour une ligne « Oignon 3 · tu en as 3 » semble oublier les 3.
+     */
+    keptAtHome: (quantity: string | null) =>
+      `C’est pour tout ce qu’il en faut\u202f: ce que tu en as déjà${quantity === null ? '' : ` (${quantity})`} reste au placard.`,
     accept: 'D’accord',
     noProposal: 'Je n’ai pas de remplaçant sûr.',
     /** Proposé : la question au modèle n'a pas abouti (réseau, refus) ; rien n'a été écrit. */
@@ -173,7 +179,10 @@ export const shopping = {
     allergiesUnknown,
   },
 
-  /** § 9.5 : « J'ai fini », toujours actif. « Il en reste 1 : muscade. » sans l'article du nom (la liste ne le donne pas). */
+  /**
+   * § 9.5 : « J'ai fini », toujours actif. « Il en reste 1 : muscade. » sans l'article du nom (la liste ne le donne pas) ; pour la
+   * même raison, un seul article se dit par « l' », qui vaut au masculin comme au féminin.
+   */
   finish: {
     open: 'J’ai fini',
     title: (names: string[]) => {
@@ -181,9 +190,9 @@ export const shopping = {
       return names.length === 1 && only !== undefined ? `Il en reste 1\u202f: ${lowerFirst(only)}.` : `Il en reste ${names.length}.`
     },
     question: 'On en fait quoi\u202f?',
-    haveThem: 'Je les ai déjà',
+    haveThem: (count: number) => (count === 1 ? 'Je l’ai déjà' : 'Je les ai déjà'),
     keepThem: 'Je repasserai',
-    remove: 'Enlève-les',
+    remove: (count: number) => (count === 1 ? 'On l’enlève' : 'Enlève-les'),
   },
 
   /** § 9.3 : retirer un ingrédient qui compte demande pour ses recettes. « cette recette » (titre inconnu) est proposé. */

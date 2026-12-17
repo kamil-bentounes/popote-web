@@ -112,6 +112,7 @@ const rice = (overrides: Partial<ShoppingLine>): ShoppingLine => ({
   name: 'Riz',
   state: 'to_buy',
   to_buy: [{ amount: 300, unit: 'g' }],
+  needed: [{ amount: 300, unit: 'g' }],
   taken: null,
   at_home: [],
   at_home_unknown: false,
