@@ -42,7 +42,7 @@ export const settings = {
     kitchen: (appliances: string, supplement: string) => `${appliances} · ${supplement}`,
     household: { two: 'Vous êtes deux', alone: 'Une place libre' },
     popote: {
-      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      remaining: (percent: number) => `Il reste ${count(percent)}\u202f%`,
       full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', global: 'Limite atteinte' },
       resting: 'Au repos',
     },
@@ -450,7 +450,7 @@ export const settings = {
       day: 'Aujourd’hui',
       month: 'Ce mois-ci',
       used: { day: 'Pris aujourd’hui', month: 'Pris ce mois-ci' },
-      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      remaining: (percent: number) => `Il reste ${count(percent)}\u202f%`,
       reached: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte' },
       dayBack: { open: (time: string) => `Ça repart à ${time}.`, full: (time: string) => `Je reviens à ${time}.` },
       monthBack: (day: number) => `Ça repart le ${day === 1 ? '1er' : day}.`,
