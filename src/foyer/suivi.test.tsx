@@ -182,6 +182,23 @@ describe('/foyer : le suivi relu', () => {
     await verifieAxe(container)
   })
 
+  it('l’arrivée fêtée, puis l’autre quitte le foyer : au retour sur l’écran, le foyer relu sans elle, la marmite ne la fête plus', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })
+    monte()
+    await titre()
+    releve.invitations = [invitation({ status: 'accepted', email: null })]
+    releve.foyer = foyerDe(SAM, LEA)
+    await avance(30_000)
+    await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleArrivee('Léa'))))
+    act(() => montre('hidden'))
+    releve.foyer = foyerDe(SAM)
+    await avance(31_000)
+    act(() => montre('visible'))
+    await waitFor(() => expect(screen.getByRole('button', { name: textes.inviter })).toBeInTheDocument())
+    expect(bulle()).toHaveTextContent(plain(textes.nEstPlusDansLeFoyer('Léa')))
+  })
+
   it('l’arrivée relevée, le focus sur le prénom de l’invitée : il y reste, la place devenue la sienne (clavier, lecteur d’écran)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })
