@@ -564,7 +564,7 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     await waitFor(() => expect(said()).toBe('Te revoilà ! Je refais le plan avec toi. Fin vers 12 h 30.'))
     // « Je suis là ! », qui avait le focus, a disparu : il va à la carte qui arrive, pas à `body`.
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
-    expect(api.arrivals).toEqual([{ cookId: MY_COOK, idempotencyKey: expect.any(String) }])
+    expect(api.arrivals).toEqual([{ idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
     await user.click(more())
     expect(await screen.findByRole('button', { name: 'Je m’en vais' })).toBeInTheDocument()
@@ -573,9 +573,9 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
   it('en pause, parti, « Je suis là ! » : l’arrivée ne reprend pas la pause, qui dit le retour et prend le focus', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ ...away, session_state: 'paused' }) },
-      onArrival: (cookId, change) => {
+      onArrival: (_, change) => {
         change('me', { my_cook_id: MY_COOK, my_absent_cook_id: null })
-        return HttpResponse.json({ cook_id: cookId, present: true, outcome: 'applied', state: 'paused' })
+        return HttpResponse.json({ cook_id: MY_COOK, present: true, outcome: 'applied', state: 'paused' })
       },
     })
     await user.click(await screen.findByRole('button', { name: 'Je suis là\u202f!' }))
@@ -592,15 +592,34 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     expect(api.resumptions).toEqual([])
   })
 
-  it('en cuisine, ou hors de l’équipage, « Je suis là ! » n’est pas offert', async () => {
-    const { unmount } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+  it('en cuisine, « Je suis là ! » n’est pas offert', async () => {
+    open({ screens: { me: kitchen({ current: card('c1') }) } })
     await gesture('Émince 3 oignons.')
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
-    unmount()
+  })
 
-    open({ screens: { me: kitchen({ my_cook_id: null }) } })
+  it('laissée hors de l’équipage dans « Qui cuisine ? », « Je suis là ! » me fait entrer : ma carte arrive', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ my_cook_id: null, others: [lea] }) },
+      onArrival: (_, change) => change('me', { my_cook_id: MY_COOK, current: card('c1'), finish_at: LATER }),
+    })
     expect(await screen.findByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
+    await user.click(button('Je suis là\u202f!'))
+
+    expect(await gesture('Émince 3 oignons.')).toBeInTheDocument()
+    expect(api.arrivals).toEqual([{ idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
+  })
+
+  it('une cuisine de quatre cuisiniers le dit, sans promettre qu’un nouvel essai passera', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ my_cook_id: null, others: [lea] }) },
+      onArrival: () => problem(409, 'equipage_complet'),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Je suis là\u202f!' }))
+
+    await waitFor(() => expect(said()).toBe('La cuisine est complète : quatre cuisiniers au plus.'))
+    expect(screen.getByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
   })
 
   it('une arrivée refusée ne change rien : la bulle le dit, et « Je suis là ! » reste offert', async () => {

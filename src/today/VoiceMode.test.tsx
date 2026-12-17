@@ -369,21 +369,29 @@ describe('le mode vocal', () => {
   })
 
   it('Popote au repos : « Je me repose », la limite relue, le micro ne se rouvre pas', async () => {
-    let limitReads = 0
+    // Popote se met au repos pendant la dictée : la limite le dit dès que la dictée a reçu son 409.
+    let resting = false
+    let readsAfterRest = 0
     server.use(
       http.get(`${API}/assistant/limite`, () => {
-        limitReads += 1
-        return HttpResponse.json(limitReads === 1 ? NORMAL : { ...NORMAL, available: false, mode: 'rest', cause: 'month' })
+        if (!resting) return HttpResponse.json(NORMAL)
+        readsAfterRest += 1
+        return HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'month' })
       }),
     )
-    assistant({ transcribe: () => HttpResponse.json(problem(409, 'popote_au_repos'), { status: 409, headers: PROBLEM }) })
+    assistant({
+      transcribe: () => {
+        resting = true
+        return HttpResponse.json(problem(409, 'popote_au_repos'), { status: 409, headers: PROBLEM })
+      },
+    })
     const { user, dialog } = await openVoice()
     await waitFor(() => expect(microphone.feed).not.toBeNull())
     await sentence()
     await waitFor(() => expect(status()).toContain(plain(texts.popote.resting.title)))
     expect(dialog).toHaveTextContent(plain(texts.popote.resting.later.strong))
     expect(potState()).toBe('sommeil')
-    expect(limitReads).toBeGreaterThan(1)
+    expect(readsAfterRest).toBeGreaterThan(0)
     const opened = microphone.opened
     await user.click(micButton())
     expect(microphone.opened).toBe(opened)

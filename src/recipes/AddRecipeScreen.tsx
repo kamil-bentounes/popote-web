@@ -42,7 +42,7 @@ export function AddRecipeScreen() {
   const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [given, setGiven] = useState<ReadingRequest['kind'] | null>(null)
-  const resting = usePopoteResting(true)
+  const resting = usePopoteResting()
 
   const read = (request: ReadingRequest) => {
     setOpened(null)
