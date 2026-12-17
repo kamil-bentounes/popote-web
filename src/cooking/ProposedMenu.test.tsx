@@ -258,6 +258,32 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
       await waitFor(() => expect(change(2)).toHaveFocus())
     })
 
+    it('« + » jusqu’à 20 parts : il se retire, le focus va au « − » de la carte, qui dit pourquoi', async () => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking: [proposal(0, [menuItem(1, 4), menuItem(2, 19)])] })
+      const { user } = mount(PROPOSED)
+
+      await user.click(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 2\u00a0»' }))
+
+      await waitFor(() => expect(fewer(2)).toHaveFocus())
+      expect(within(card(2)).getByText('20 parts au plus par recette.')).toBeVisible()
+      expect(fewer(2)).toHaveAccessibleDescription('20 parts au plus par recette.')
+      expect(within(card(1)).queryByText('20 parts au plus par recette.')).toBeNull()
+    })
+
+    it('« − » de la seule carte jusqu’à une part : il se retire, le focus va à son « + », qui dit pourquoi', async () => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking: [proposal(0, [menuItem(1, 2)])] })
+      const { user } = mount(PROPOSED)
+
+      await user.click(await screen.findByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
+
+      const more = screen.getByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' })
+      await waitFor(() => expect(more).toHaveFocus())
+      expect(within(card(1)).getByText('Je garde au moins une recette au menu.')).toBeVisible()
+      expect(more).toHaveAccessibleDescription('Je garde au moins une recette au menu.')
+    })
+
     it('posé ailleurs pendant la réponse, il y reste', async () => {
       const api = fakeCooking(server, [emptyMenu()], { recipes: [...RECIPES, householdRecipe(4)] })
       fakeMenuProposals(server, api, { ranking: [FIRST], replacements: [menuItem(4, 1, { code: 'quick', minutes: 15 })] })
@@ -310,6 +336,9 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     const { user } = mount(PROPOSED)
 
     expect(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 2\u00a0»' })).toBeDisabled()
+    expect(within(card(2)).getByText('20 parts au plus par recette.')).toBeVisible()
+    // Déjà au plafond à l'arrivée : rien n'avait le focus, rien ne le prend.
+    expect(document.body).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
 
