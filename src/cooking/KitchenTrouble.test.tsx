@@ -701,6 +701,20 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
   })
 
+  it('arrivé sans étape réservée, « Rien pour toi » a le focus ; la carte du plan refait le reprend en arrivant', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ ...away, others: [lea] }) },
+      onArrival: (_, change) => change('me', { my_cook_id: MY_COOK, my_absent_cook_id: null }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Je suis là\u202f!' }))
+    await waitFor(() => expect(screen.getByText('Rien pour toi pour l’instant.', { selector: 'strong' }).closest('p')).toHaveFocus())
+
+    api.change('me', { current: card('c1') })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    expect(await gesture('Émince 3 oignons.')).toHaveFocus()
+  })
+
   it('une cuisine de quatre cuisiniers le dit, sans promettre qu’un nouvel essai passera', async () => {
     const { user } = open({
       screens: { me: kitchen({ my_cook_id: null, others: [lea] }) },

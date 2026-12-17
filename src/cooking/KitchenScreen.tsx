@@ -412,6 +412,8 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
   const gestureRef = useRef<HTMLHeadingElement>(null)
   const nothingRef = useRef<HTMLParagraphElement>(null)
   const focused = useRef<KitchenFocus | null>(null)
+  // Le focus donné à « Rien pour toi » attend la carte : quand elle arrive, ce `<p>` part et le focus tombait sur `body`.
+  const focusAwaitsCard = useRef(false)
   // La carte vue à l'ouverture de « Un souci » : c'est elle qui a le souci, même si la carte change entre-temps. Elle reste le temps que
   // la feuille se ferme, pour ne pas changer sous le doigt.
   const [troubled, setTroubled] = useState<{ card: TroubledCard; open: boolean } | null>(null)
@@ -428,8 +430,14 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
     if (focus === null || focus === focused.current || focus.cookId !== cookId || (focus.leaving !== undefined && focus.leaving === shown))
       return
     focused.current = focus
+    focusAwaitsCard.current = gestureRef.current === null
     ;(gestureRef.current ?? nothingRef.current)?.focus()
   }, [focus, cookId, shown])
+  useEffect(() => {
+    if (shown === undefined || !focusAwaitsCard.current) return
+    focusAwaitsCard.current = false
+    if (focusLost()) gestureRef.current?.focus()
+  }, [shown])
 
   return (
     <>
