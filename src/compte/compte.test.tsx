@@ -1024,6 +1024,7 @@ describe('télécharger mes données', () => {
     apiDuCompte()
     navigateurAvecCles()
     apiDeLExport()
+    surveilleLesTelechargements()
     let prouvee = false
     serveur.use(
       http.get(`${API}/me/export`, () => reauthentificationRequise(), { once: true }),
@@ -1039,7 +1040,7 @@ describe('télécharger mes données', () => {
     expect(lignesDEmpreinte()[1]).toHaveTextContent(textes.pasEncoreUtilisee)
 
     await user.click(prouve())
-    await screen.findByRole('button', { name: textes.cEstBienToi })
+    await screen.findByText(textes.donneesTelechargees)
     await waitFor(() => expect(lignesDEmpreinte()[1]).toHaveTextContent(textes.utilisee(textes.aujourdhui('')).trim()))
   })
 
