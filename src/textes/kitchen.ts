@@ -329,6 +329,8 @@ export const kitchen = {
   /** Ce que la session a pris au placard (§ 12.4) ; le rangement la reprend telle quelle. */
   pantry: {
     intro: 'Je retire du placard ce que la session a pris.',
+    /** Proposé : « Ne touche pas au placard » coché, la carte dit ce qui se passe (§ 12.4 « laisse tout tel quel »). */
+    untouchedIntro: 'Je laisse le placard tel quel.',
     see: 'Voir',
     line: (label: string, before: string, after: string) => `${label}\u202f: ${before}, il en reste ${after}`,
     /** Proposé : la spec dit « toucher une ligne corrige ce qui reste », sans dire comment. */

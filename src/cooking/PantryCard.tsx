@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { PANTRY_REMAINING_MAX, type PantryItem, type PantryCard as PantryTaken } from '../api/ressources/cooking-end'
 import { formatQuantity } from '../recipes/format'
 import { kitchen } from '../textes/kitchen'
@@ -30,6 +30,7 @@ export function PantryCard({ card, corrections, onCorrect, touch, onTouch }: Pan
   // La ligne corrigée reprend le focus que son champ avait : il ne retombe pas au début de la feuille. Un objet neuf par correction.
   const [kept, setKept] = useState<{ foodId: string } | null>(null)
   const keptLine = useRef<HTMLButtonElement>(null)
+  const introId = useId()
   useEffect(() => {
     if (kept !== null) keptLine.current?.focus()
   }, [kept])
@@ -37,9 +38,10 @@ export function PantryCard({ card, corrections, onCorrect, touch, onTouch }: Pan
 
   const remainingOf = (item: PantryItem) => corrections.get(item.food_id) ?? item.after
   return (
-    <Block as="section" aria-label={texts.intro} className="flex flex-col gap-3 px-4 py-3">
+    <Block as="section" aria-labelledby={introId} className="flex flex-col gap-3 px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <p>{texts.intro}</p>
+        {/* Une zone polie : basculer l'interrupteur fait entendre ce que la carte fera du placard. */}
+        <output id={introId}>{touch ? texts.intro : texts.untouchedIntro}</output>
         {touch && (
           <Button variant="blanc" size="petit" aria-expanded={open} onClick={() => setOpen(!open)}>
             {texts.see}

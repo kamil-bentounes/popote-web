@@ -231,7 +231,7 @@ describe('l’accueil', () => {
     // cite que deux, et l'écrit « restent en novembre » : une seule tournure tient pour la tuile, celle du budget.
     it.each<[string, Today['worlds']['budget'], string]>([
       ['le mois est commencé', { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }, 'Budget : 1 150 € pour finir novembre'],
-      ['pas commencé', { state: 'not_set' }, 'Budget : À régler ensemble'],
+      ['pas commencé', { state: 'not_set' }, 'Budget : À régler'],
       ['une lecture qui date, sans montant', { state: 'bank_stale' }, 'Budget : Banque pas à jour'],
     ])('la tuile Budget écrit la phrase du budget à partir de P1 : %s', async (_case, budget, name) => {
       await shows(todayState({ worlds: { ...todayState().worlds, budget } }))
