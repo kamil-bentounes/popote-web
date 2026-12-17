@@ -148,8 +148,9 @@ export function DraftQuestionCard({
 }) {
   const promptId = useId()
   const { said, choices, other } = shape(question, draft)
-  // Sans pastille, le champ est la seule réponse : il est ouvert d'emblée.
+  // Sans pastille, le champ est la seule réponse : il est ouvert d'emblée, et le focus reste à la question qui l'annonce.
   const [open, setOpen] = useState(choices.length === 0)
+  const focusOnOpen = choices.length > 0
 
   return (
     <section aria-labelledby={promptId} className="bloc flex flex-col gap-3 p-4">
@@ -172,9 +173,13 @@ export function DraftQuestionCard({
           )}
         </fieldset>
       )}
-      {open && other === 'food' && <FoodSearch busy={busy} onPick={(food) => onAnswer({ kind: 'food', food_id: food.id })} />}
-      {open && other === 'quantity' && <QuantityForm busy={busy} onAnswer={onAnswer} />}
-      {open && other !== null && typeof other === 'object' && <NumberForm entry={other} busy={busy} onAnswer={onAnswer} />}
+      {open && other === 'food' && (
+        <FoodSearch busy={busy} focusOnOpen={focusOnOpen} onPick={(food) => onAnswer({ kind: 'food', food_id: food.id })} />
+      )}
+      {open && other === 'quantity' && <QuantityForm busy={busy} focusOnOpen={focusOnOpen} onAnswer={onAnswer} />}
+      {open && other !== null && typeof other === 'object' && (
+        <NumberForm entry={other} busy={busy} focusOnOpen={focusOnOpen} onAnswer={onAnswer} />
+      )}
     </section>
   )
 }
@@ -194,7 +199,17 @@ function AnswerForm({ busy, onSubmit, children }: { busy: boolean; onSubmit: () 
   )
 }
 
-function NumberForm({ entry, busy, onAnswer }: { entry: NumberEntry; busy: boolean; onAnswer: Answer }) {
+function NumberForm({
+  entry,
+  busy,
+  focusOnOpen,
+  onAnswer,
+}: {
+  entry: NumberEntry
+  busy: boolean
+  focusOnOpen: boolean
+  onAnswer: Answer
+}) {
   const [text, setText] = useState('')
   const [wrong, setWrong] = useState(false)
   const submit = () => {
@@ -208,6 +223,8 @@ function NumberForm({ entry, busy, onAnswer }: { entry: NumberEntry; busy: boole
       <Field
         label={entry.label}
         autoComplete="off"
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- ouvert par « Autre », le champ est ce qu'on vient de demander
+        autoFocus={focusOnOpen}
         inputMode={entry.whole ? 'numeric' : 'decimal'}
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -218,7 +235,7 @@ function NumberForm({ entry, busy, onAnswer }: { entry: NumberEntry; busy: boole
   )
 }
 
-function QuantityForm({ busy, onAnswer }: { busy: boolean; onAnswer: Answer }) {
+function QuantityForm({ busy, focusOnOpen, onAnswer }: { busy: boolean; focusOnOpen: boolean; onAnswer: Answer }) {
   const [quantity, setQuantity] = useState('')
   const [unit, setUnit] = useState('')
   const [wrong, setWrong] = useState(false)
@@ -239,6 +256,8 @@ function QuantityForm({ busy, onAnswer }: { busy: boolean; onAnswer: Answer }) {
       <Field
         label={texts.quantityLabel}
         autoComplete="off"
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- ouvert par « Autre », le champ est ce qu'on vient de demander
+        autoFocus={focusOnOpen}
         inputMode="decimal"
         value={quantity}
         onChange={(event) => setQuantity(event.target.value)}
