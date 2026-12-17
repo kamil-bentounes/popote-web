@@ -21,16 +21,44 @@ export function recapPhrase(proposal: PlacementProposal, { today, people }: Week
   )
 }
 
-/** Ce que la proposition dit en plus (§ 5.1) : les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas. */
+/**
+ * Ce que la proposition dit en plus (§ 5.1) : les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas. Un membre
+ * par défaut ne se dit que s'il reçoit une part : sinon, ses soirs ne sont pas remplis.
+ */
 export function proposalNotes(proposal: PlacementProposal): string[] {
+  const served = new Set(proposal.assignments.map((assignment) => assignment.person_id))
   return [
-    ...proposal.defaults_for.map((member) => texts.placement.defaultsFor(member.first_name)),
-    ...proposal.left_free.map((free) => texts.placement.leftFree(free.count, free.dish.short_name, free.state)),
+    ...proposal.defaults_for.filter((member) => served.has(member.person_id)).map((member) => texts.placement.defaultsFor(member.first_name)),
+    ...lastingFree(proposal).map((free) => texts.placement.leftFree(free.count, free.dish.short_name, free.state)),
     ...proposal.wont_last.map(({ count, dish, freezable }) => {
       const line = texts.placement.wontLast(count, dish.short_name)
       return freezable === 'no' ? `${line} ${texts.placement.notFreezable}` : line
     }),
   ]
+}
+
+type FreePortions = PlacementProposal['left_free'][number]
+
+const SOONEST_GONE: readonly FreePortions['state'][] = ['taken_out', 'fridge', 'freezer']
+
+/**
+ * Les parts libres qui tiendront : `wont_last` est pris dans `left_free` (« parmi elles », dit le contrat), le compter dans « Il
+ * reste » aussi dirait deux fois les mêmes parts. Celles qui ne tiendront pas sont retirées d'abord des sorties, puis du frigo.
+ */
+function lastingFree({ left_free, wont_last }: PlacementProposal): FreePortions[] {
+  const spoiling = new Map<string, number>()
+  for (const { dish, count } of wont_last) spoiling.set(dish.dish_id, (spoiling.get(dish.dish_id) ?? 0) + count)
+  const lasting = new Map<FreePortions, number>()
+  for (const free of [...left_free].sort((a, b) => SOONEST_GONE.indexOf(a.state) - SOONEST_GONE.indexOf(b.state))) {
+    const due = spoiling.get(free.dish.dish_id) ?? 0
+    const removed = Math.min(free.count, due)
+    spoiling.set(free.dish.dish_id, due - removed)
+    lasting.set(free, free.count - removed)
+  }
+  return left_free.flatMap((free) => {
+    const count = lasting.get(free) ?? 0
+    return count > 0 ? [{ ...free, count }] : []
+  })
 }
 
 /** Le plat qu'il faudra sortir le premier : « Je te dirai quand sortir les parts de curry. » */
@@ -54,8 +82,11 @@ export function placementPhrase(step: PlacementStep, week: Week): Phrase | null 
       const { strong, after } = texts.placement.weekChanged
       return { strong, after: `${after} ${recap.strong}${recap.after ?? ''}` }
     }
-    case 'empty':
-      return { strong: texts.placement.nothing }
+    case 'empty': {
+      if (step.proposal.left_free.length === 0) return { strong: texts.placement.nothing }
+      const { horizon } = step.proposal
+      return { strong: texts.placement.noRoom(texts.dayWord(offsetFrom(week.today, horizon), formatWeekdayIn(week.today, horizon))) }
+    }
     case 'done':
       return texts.placement.done(firstToTakeOut(step.proposal))
   }

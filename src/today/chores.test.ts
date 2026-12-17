@@ -84,11 +84,15 @@ describe('l’invitation à cuisiner (§ 4.2)', () => {
   const newSession = (highlight: boolean, suggested_day = '2026-11-15'): Today['worlds']['kitchen'] => ({ state: 'new_session', highlight, suggested_day })
 
   it('plus rien de prévu et aucune session : le jour proposé', () => {
-    expect(text(invitationPhrase(newSession(true), FRIDAY)!)).toBe('On cuisine dimanche\u202f? Touche «\u202fCuisiner\u202f», ou dis-le-moi.')
+    expect(text(invitationPhrase(newSession(true), FRIDAY, false)!)).toBe('On cuisine dimanche\u202f? Touche «\u202fCuisiner\u202f», ou dis-le-moi.')
   })
 
   it('le jour proposé est aujourd’hui', () => {
-    expect(text(invitationPhrase(newSession(true, FRIDAY), FRIDAY)!)).toBe('On cuisine aujourd’hui\u202f? Touche «\u202fCuisiner\u202f», ou dis-le-moi.')
+    expect(text(invitationPhrase(newSession(true, FRIDAY), FRIDAY, false)!)).toBe('On cuisine aujourd’hui\u202f? Touche «\u202fCuisiner\u202f», ou dis-le-moi.')
+  })
+
+  it('Popote se repose : seulement la tuile, le champ est éteint', () => {
+    expect(text(invitationPhrase(newSession(true, FRIDAY), FRIDAY, true)!)).toBe('On cuisine aujourd’hui\u202f? Touche «\u202fCuisiner\u202f».')
   })
 
   it.each<[string, Today['worlds']['kitchen']]>([
@@ -96,7 +100,7 @@ describe('l’invitation à cuisiner (§ 4.2)', () => {
     ['une session ouverte', { state: 'menu', servings: 4, target: 10 }],
     ['un minuteur qui sonne', { state: 'ringing' }],
   ])('aucune invitation : %s', (_case, kitchen) => {
-    expect(invitationPhrase(kitchen, FRIDAY)).toBeNull()
+    expect(invitationPhrase(kitchen, FRIDAY, false)).toBeNull()
   })
 })
 

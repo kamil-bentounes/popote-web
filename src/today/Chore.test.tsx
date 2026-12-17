@@ -388,6 +388,18 @@ describe('plus rien à faire', () => {
     await says('On cuisine aujourd’hui ? Touche « Cuisiner », ou dis-le-moi.')
   })
 
+  it('Popote se repose : l’invitation ne propose plus de le lui dire', async () => {
+    server.use(
+      http.get(`${API}/assistant/limite`, () =>
+        HttpResponse.json({ available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:30:00Z', remaining_day_pct: 0, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 }),
+      ),
+    )
+    await opens([{ chore: null, fridge: fridge({}) }], { intro: false, overrides: suggest('2026-11-13') })
+    expect(bubbleText()).toBe('Bonsoir Sam ! Rien au menu ce soir.')
+    await wait(1500)
+    await says('On cuisine aujourd’hui ? Touche « Cuisiner ».')
+  })
+
   it('une semaine encore prévue : la salutation reste', async () => {
     await opens([{ chore: null, fridge: fridge({}) }], { overrides: NOTHING_PLANNED })
     expect(bubbleText()).toBe('Bonsoir Sam ! Rien au menu ce soir.')

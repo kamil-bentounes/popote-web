@@ -21,8 +21,9 @@ export function weekPhrase(week: Worlds['week'], day: string): string {
   if (week.state === 'nothing_planned' || first === undefined) return words.nothingPlanned
   const daysAhead = daysBetween(day, first.day)
   const when = daysAhead === 0 ? words.sameDay(first.meal) : daysAhead === 1 ? words.tomorrow : words.weekday(formatWeekdayName(first.day))
-  const second = week.next[1]
-  return words.upcoming(when, nextName(first), second && nextName(second))
+  // Le même plat midi et soir se dit une fois : deux fois, un long nom remplirait la tuile pour ne rien dire de plus.
+  const second = week.next[1] && nextName(week.next[1])
+  return words.upcoming(when, nextName(first), second === nextName(first) ? undefined : second)
 }
 
 /** Les parts encore à manger, puis ce qu'il y a à faire : « à jeter » passe avant « à sortir ». */

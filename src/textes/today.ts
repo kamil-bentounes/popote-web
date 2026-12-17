@@ -182,8 +182,14 @@ export const today = {
     /** Les liens de ces deux choses, ceux de la bulle du monde Cuisiner. */
     store: 'Ranger',
     resume: 'Reprendre',
-    /** Plus aucun repas prévu ni session en cours : « On cuisine dimanche ? », « On cuisine aujourd'hui ? ». */
-    invitation: (when: string): Phrase => ({ strong: `On cuisine ${when}\u202f?`, after: ' Touche «\u202fCuisiner\u202f», ou dis-le-moi.' }),
+    /**
+     * Plus aucun repas prévu ni session en cours : « On cuisine dimanche ? », « On cuisine aujourd'hui ? ». Popote au repos, le champ
+     * est éteint : « ou dis-le-moi » inviterait à une chose impossible.
+     */
+    invitation: (when: string, resting: boolean): Phrase => ({
+      strong: `On cuisine ${when}\u202f?`,
+      after: resting ? ' Touche «\u202fCuisiner\u202f».' : ' Touche «\u202fCuisiner\u202f», ou dis-le-moi.',
+    }),
     today: 'aujourd’hui',
   },
 
