@@ -33,6 +33,7 @@ import {
   receivedProposal,
   shortfallChoices,
   shortfallPhrase,
+  waitsForTransfers,
   type PointView,
 } from './phrases'
 import { useReviewWrite } from './useReviewWrite'
@@ -306,7 +307,7 @@ function Decide({ view, bubbleId, leftoverChoice, onLeftover, always, onAlways, 
         </Button>
       </div>
     )
-  } else if (review.state === 'due' && needsShortfallChoice(review)) {
+  } else if (review.state === 'due' && !waitsForTransfers(review) && needsShortfallChoice(review)) {
     asked = (
       <Question
         labelledBy={bubbleId}
@@ -401,12 +402,15 @@ interface BottomProps {
   onPropose: (question: LeftoverQuestion, choice: LeftoverChoice) => void
 }
 
-/** Le bouton du bas : il valide le point dû, puis propose la réponse au reste. Rien tant qu'il faut ranger ou répondre à l'autre. */
+/**
+ * Le bouton du bas : il valide le point dû, puis propose la réponse au reste. Rien tant qu'il faut ranger, répondre à l'autre ou
+ * attendre un virement du mois.
+ */
 function Bottom({ view, busy, leftoverChoice, shortfallChoice, onValidate, onPropose }: BottomProps) {
   const { review, question } = view
   if (receivedProposal(view) !== null) return null
   if (review.state === 'due') {
-    if (review.to_sort_count > 0) return null
+    if (review.to_sort_count > 0 || waitsForTransfers(review)) return null
     const choosing = needsShortfallChoice(review) && shortfallChoice === null
     // « Verser plus » est une proposition, sauf quand c'est déjà la décision en place : la redemander ne change rien.
     const standing = review.decision?.choice === 'pay_more' && (review.decision.proposal_state === 'open' || review.decision.proposal_state === 'accepted')

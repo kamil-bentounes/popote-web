@@ -90,6 +90,8 @@ export const budget = {
       after: ` ton virement est prêt, ${amount} à verser sur le compte joint avant le 1er.`,
     }),
     transferNewMonth: (amount: string): Phrase => ({ strong: 'Nouveau mois\u202f:', after: ` verse ${amount} sur le compte joint.` }),
+    /** Le virement d'un mois passé, qui reste dû (§ 4, « Un virement en retard reste dû »). */
+    transferLate: (month: string, amount: string): Phrase => ({ strong: `Ton virement ${of(month)} est en retard\u202f:`, after: ` verse ${amount} sur le compte joint.` }),
     transferOtherPaid: (me: string | null, amount: string): Phrase => ({
       strong: me === null ? 'Bonjour\u202f!' : `Bonjour ${me}\u202f!`,
       after: ` À toi\u202f: ${amount} à verser.`,

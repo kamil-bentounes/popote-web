@@ -40,6 +40,8 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
     case 'month_review':
       return texts.bubble.monthReview(formatMonth(bubble.month ?? state.month))
     case 'transfer_due':
+      // Le virement d'un mois passé reste dû (§ 4) : la bulle dit son mois, que « Nouveau mois » tairait.
+      if (bubble.month !== null && bubble.month < state.month) return texts.bubble.transferLate(formatMonth(bubble.month), amount)
       if (bubble.other_already_paid) return texts.bubble.transferOtherPaid(myName, amount)
       if (bubble.since === 'prepared' && !bubble.late) return texts.bubble.transferPrepared(formatMonth(bubble.month ?? state.month), amount)
       return texts.bubble.transferNewMonth(amount)
@@ -72,7 +74,7 @@ function figuresFrom(state: BudgetState): string | null {
 }
 
 const partnerAnnounced = (state: BudgetState, month: string) =>
-  [...state.transfers, ...state.next_transfers].some((transfer) => !transfer.person.is_me && transfer.month === month && transfer.state === 'announced')
+  [...state.late_transfers, ...state.transfers, ...state.next_transfers].some((transfer) => !transfer.person.is_me && transfer.month === month && transfer.state === 'announced')
 
 function proposalPhrase(state: BudgetState, read: ProposalDetail | undefined): Phrase {
   const pending = state.pending_for_me.proposal

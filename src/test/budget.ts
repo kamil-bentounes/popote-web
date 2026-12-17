@@ -68,6 +68,7 @@ export function budgetState(overrides: Partial<BudgetState> = {}): BudgetState {
       read_state: 'fresh',
     },
     transfers: [transfer(), partnerTransfer()],
+    late_transfers: [],
     next_transfers: [
       transfer({ id: null, version: null, forecast: true, calendar: 'forecast', month: '2026-12', state: 'to_pay', received: euros(0), received_on: null }),
       partnerTransfer({ id: null, version: null, forecast: true, calendar: 'forecast', month: '2026-12', state: 'to_pay', received: euros(0), received_on: null }),
@@ -78,10 +79,10 @@ export function budgetState(overrides: Partial<BudgetState> = {}): BudgetState {
     advances: [],
     double_payments: [],
     posts: [
-      { charge_id: COURSES, label: 'Courses', spent: euros(32_500), planned: euros(50_000), over_by: null },
-      { charge_id: '00000000-0000-4000-8000-0000000000c2', label: 'Restaurants', spent: euros(11_800), planned: euros(20_000), over_by: null },
-      { charge_id: '00000000-0000-4000-8000-0000000000c3', label: 'Sorties et culture', spent: euros(8_500), planned: euros(10_000), over_by: null },
-      { charge_id: '00000000-0000-4000-8000-0000000000c4', label: 'Fast-food à emporter', spent: euros(5_300), planned: euros(8_000), over_by: null },
+      { charge_id: COURSES, label: 'Courses', spent: euros(32_500), planned: euros(50_000), over_by: null, due_month: null },
+      { charge_id: '00000000-0000-4000-8000-0000000000c2', label: 'Restaurants', spent: euros(11_800), planned: euros(20_000), over_by: null, due_month: null },
+      { charge_id: '00000000-0000-4000-8000-0000000000c3', label: 'Sorties et culture', spent: euros(8_500), planned: euros(10_000), over_by: null, due_month: null },
+      { charge_id: '00000000-0000-4000-8000-0000000000c4', label: 'Fast-food à emporter', spent: euros(5_300), planned: euros(8_000), over_by: null, due_month: null },
     ],
     fixed: {
       passed: 3,
