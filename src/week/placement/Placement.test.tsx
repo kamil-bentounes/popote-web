@@ -641,7 +641,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     ])
   })
 
-  it('aucun repas vide avant que les parts ne tournent : Popote dit leur date, sans prétendre remplir les soirs de l’autre', async () => {
+  it('aucun repas à remplir de libre avant que les parts ne tournent : Popote dit leur date et où il a cherché, sans prétendre remplir les soirs de l’autre', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -656,11 +656,11 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant mercredi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre avant mercredi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
     expect(notes()).toEqual(['2 parts de gratin ne tiendront pas. Je les congèle ?'])
   })
 
-  it('aucun repas vide pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
+  it('aucun repas à remplir de libre pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -680,10 +680,10 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant jeudi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre avant jeudi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
   })
 
-  it('aucun repas vide, avec des parts qui tiennent jusqu’au bout : Popote dit le dernier jour rempli', async () => {
+  it('aucun repas à remplir de libre, avec des parts qui tiennent jusqu’au bout : Popote dit le dernier jour rempli et où il a cherché', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -700,7 +700,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre d’ici samedi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
   })
 
   it('les soirs remplis par défaut ne se disent que pour un membre qui reçoit une part', async () => {
@@ -719,12 +719,12 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     expect(notes()).toEqual([])
   })
 
-  it('aucun repas vide pour des parts libres : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
+  it('aucun repas à remplir de libre pour des parts libres : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], left_free: [{ dish: DISHES.chili, state: 'freezer', count: 12 }] })] })
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Aucun repas à remplir n’est libre d’ici samedi. Pour en ajouter : « … » puis « Les repas à remplir ».'))
     expect(notes()).toEqual(['Il reste 12 parts de chili au congélateur.'])
     expect(button(texts.placement.fits)).toBeNull()
     await user.click(button(texts.placement.understood)!)
@@ -791,6 +791,24 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
     await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
     expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
     expect(api.sent.map((sent) => [sent.path, sent.body.choice])).toEqual([['/me/placement-answers', 'adjust']])
+  })
+
+  it('en « Moi seulement », la proposition montre aussi les repas de l’autre : le filtre revient une fois qu’elle est tranchée', async () => {
+    placementApi({ proposals: [proposal({ assignments: [assignment(3, 'curry', { person_id: LEA })] })] })
+    const { user } = await opens()
+    await user.click(button(texts.onlyMe)!)
+    expect(button(texts.onlyMe)).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await screen.findByRole('button', { name: texts.placement.fits })
+    expect(spoken(dayRegion('mer. 18'))).toContain('mercredi 18, soir : curry, pour Léa, proposé')
+    expect(button(texts.onlyMe)).toBeNull()
+
+    await user.click(button(texts.placement.change)!)
+
+    await waitFor(() => expect(button(texts.onlyMe)).toHaveAttribute('aria-pressed', 'true'))
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
   })
 })
 

@@ -5,6 +5,7 @@ import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { AUJOURDHUI, SEMAINE, simuleLesRepas } from './aides/semaine.ts'
 import { FRIGO, simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
 import { stockageDeLaPage } from './aides/stockage.ts'
+import { anneauAuClavier, HALO_JAUNE, TRAIT_D_ENCRE } from './aides/anneau.ts'
 
 // Sur PC (spec du monde Semaine et Frigo, § 12) : la semaine en grille de sept colonnes-jours et deux lignes, Midi et Soir, où une
 // carte se glisse d'une case à l'autre, et le détail d'un jour en panneau ; le frigo ouvert en trois colonnes, sans onglets. Sous 900 px,
@@ -161,18 +162,27 @@ test('à 1440 px, au clavier, la carte d’un repas, prévu ou vide, porte l’a
   await page.setViewportSize({ width: 1440, height: 900 })
   await ouvreLaSemaine(page)
   for (const [jour, moment] of [['mardi 17', 'soir'], ['jeudi 19', 'midi']] as const) {
-    const carte = repas(page, jour, moment)
-    // Le focus arrive au clavier : c'est lui qui allume `:focus-visible`.
-    await carte.focus()
-    await page.keyboard.press('Shift+Tab')
-    await page.keyboard.press('Tab')
-    await expect(carte).toBeFocused()
-    const anneau = await carte.evaluate((element) => {
-      const style = getComputedStyle(element)
-      return { trait: `${style.outlineStyle} ${style.outlineWidth}`, halo: style.boxShadow }
-    })
-    expect(anneau.trait, `${jour}, ${moment}`).toBe('solid 4px')
-    expect(anneau.halo, `${jour}, ${moment}`).toContain('0px 0px 0px 11px')
+    const anneau = await anneauAuClavier(repas(page, jour, moment))
+    expect(anneau.trait, `${jour}, ${moment}`).toBe(TRAIT_D_ENCRE)
+    expect(anneau.halo, `${jour}, ${moment}`).toContain(HALO_JAUNE)
+  }
+})
+
+test('sous 900 px, au clavier, « Plus de choix » et les pastilles des jours portent l’anneau du système, l’ombre gardée', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', 'le focus au clavier se mesure au projet pc')
+  await simuleLesRepas(context)
+  await page.setViewportSize({ width: 800, height: 900 })
+  await ouvreLaSemaine(page)
+  const pastilles = page.getByRole('navigation', { name: 'Les jours' }).getByRole('button')
+  for (const [nom, bouton] of [
+    ['Plus de choix', page.getByRole('button', { name: 'Plus de choix' })],
+    ['la pastille d’aujourd’hui', pastilles.and(page.locator('[aria-current="date"]'))],
+    ['une autre pastille', pastilles.and(page.locator(':not([aria-current])')).first()],
+  ] as const) {
+    const anneau = await anneauAuClavier(bouton)
+    expect(anneau.trait, nom).toBe(TRAIT_D_ENCRE)
+    expect(anneau.halo, nom).toContain(HALO_JAUNE)
+    expect(anneau.halo, `${nom} : son ombre dure`).toContain('0px 5px 0px 0px')
   }
 })
 

@@ -18,6 +18,16 @@ export const STEP_FACTS = 'ms-auto flex flex-wrap items-center justify-end gap-x
 const SECTION = 'bloc flex flex-col gap-1 p-5'
 const HEADING = 'titre text-titre-s'
 
+/** Les gestes qu'une étape « sans toi » écrit avant son attente (« Coupe…, enfourne 40 min ») : ils se lisent avant elle. */
+export function HandsBefore({ minutes }: { minutes: number | null }) {
+  if (minutes === null) return null
+  return (
+    <span className="text-note">
+      <strong>{formatDuration(minutes)}</strong> {texts.handsBefore}
+    </span>
+  )
+}
+
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 
 /**
@@ -74,6 +84,7 @@ export function Steps({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
                 <span className={STEP_TEXT}>{step.text}</span>
                 {(step.nature !== null || step.minutes !== null || step.needs_check) && (
                   <span className={STEP_FACTS}>
+                    <HandsBefore minutes={step.hands_minutes} />
                     {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{texts.nature[step.nature]}</span>}
                     {step.minutes !== null && (
                       <span className="text-note">

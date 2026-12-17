@@ -10,7 +10,7 @@ import { IngredientForm, ServingsForm, StepForm, TitleForm } from './DraftEditor
 import { formatDuration, formatQuantity } from './format'
 import { writesItsQuantity } from './lineText'
 import { InventedBand, Values } from './RecipeFacts'
-import { STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
+import { HandsBefore, STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
 import { UnsavedEditContext, type UnsavedEdit } from './unsavedEdit'
 
 const ROW = 'flex items-start gap-3 border-b-2 border-dashed border-filet py-2.5 last:border-b-0'
@@ -472,6 +472,7 @@ function StepLine({ step, rank, changed }: { step: DraftStep; rank: number; chan
           {changed && <span className="sr-seul"> {invention.changed}</span>}
         </span>
         <span className={STEP_FACTS}>
+          <HandsBefore minutes={step.hands_minutes} />
           {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{recipeSheet.nature[step.nature]}</span>}
           {step.minutes === null ? (
             <span className={DOUBT}>{texts.howLong}</span>

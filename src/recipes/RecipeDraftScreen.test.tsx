@@ -69,6 +69,7 @@ const GRATIN: ReadyDraft = {
       text: 'Coupe les courgettes',
       nature: 'hands',
       minutes: 10,
+      hands_minutes: null,
       time_origin: 'written',
       appliance_type: null,
       temperature_c: null,
@@ -79,6 +80,7 @@ const GRATIN: ReadyDraft = {
       text: 'Enfourne',
       nature: 'alone',
       minutes: 40,
+      hands_minutes: null,
       time_origin: 'estimated',
       appliance_type: 'four',
       temperature_c: 400,
@@ -89,6 +91,7 @@ const GRATIN: ReadyDraft = {
       text: 'Laisse reposer',
       nature: null,
       minutes: null,
+      hands_minutes: null,
       time_origin: null,
       appliance_type: null,
       temperature_c: null,
@@ -204,6 +207,15 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
       '2 Enfourne sans toi 40 min estimé à vérifier',
       '3 Laisse reposer combien de temps ?',
     ])
+  })
+
+  it('une étape sans toi qui commence par des gestes les dit avant son attente', async () => {
+    const oven = GRATIN.steps[1]!
+    fakeApi({ ...GRATIN, steps: [{ ...oven, text: 'Mets les courgettes au plat et enfourne', hands_minutes: 6 }] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(lines(steps())).toEqual(['1 Mets les courgettes au plat et enfourne 6 min de gestes, puis sans toi 40 min estimé à vérifier'])
   })
 
   it('les valeurs restent « à calculer » tant qu’une question reste posée', async () => {

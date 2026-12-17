@@ -60,9 +60,11 @@ export function WeekScreen() {
   // Pendant la proposition, l'écran montre la semaine telle qu'elle serait : rien n'est écrit avant « Ça me va ».
   const preview = useMemo(() => (read !== undefined && step.kind === 'proposing' ? previewWeek(read, step.proposal) : undefined), [read, step])
   const week = preview?.week ?? read
+  // Ce qu'on accepte se voit en entier : « Moi seulement » se lève le temps de la proposition, et revient une fois qu'elle est tranchée.
+  const filtered = onlyMe && preview === undefined
   const shown = useMemo<ReadonlySet<string>>(
-    () => new Set(week === undefined ? [] : onlyMe ? [week.me] : week.people.map((person) => person.person_id)),
-    [week, onlyMe],
+    () => new Set(week === undefined ? [] : filtered ? [week.me] : week.people.map((person) => person.person_id)),
+    [week, filtered],
   )
 
   // Venue de « Oui, place-les » au rangement : la proposition se lit sur la semaine relue, une fois, s'il reste des parts à placer.
@@ -179,7 +181,7 @@ export function WeekScreen() {
                 pastOpen={pastOpen}
                 onTogglePast={() => setPastOpen((open) => !open)}
                 onlyMe={onlyMe}
-                onToggleOnlyMe={() => setOnlyMe((value) => !value)}
+                onToggleOnlyMe={preview === undefined ? () => setOnlyMe((value) => !value) : undefined}
                 proposed={preview?.proposed}
                 onOpenMeal={preview === undefined ? mealChange.show : undefined}
                 onGrab={grab}
