@@ -428,6 +428,10 @@ manques restent marqués sur la fiche, les valeurs restent « inconnues », et l
 Toucher une ligne l'ouvre : changer le texte, la quantité, l'unité, l'aliment reconnu (une recherche), la durée,
 la nature, l'appareil ; « Retirer ». « Ajouter un ingrédient », « Ajouter une étape » en bas de chaque liste.
 Glisser une étape change son ordre. Chaque correction recalcule les valeurs.
+Une ligne qui commence par sa quantité reste d'accord avec elle : la quantité corrigée réécrit la ligne
+(« 800 g » passé à 600 : « 600 g de courgettes ») ; la ligne dont on ne réécrit que le nombre (« 3 carottes »
+devenu « 4 carottes ») change la quantité ; une ligne réécrite qui commence par un autre nombre que la quantité ne
+part pas : « **La ligne commence par 20 :** mets la même quantité, ou corrige la ligne. »
 
 - **Plusieurs recettes dans un texte** : « **J'en vois deux :** une tarte, et sa pâte. Je les garde ensemble, ou
   séparées ? » avec « Ensemble » et « Séparées ».

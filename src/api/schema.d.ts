@@ -1141,7 +1141,7 @@ export interface paths {
         get?: never;
         /**
          * Décider du manque : « Verser plus » ou « Prendre sur le coussin »
-         * @description `cover_from_cushion` : seulement si le coussin couvre le manque (`409 coussin_insuffisant`) ; aucun virement ne change, le coussin se tire à la validation. `pay_more` : ouvre une proposition que l'autre accepte ou refuse (`/budget/proposals/{id}/answers`) ; acceptée, la part de chacun s'ajoute au premier virement pas encore préparé ; d'ici là rien ne bouge (`409 proposition_en_cours` si une autre proposition attend). Changer de décision ferme la hausse proposée ; une hausse déjà dans un virement préparé ne change plus (`409 decision_engagee`). `409 pas_de_manque`, `409 point_valide`. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Redemander la décision en place ne change rien.
+         * @description `cover_from_cushion` : seulement si le coussin couvre le manque (`409 coussin_insuffisant`) ; aucun virement ne change, le coussin se tire à la validation. `pay_more` : ouvre une proposition que l'autre accepte ou refuse (`/budget/proposals/{id}/answers`) ; acceptée, la part de chacun s'ajoute au premier virement pas encore préparé ; d'ici là rien ne bouge (`409 proposition_en_cours` si une autre proposition attend). Changer de décision ferme la hausse proposée ; une hausse déjà dans un virement préparé ne change plus (`409 decision_engagee`). `409 pas_de_manque`, `409 point_valide` ; un virement du mois pas arrivé : `409 virement_manquant`, le point attend. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Redemander la décision en place ne change rien.
          */
         put: operations["update_budget_review_decision"];
         post?: never;
@@ -1162,7 +1162,7 @@ export interface paths {
         put?: never;
         /**
          * Valider le point
-         * @description Par l'un des deux, sans attendre l'accord sur « Verser plus ». La décision se fige, jamais les montants, avec la date des chiffres ; « Prendre sur le coussin » le tire alors, une fois (`409 coussin_insuffisant` s'il a baissé depuis). Une décision prise sur d'autres chiffres se reprend d'abord (`409 decision_perimee`) ; un manque disparu la fait tomber. Un point sans décision se valide : le manque reste affiché. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Rejouée sur un point validé : `200`.
+         * @description Par l'un des deux, sans attendre l'accord sur « Verser plus ». La décision se fige, jamais les montants, avec la date des chiffres ; « Prendre sur le coussin » le tire alors, une fois (`409 coussin_insuffisant` s'il a baissé depuis). Une décision prise sur d'autres chiffres se reprend d'abord (`409 decision_perimee`) ; un manque disparu la fait tomber. Un point sans décision se valide : le manque reste affiché. Tant qu'un virement du mois n'est pas arrivé, le point attend (`409 virement_manquant`) : son reste ne compte que l'argent arrivé. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Rejouée sur un point validé : `200`.
          */
         post: operations["create_budget_review_validation"];
         delete?: never;
@@ -9753,6 +9753,11 @@ export interface components {
              */
             double_payments: components["schemas"]["DoublePaiement"][];
             fixed: components["schemas"]["ChargesFixes"];
+            /**
+             * Late Transfers
+             * @description Les virements des mois passés pas arrivés (`late`, `partly_received` et, avec la banque, `announced` ; sans banque, l'annonce tient lieu de reçu), du plus ancien mois au plus récent, le mien d'abord : ils restent dus et ne s'ajoutent pas au virement suivant.
+             */
+            late_transfers: components["schemas"]["Virement"][];
             leftover: components["schemas"]["Reste"];
             /**
              * Month
@@ -15479,6 +15484,11 @@ export interface components {
             fixed: components["schemas"]["ChargesFixesDuPoint"];
             leftover: components["schemas"]["Montant"];
             /**
+             * Missing Transfers
+             * @description Les virements du mois pas arrivés (sans banque : ni arrivés ni annoncés), le mien d'abord. Tant qu'il en manque un, le point attend : il ne se décide ni ne se valide (`409 virement_manquant`).
+             */
+            missing_transfers: components["schemas"]["VirementQuiManque"][];
+            /**
              * Month
              * @description Un mois civil, `YYYY-MM`.
              */
@@ -15770,10 +15780,17 @@ export interface components {
              * Format: uuid
              */
             charge_id: string;
+            /**
+             * Due Month
+             * @description Le mois de la prochaine échéance d'un poste qui ne tombe pas chaque mois ; nul sinon.
+             */
+            due_month: string | null;
             /** Label */
             label: string;
             over_by: components["schemas"]["Montant"] | null;
+            /** @description L'enveloppe : la mensualité ; pour un poste qui ne tombe pas chaque mois, ce que le joint a réuni pour lui depuis l'échéance d'avant, et son montant entier le mois de l'échéance. */
             planned: components["schemas"]["Montant"];
+            /** @description Ce mois-ci ; pour un poste qui ne tombe pas chaque mois, depuis l'échéance d'avant. */
             spent: components["schemas"]["Montant"];
         };
         /** PosteDuPoint */
@@ -15783,6 +15800,11 @@ export interface components {
              * Format: uuid
              */
             charge_id: string;
+            /**
+             * Due Month
+             * @description Pour un poste qui ne tombe pas chaque mois, sa prochaine échéance. Avant ce mois-là, sa mensualité est mise de côté (prévu et dépensé valent la mensualité) ; ce mois-là, le prévu est le montant entier et le dépensé tout ce qui en est sorti depuis l'échéance d'avant. Nul sinon.
+             */
+            due_month: string | null;
             /** @description Dépensé moins prévu : positif, le poste a dépassé. */
             gap: components["schemas"]["Montant"];
             /** Label */
@@ -17919,6 +17941,12 @@ export interface components {
              * @enum {string}
              */
             choice: "take" | "cushion" | "deduct";
+            /**
+             * Id
+             * Format: uuid
+             * @description La proposition refusée : celle que la bulle de son auteur désigne (`proposal_refused`) tant qu'il ne l'a pas lue.
+             */
+            id: string;
         };
         /** ReglageDemande */
         ReglageDemande: {
@@ -21660,6 +21688,12 @@ export interface components {
              * Format: uuid
              */
             seat_id: string;
+        };
+        /** VirementQuiManque */
+        VirementQuiManque: {
+            /** @description Ce qui manque du virement : son montant moins ce qui en est reçu. */
+            amount: components["schemas"]["Montant"];
+            person: components["schemas"]["PersonneNommee"];
         };
         /** VirementRange */
         VirementRange: {

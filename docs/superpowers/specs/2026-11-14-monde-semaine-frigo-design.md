@@ -584,7 +584,7 @@ plat suivant ensuite. Les textes sont ceux de l'accueil (« Aujourd'hui », § 4
 | 2 | Des parts sont à sortir (§ 4.6) | Sors 2 parts de curry pour demain midi. | Je les sors |
 | 3 | Une part prévue attend de savoir ce qu'elle devient (§ 4.4) | **Et ta part de lasagnes ?** Tu as mangé autre chose. | Au frigo ; Au congélateur (éteint avec sa raison s'il n'est pas permis) ; À la poubelle |
 | 4 | Une part du frigo est à manger aujourd'hui et n'est prévue nulle part | **1 part de gratin** à manger aujourd'hui. | Je la mange ce soir |
-| 5 | Rien | **22 parts au frais.** Rien à jeter ! | |
+| 5 | Rien | **22 parts en réserve.** Rien à jeter ! (le nombre de la porte, congélateur compris : « au frais » se lirait « au frigo ») | |
 
 - Les priorités 1 et 2 sont les choses à faire de l'accueil : régler l'une ici la règle là-bas. La priorité 1
   couvre ici toute part à jeter, au frigo comme au congélateur (l'accueil reprendra cette extension).
@@ -660,7 +660,11 @@ serveur, la fenêtre est de **10 secondes**, mesurées à l'horloge du serveur d
 l'appareil. L'annulation se demande **par l'identifiant de l'écriture** et se rejoue sans effet de plus. Elle rend
 à chaque part **son état et ses liens d'avant** (§ 4.2) : sa date, et le repas où elle était prévue **si ce repas
 est encore libre** ; sinon la part revient libre, et l'écran le dit. Au-delà de la fenêtre, le geste est définitif.
-Défaire « Je les sors » remet la part au congélateur : c'est défaire un geste, pas recongeler.
+Défaire « Je les sors » dans sa fenêtre remet la part au congélateur : c'est défaire un geste, pas recongeler. Une part
+sortie puis mangée (en plus, § 6.1) dont on annule le repas revient en revanche au frigo, sortie avec sa date de sortie,
+jamais au congélateur : la sécurité des aliments passe avant. Le repas où elle était prévue, plus loin que sa date, reste
+vide, et l'écran le dit : « Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n'est plus
+prévue samedi soir. »
 
 ### 10.1 « Je les sors »
 
@@ -692,7 +696,12 @@ main** si elle s'est trompée ou a oublié quelque chose. **« À la main » n'a
 |---|---|---|
 | Quota de photos ou d'étiquettes atteint | **Plus de photos pour le moment.** Ajoute à la main, ou reviens plus tard. | « À la main » |
 | Popote ne répond pas | **Popote ne répond pas.** Ajoute à la main, ou réessaie dans un moment. | « À la main », « Réessayer » |
+| Popote se repose (P9) | **Je me repose.** Tu peux l'ajouter à la main. | « À la main » |
 | Photo trop lourde, même réduite sur l'appareil | **Cette photo est trop lourde.** Reprends-en une plus petite. | « Reprendre » |
+
+Au repos, la feuille le dit dès l'ouverture : « Le dire », « Photo du frigo » et « Une étiquette » restent focalisables mais
+n'ouvrent rien, comme dans « Ajouter une recette » ; « Un plat tout prêt » et « À la main » s'écrivent sans modèle et restent.
+Un refus de repos pendant une lecture éteint ces tuiles de la même façon.
 
 Les quotas restants se disent sur la tuile quand ils sont bas.
 

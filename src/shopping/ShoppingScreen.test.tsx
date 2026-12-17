@@ -115,7 +115,7 @@ describe('la liste de courses (/courses)', () => {
     await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
     expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:riz/taken', ifMatch: '"v2"', key: expect.stringMatching(/^"[\w-]+"$/), body: { taken: [quantity(300)] } }])
     expect(lineText('Riz')).toBe('Riz 300 g pris lasagnes')
-    expect(aisle('Épicerie salée').getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['Lait 100 cl lasagnes', 'Riz 300 g pris lasagnes'])
+    expect(aisle('Épicerie salée').getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['Lait 1 l lasagnes', 'Riz 300 g pris lasagnes'])
     expect(counter()).toEqual(['1 / 2', '1 article pris sur 2'])
   })
 
@@ -334,24 +334,65 @@ describe('la liste de courses (/courses)', () => {
 })
 
 describe('« Déjà chez toi »', () => {
-  const covered = line('Oignons', { line_key: 'food:oignons', state: 'at_home', to_buy: [], at_home: [quantity(5, 'piece')], version: 1 })
-  const jar = line('Moutarde', { state: 'at_home', to_buy: [], at_home_unknown: true })
+  const covered = line('Oignons', { line_key: 'food:oignons', state: 'at_home', to_buy: [], at_home: [quantity(5, 'piece')], needed: [quantity(3, 'piece')], version: 1 })
+  const jar = line('Moutarde', { state: 'at_home', to_buy: [], at_home_unknown: true, needed: [quantity(20)] })
+  const butter = line('Beurre', {
+    line_key: 'food:beurre',
+    state: 'at_home',
+    to_buy: [],
+    at_home: [quantity(125)],
+    needed: [quantity(60)],
+    for: { manual: false, recipes: [{ recipe_id: recipeId(1), title: 'Hachis' }, { recipe_id: recipeId(2), title: 'Gratin' }] },
+    version: 3,
+  })
+  const milk = line('Lait entier', { state: 'at_home', to_buy: [], at_home: [quantity(100, 'cl')], needed: [quantity(150, 'cl')] })
 
-  it('repliée, elle compte ; « Voir » la déplie, et chaque ligne dit ce qu’on a', async () => {
-    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { at_home: [covered, jar] }))
+  it('repliée, elle compte ; « Voir » la déplie, et chaque ligne dit ce qu’il en faut, ce qu’on a, et pour quelles recettes', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { at_home: [covered, jar, butter, milk] }))
     const { user, container } = await opens()
-    expect(screen.getByText('2 ingrédients déjà chez toi')).toBeInTheDocument()
+    expect(screen.getByText('4 ingrédients déjà chez toi')).toBeInTheDocument()
     const see = screen.getByRole('button', { name: 'Voir' })
     expect(see).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Oignons')).toBeNull()
     await user.click(see)
     expect(see).toHaveAttribute('aria-expanded', 'true')
-    const home = within(screen.getByRole('list', { name: '2 ingrédients déjà chez toi' }))
+    const home = within(screen.getByRole('list', { name: '4 ingrédients déjà chez toi' }))
     expect(home.getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual([
-      'Oignons tu en as 5 Je n’en ai plus : Oignons',
-      'Moutarde tu en as, quantité inconnue Je n’en ai plus : Moutarde',
+      'Oignons : il t’en faut 3, tu en as 5 lasagnes Je n’en ai plus : Oignons',
+      'Moutarde : il t’en faut 20 g, tu en as, quantité inconnue lasagnes Je n’en ai plus : Moutarde',
+      'Beurre : il t’en faut 60 g, tu en as 125 g Hachis + Gratin Je n’en ai plus : Beurre',
+      'Lait entier : il t’en faut 1,5 l, tu en as 1 l lasagnes Je n’en ai plus : Lait entier',
     ])
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each([
+    ['Oignons', 'Plus d’oignons\u202f?', 'Je les retire de ton placard et je les mets sur la liste.'],
+    ['Beurre', 'Plus de beurre\u202f?', 'Je l’enlève de ton placard et je l’ajoute à la liste.'],
+    ['Pommes de terre', 'Plus de pommes de terre\u202f?', 'Je les retire de ton placard et je les mets sur la liste.'],
+  ])('« Je n’en ai plus : %s » dit « le » ou « les » selon le nom', async (name, title, explain) => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { at_home: [line(name, { state: 'at_home', to_buy: [], at_home: [quantity(500)] })] }))
+    const { user } = await opens()
+    await user.click(screen.getByRole('button', { name: 'Voir' }))
+    await user.click(screen.getByRole('button', { name: `Je n’en ai plus : ${name}` }))
+    expect(plain((await screen.findByRole('dialog', { name: title })).textContent)).toContain(explain)
+  })
+
+  it.each([
+    ['avant que la feuille ait fini de descendre', false],
+    ['après sa fermeture', true],
+  ])('la réponse de « D’accord » arrive %s : la case revenue au rayon prend le focus', async (_case, late) => {
+    focusLikeBrowsers()
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { at_home: [butter] }), { outTo: 'chilled' })
+    const { user } = await opens()
+    await user.click(screen.getByRole('button', { name: 'Voir' }))
+    await user.click(screen.getByRole('button', { name: 'Je n’en ai plus : Beurre' }))
+    const release = late ? shop.hold() : () => undefined
+    await user.click(within(await screen.findByRole('dialog', { name: 'Plus de beurre\u202f?' })).getByRole('button', { name: 'D’accord' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    release()
+    await waitFor(() => expect(checkbox('Beurre')).toHaveFocus())
+    expect(shop.writes.map((write) => write.path)).toEqual(['food:beurre/at-home-outs'])
   })
 
   it('« Je n’en ai plus » demande ; « D’accord » met la ligne sur la liste, la relit et donne le focus à sa case', async () => {
@@ -435,6 +476,8 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     ['une quantité qui n’est pas un nombre', 'Riz', 'beaucoup', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
     ['une quantité nulle', 'Riz', '0', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
     ['des pièces à virgule', 'Yaourts nature', '4,5', 'Un nombre entier de pièces.'],
+    ['des milliers mal groupés', 'Riz', '10 00', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
+    ['un nombre en exposant', 'Riz', '1e3', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
   ])('%s : le champ dit quoi faire, rien ne part', async (_case, name, amount, error) => {
     const shop = fakeShopping(server, shoppingList({}))
     const { user } = await opens()
@@ -445,6 +488,22 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
     expect(await sheet.findByRole('alert')).toHaveTextContent(error)
     expect(shop.writes).toEqual([])
+  })
+
+  it.each([
+    ['1 000', 'pièces', { amount: 1000, unit: 'piece' }],
+    ['100\u202f000', 'g', { amount: 100_000, unit: 'g' }],
+    ['2\u00a0500,5', 'cl', { amount: 2500.5, unit: 'cl' }],
+  ])('« %s » %s : les milliers se séparent d’une espace, comme la feuille écrit son plafond', async (amount, unit, quantity) => {
+    const shop = fakeShopping(server, shoppingList({}))
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Sel')
+    await user.type(sheet.getByRole('textbox', { name: 'Combien\u202f? (facultatif)' }), amount)
+    await user.click(sheet.getByRole('radio', { name: unit }))
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(shop.writes[0]?.body).toEqual({ id: expect.any(String), name: 'Sel', quantity }))
   })
 
   it.each([

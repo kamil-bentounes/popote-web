@@ -59,7 +59,10 @@ export const budget = {
       removed: (label: string) => `Charge retirée\u202f: ${label}.`,
       myIncome: (after: string, before: string | null) => `Ton revenu\u202f: ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
       income: (name: string, after: string, before: string | null) => `Revenu ${of(name)}\u202f: ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
-      shareRule: (after: string, before: string | null) => `Partage\u202f: «\u202f${after}\u202f»${before === null ? '' : ` au lieu de «\u202f${before}\u202f»`}.`,
+      /** `after` et `before` : une règle (`ruleName`), ou les parts de chacun pour « Autre » (`shareParts`). */
+      shareRule: (after: string, before: string | null) => `Partage\u202f: ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
+      ruleName: (name: string) => `«\u202f${name}\u202f»`,
+      shareParts: (mine: string, author: string, theirs: string) => `toi ${mine}\u202f%, ${author} ${theirs}\u202f%`,
       shortfall: (amount: string, month: string) => `Verser les ${amount} de plus ${of(month)}.`,
       /**
        * Proposé (§ 4) : « En janvier, ils comprennent 160 € de rattrapage pour Copropriété et 40,50 € pour Taxe foncière. », ce que des
@@ -87,6 +90,8 @@ export const budget = {
       after: ` ton virement est prêt, ${amount} à verser sur le compte joint avant le 1er.`,
     }),
     transferNewMonth: (amount: string): Phrase => ({ strong: 'Nouveau mois\u202f:', after: ` verse ${amount} sur le compte joint.` }),
+    /** Le virement d'un mois passé, qui reste dû (§ 4, « Un virement en retard reste dû »). */
+    transferLate: (month: string, amount: string): Phrase => ({ strong: `Ton virement ${of(month)} est en retard\u202f:`, after: ` verse ${amount} sur le compte joint.` }),
     transferOtherPaid: (me: string | null, amount: string): Phrase => ({
       strong: me === null ? 'Bonjour\u202f!' : `Bonjour ${me}\u202f!`,
       after: ` À toi\u202f: ${amount} à verser.`,

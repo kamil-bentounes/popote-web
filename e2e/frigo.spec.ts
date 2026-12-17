@@ -338,7 +338,7 @@ test('sans part au frigo mais avec ses produits : la bulle ne dit pas le frigo v
   await page.goto('/frigo')
   const frigo = testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tabpanel', { name: 'Frigo' })
   await expect(frigo.getByRole('button', { name: 'Épinards 800 g' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Aucune part au frais.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Aucune part en réserve.' })).toBeVisible()
   await expect(page.getByText('Le frigo est vide.')).toHaveCount(0)
 })
 

@@ -184,3 +184,27 @@ test('à 320 px, l’en-tête tient en entier : rien n’est rogné au bord, « 
   })
   expect(lignesDuBilan).toBe(1)
 })
+
+test('le retour arrière du navigateur ferme la feuille d’un repas et laisse la semaine où elle était ; fermée autrement, le retour suivant quitte la semaine', async ({ page }) => {
+  await page.goto('/semaine')
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+  const repas = page.getByRole('region', { name: 'Les repas' }).getByRole('button', { name: /^samedi 21, midi\s:/ })
+  await repas.scrollIntoViewIfNeeded()
+  const defilement = await page.evaluate(() => scrollY)
+  const feuille = page.getByRole('dialog')
+
+  await repas.click()
+  await expect(feuille).toBeVisible()
+  await page.goBack()
+  await expect(feuille).toBeHidden()
+  expect(new URL(page.url()).pathname).toBe('/semaine')
+  expect(await page.evaluate(() => scrollY)).toBe(defilement)
+
+  await repas.click()
+  await expect(feuille).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(feuille).toBeHidden()
+  expect(await page.evaluate(() => scrollY)).toBe(defilement)
+  await page.goBack()
+  await expect(page).not.toHaveURL(/\/semaine/)
+})

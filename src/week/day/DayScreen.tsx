@@ -6,6 +6,7 @@ import type { Today } from '../../api/ressources/today'
 import { weekOptions, type Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { JourneyView } from '../../today/Journey'
+import { useNothingToSay } from '../../today/useNothingToSay'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
 import { Coche, Fleche } from '../../ui/icones'
@@ -368,6 +369,7 @@ function BlockView({
   // Pas encore noté, le repas garde ce qui est prévu au-dessus de ce qu'on a mangé en plus (§ 6.1) : il reste à noter.
   const stillPlanned = block !== 'rest' && read.blocks[block].meal.state === 'planned'
   const shownPlan = !nothingEaten && (lines.length === 0 || stillPlanned) ? plan : null
+  const nothingToSay = useNothingToSay(block === 'rest' ? null : read.day)
   return (
     <section aria-labelledby={headingId} className="bloc flex flex-col gap-2 p-3">
       {/* Focalisable par le code : il reprend le focus d'une ligne retirée. */}
@@ -392,7 +394,7 @@ function BlockView({
             {texts.eatMore.open}
           </Button>
         )}
-        {writable && (
+        {writable && !nothingToSay && (
           <Button variant="blanc" size="petit" onClick={() => actions.add(block)}>
             {name === null ? texts.day.add : texts.day.addFor(name)}
           </Button>

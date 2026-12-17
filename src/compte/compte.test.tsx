@@ -349,6 +349,34 @@ const preuveAcceptee = () => [
   http.post(`${API}/me/reauthentication`, () => new HttpResponse(null, { status: 204 })),
 ]
 
+/**
+ * La preuve par empreinte acceptée, et la relecture des clés qu'elle lance retenue en route : elle ne revient, avec la liste d'avant
+ * le geste, qu'à `revient()`. « Prouve que c'est toi » doit être à l'écran avant `lanceeParLaPreuve`.
+ */
+function relectureEnRetard() {
+  let lectures = 0
+  let rends = () => {}
+  const retenue = new Promise<void>((resolve) => (rends = resolve))
+  serveur.use(
+    http.get(`${API}/me/passkeys`, async () => {
+      if ((lectures += 1) > 1) await retenue
+      return HttpResponse.json({ items: [CLE_TEL, CLE_PC], next_cursor: null })
+    }),
+    ...preuveAcceptee(),
+  )
+  return {
+    async lanceeParLaPreuve(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(prouve())
+      await screen.findByRole('button', { name: textes.cEstBienToi })
+      await waitFor(() => expect(lectures).toBe(2))
+    },
+    async revient() {
+      rends()
+      await act(() => delay(50))
+    },
+  }
+}
+
 describe('Mes empreintes', () => {
   it('une ligne par clé, avec sa dernière utilisation, « Renommer » et « Retirer »', async () => {
     apiDuCompte()
@@ -493,6 +521,24 @@ describe('retirer une empreinte', () => {
     expect(essais).toBe(2)
   })
 
+  it('les clés relues après la preuve, revenues après le retrait, ne font pas revenir la ligne', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    const relecture = relectureEnRetard()
+    let essais = 0
+    serveur.use(http.delete(`${API}/me/passkeys/:id`, () => ((essais += 1) === 1 ? reauthentificationRequise() : ferme())))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Téléphone de Sam'))
+    await relecture.lanceeParLaPreuve(user)
+
+    await user.click(retirer('Téléphone de Sam'))
+    await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
+    await relecture.revient()
+    expect(lignesDEmpreinte()).toHaveLength(1)
+  })
+
   it('une clé que l’API ne connaît plus (`404`) n’est plus là : la ligne se referme aussi', async () => {
     apiDuCompte()
     serveur.use(http.delete(`${API}/me/passkeys/:id`, () => refuse(404, 'introuvable')))
@@ -577,6 +623,31 @@ describe('renommer une empreinte', () => {
     expect(vu.cle).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(lignesDEmpreinte()[0]).toHaveTextContent('Mon téléphone')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('les clés relues après une preuve, revenues après le renommage, ne remettent pas l’ancien nom', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    const relecture = relectureEnRetard()
+    serveur.use(
+      http.delete(`${API}/me/passkeys/:id`, () => reauthentificationRequise()),
+      http.patch(`${API}/me/passkeys/:id`, () => HttpResponse.json({ ...CLE_TEL, name: 'Mon téléphone' })),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Clé du 12/11/2026'))
+    await relecture.lanceeParLaPreuve(user)
+
+    await user.click(renommer('Téléphone de Sam'))
+    const feuille = await screen.findByRole('dialog', { name: textes.renommerLEmpreinte('Téléphone de Sam') })
+    const champ = within(feuille).getByRole('textbox', { name: textes.nomDeLEmpreinte })
+    await user.clear(champ)
+    await user.type(champ, 'Mon téléphone')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    await screen.findByText(textes.estRenommee('Mon téléphone'))
+    await relecture.revient()
+    expect(lignesDEmpreinte()[0]).toHaveTextContent('Mon téléphone')
   })
 
   it.each([
@@ -947,6 +1018,29 @@ describe('télécharger mes données', () => {
     // La preuve a servi : le bloc s'en va, rien ne dit de recommencer.
     expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
     expect(screen.queryByText(textes.preuvePuisReprise)).toBeNull()
+  })
+
+  it('prouvée par une clé : Mes empreintes relit les clés, celle qui a servi dit qu’elle vient d’être utilisée', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    apiDeLExport()
+    let prouvee = false
+    serveur.use(
+      http.get(`${API}/me/export`, () => reauthentificationRequise(), { once: true }),
+      http.get(`${API}/me/passkeys`, () => HttpResponse.json({ items: [CLE_TEL, prouvee ? { ...CLE_PC, last_used_at: IL_Y_A(0) } : CLE_PC], next_cursor: null })),
+      http.post(`${API}/me/passkey-challenges`, () => HttpResponse.json({ options: OPTIONS_DE_CONNEXION })),
+      http.post(`${API}/me/reauthentication`, () => ((prouvee = true), new HttpResponse(null, { status: 204 }))),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+    await waitFor(() => expect(prouve()).toHaveFocus())
+    expect(lignesDEmpreinte()[1]).toHaveTextContent(textes.pasEncoreUtilisee)
+
+    await user.click(prouve())
+    await screen.findByRole('button', { name: textes.cEstBienToi })
+    await waitFor(() => expect(lignesDEmpreinte()[1]).toHaveTextContent(textes.utilisee(textes.aujourdhui('')).trim()))
   })
 
   it('prouvée, puis une panne : l’alerte le dit, le bloc de la preuve s’en va', async () => {

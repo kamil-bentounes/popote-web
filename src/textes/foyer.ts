@@ -64,7 +64,7 @@ export const foyer = {
   neVoitPlus: (prenom: string | null) => [`${prenom ?? 'L’autre personne'} `, 'ne voit plus', ' le frigo, les recettes ni le budget.'] as const,
   garde30Jours: (prenom: string | null) => [`${prenom ?? 'L’autre personne'} garde `, '30 jours', ' pour télécharger ce qui lui appartient.'] as const,
   tuGardesTout: ['Tu ', 'gardes', ' tout le foyer. Ses barquettes sont à tout le monde.'],
-  sesChargesPerso: ['Ses charges perso sortent du budget, les communes encore à régler passent ', 'à 100 % pour toi', '.'],
+  sesChargesPerso: ['Ses charges perso sortent du budget, les communes encore à régler passent ', 'à 100\u202f% pour toi', '.'],
   maintiensPourRetirer: (prenom: string | null) => `Maintiens pour retirer ${prenom ?? 'l’autre personne'}`,
   retraitFait: 'Retrait fait',
   nEstPlusDansLeFoyer: (prenom: string | null) => `${prenom ?? 'L’autre personne'} n’est plus dans le foyer.`,

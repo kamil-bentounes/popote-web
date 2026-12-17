@@ -231,6 +231,8 @@ export const fridge = {
     },
     /** Popote ne sait pas encore lire une phrase ou une photo (`503 pas_encore_possible`) : réessayer n'y changerait rien. */
     notYet: { strong: 'Ce n’est pas encore possible.', after: ' Ajoute à la main.' } satisfies Phrase,
+    /** Proposé : Popote se repose (P9) ; « Le dire » et les photos s'éteignent, « À la main » et « Un plat tout prêt » restent. */
+    resting: { strong: 'Je me repose.', after: ' Tu peux l’ajouter à la main.' } satisfies Phrase,
     /** La photo (§ 11.2). Proposés : le choix de ce qu'on photographie, ses deux boutons, et l'illisible d'un ticket de caisse. */
     photo: {
       kind: 'Ce que tu photographies',
@@ -269,6 +271,8 @@ export const fridge = {
       addProducts: (count: number) => `Ajouter ${count} ${isOne(count) ? 'produit' : 'produits'}`,
       removeProduct: 'Enlever ce produit',
       truncated: { strong: 'Trop de choses d’un coup\u202f:', after: ' je n’en garde que 30.' } satisfies Phrase,
+      /** Proposé : la phrase que Popote n'a pas lue, rappelée au-dessus de la ligne à écrire à la main. */
+      written: (text: string) => `Tu avais écrit\u202f: «\u202f${text}\u202f»`,
       toStore: 'À ranger',
       inPantry: 'Dans le placard',
       store: 'Ranger',
@@ -385,12 +389,13 @@ export const fridge = {
     /** Proposé : les parts ont changé entre la lecture et l'appui. */
     changed: { strong: 'Ça a changé.', after: ' Rien n’est fait.' } satisfies Phrase,
     /**
-     * « Une part au frais. », « Aucune part au frais. » et « Le frigo est vide. » sont proposés. La porte ne compte que les parts :
-     * sans part, le frigo n'est vide que si son étagère des produits l'est aussi.
+     * Le compte de la porte, frigo et congélateur ensemble : « en réserve », que « au frais » ferait lire « au frigo ». « Une part en
+     * réserve. », « Aucune part en réserve. » et « Le frigo est vide. » sont proposés. La porte ne compte que les parts : sans part, le
+     * frigo n'est vide que si son étagère des produits l'est aussi.
      */
     allFresh: (count: number, hasProducts: boolean, nothingToTakeOut: boolean): Phrase => {
-      if (count === 0) return { strong: hasProducts ? 'Aucune part au frais.' : 'Le frigo est vide.', after: nothingToTakeOut ? ' Rien à sortir.' : '' }
-      return { strong: count === 1 ? 'Une part au frais.' : `${count} parts au frais.`, after: nothingToTakeOut ? ' Rien à sortir.' : ' Rien à jeter\u202f!' }
+      if (count === 0) return { strong: hasProducts ? 'Aucune part en réserve.' : 'Le frigo est vide.', after: nothingToTakeOut ? ' Rien à sortir.' : '' }
+      return { strong: count === 1 ? 'Une part en réserve.' : `${count} parts en réserve.`, after: nothingToTakeOut ? ' Rien à sortir.' : ' Rien à jeter\u202f!' }
     },
   },
 } as const

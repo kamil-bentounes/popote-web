@@ -541,9 +541,9 @@ test.describe('Popote et moi', () => {
     for (const person of [page, lea.page]) {
       await person.goto('/reglages/popote')
       const usage = person.getByRole('region', { name: 'Ce qu’on m’a demandé' })
-      await expect(usage).toContainText('Il reste 62 %')
+      await expect(usage).toContainText('Il reste 62\u202f%')
       await expect(usage).toContainText('Ça repart à 6 h.')
-      await expect(usage).toContainText('Il reste 18 %')
+      await expect(usage).toContainText('Il reste 18\u202f%')
       await expect(usage).toContainText('Ça repart le 1er.')
       await expect(usage).toContainText('Vous le partagez à deux : c’est le compteur du foyer.')
       await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveClass(/jauge--jaune/)
@@ -560,7 +560,7 @@ test.describe('Popote et moi', () => {
     const usage = page.getByRole('region', { name: 'Ce qu’on m’a demandé' })
     await expect(usage).toContainText('Limite du jour atteinte')
     await expect(usage.getByRole('progressbar', { name: 'Pris aujourd’hui' })).toHaveAttribute('aria-valuenow', '100')
-    await expect(usage).toContainText('Il reste 40 %')
+    await expect(usage).toContainText('Il reste 40\u202f%')
     await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveAttribute('aria-valuenow', '60')
 
     // Sur un téléphone, Popote est la barre et sa feuille ; sur PC, sa colonne (spec § 9).

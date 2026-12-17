@@ -55,6 +55,18 @@ export function shortfallChoices(review: MonthReview): ShortfallChoice[] {
 /** Un manque à décider : l'API propose au moins un choix. Sans choix possible, le point se valide et le manque reste affiché. */
 export const needsShortfallChoice = (review: MonthReview) => review.shortfall.amount_cents > 0 && shortfallChoices(review).length > 0
 
+/** Un virement du mois n'est pas arrivé : le point l'attend, rien ne s'y décide ni ne s'y valide (`409 virement_manquant`). */
+export const waitsForTransfers = (review: MonthReview) => review.state === 'due' && review.missing_transfers.length > 0
+
+function missingTransfersPhrase(month: string, missing: MonthReview['missing_transfers']): Phrase | null {
+  const mine = missing.find((transfer) => transfer.person.is_me)
+  const theirs = missing.find((transfer) => !transfer.person.is_me)
+  if (mine && theirs) return texts.bubble.waitsForBothTransfers(month, amountOf(mine), nameOf(theirs.person), amountOf(theirs))
+  if (mine) return texts.bubble.waitsForTransfer(month, null, amountOf(mine))
+  if (theirs) return texts.bubble.waitsForTransfer(month, nameOf(theirs.person), amountOf(theirs))
+  return null
+}
+
 /** Au-delà d'un million d'euros, l'API ne rend aucune part : seul le coussin reste. */
 export const leftoverChoices = (question: LeftoverQuestion): LeftoverChoice[] => (question.shares.length === 0 ? ['cushion'] : ['take', 'cushion', 'deduct'])
 
@@ -72,6 +84,8 @@ export function bubblePhrase(view: PointView): Phrase {
     return texts.bubble.payMoreProposal(nameOf(decision.decided_by), formatAmount(decision.amount.amount_cents), month, payMore && proposalShares(payMore.shares))
   }
   if (review.state === 'due') {
+    const waiting = missingTransfersPhrase(month, review.missing_transfers)
+    if (waiting !== null) return waiting
     if (review.shortfall.amount_cents > 0) return texts.bubble.shortfall(month, formatAmount(review.shortfall.amount_cents))
     if (review.leftover.amount_cents > 0) return texts.bubble.leftover(month, formatAmount(review.leftover.amount_cents))
     return texts.bubble.even(month)
@@ -88,6 +102,10 @@ export function bubblePhrase(view: PointView): Phrase {
     const amount = formatAmount(question.amount.amount_cents)
     if (question.choice === 'deduct') return texts.bubble.rule.deduct(month, amount, formatMonth(question.effective_month ?? question.deduct_month))
     return texts.bubble.rule[question.choice](month, amount)
+  }
+  if (decision?.choice === 'cover_from_cushion') return texts.bubble.covered(month, formatAmount(decision.amount.amount_cents))
+  if (decision?.proposal_state === 'accepted' && decision.effective_month !== null) {
+    return texts.bubble.paidMore(month, formatAmount(decision.amount.amount_cents), formatMonth(decision.effective_month))
   }
   // « Toujours pareil » au coussin : le reste y est allé à la validation, sans question à lire.
   if (question === null && view.rule === 'cushion' && review.leftover.amount_cents > 0) return texts.bubble.rule.cushion(month, formatAmount(review.leftover.amount_cents))

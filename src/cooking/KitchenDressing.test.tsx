@@ -85,6 +85,14 @@ describe('Dresser (§ 12.1)', () => {
     expect(lasagnes.textContent).not.toContain('selon vos objectifs')
   })
 
+  it('sans valeurs connues, un partage posé à la main ne fait pas dire « parts égales » : « Valeurs inconnues. » seul', async () => {
+    open([recipe(LASAGNES, { values_unknown: true, containers: 37, estimated_g: 1850, split: { [SAM_ID]: 37, [LEA_ID]: 0 } })])
+
+    const lasagnes = await card('Lasagnes · 37 barquettes')
+    expect(within(lasagnes).getByText('Valeurs inconnues.')).toBeInTheDocument()
+    expect(lasagnes.textContent).not.toContain('parts égales')
+  })
+
   it('personne n’a d’objectifs : la carte dit « parts égales », jamais « selon vos objectifs »', async () => {
     open([recipe(LASAGNES, { by_goals: false, estimated_g: 1200 })])
 
@@ -176,7 +184,18 @@ describe('Peser le plat (§ 12.1)', () => {
     expect(api.writes).toHaveLength(1)
   })
 
-  it.each(['0', '12,5', '50001'])('« %s » n’est pas un poids : le champ le dit, rien ne part', async (typed) => {
+  // Le refus écrit lui-même « 50 000 » : l'espace des milliers, simple, insécable ou fine, se lit.
+  it.each(['1 180', '1\u00a0180', '1\u202f180'])('« %s » se lit 1 180 g', async (typed) => {
+    const { api, user } = open()
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await weigh(user, lasagnes, typed)
+
+    await within(lasagnes).findByText(phrase('Sam : 2 × 324 g · Léa : 2 × 266 g · selon vos objectifs · pesé'))
+    expect(api.writes.map(({ body }) => body)).toEqual([{ recipe_id: LASAGNES, grams: 1180, confirm: false }])
+  })
+
+  it.each(['0', '12,5', '50001', '50 001', '1 18', '11 80'])('« %s » n’est pas un poids : le champ le dit, rien ne part', async (typed) => {
     const { api, user } = open()
     const lasagnes = await card('Lasagnes · 4 barquettes')
 

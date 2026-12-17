@@ -110,6 +110,7 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
       const current = api.point!
       if (current.state === 'done') return problem(409, 'point_valide')
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'point_perime', { current })
+      if (current.missing_transfers.length > 0) return problem(409, 'virement_manquant')
       api.point = {
         ...current,
         version: current.version + 1,
@@ -129,6 +130,7 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
       const current = api.point!
       if (current.state === 'done') return HttpResponse.json(current)
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'point_perime', { current })
+      if (current.missing_transfers.length > 0) return problem(409, 'virement_manquant')
       api.point = { ...current, version: current.version + 1, state: 'done', validated_at: '2026-12-01T08:00:00Z', validated_by: SAM_PERSON, figures_outdated: false }
       if (api.born) api.leftover = { ...api.leftover, leftover: api.born }
       return HttpResponse.json(api.point, { status: 201 })
@@ -155,10 +157,11 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
           leftover:
             answer === 'accept'
               ? null
-              : { ...open, version: open.version + 1, state: 'to_decide', proposal_id: null, proposer: null, last_refusal: { choice: 'cushion', by: SAM_PERSON } },
+              : { ...open, version: open.version + 1, state: 'to_decide', proposal_id: null, proposer: null, last_refusal: { id: open.proposal_id, choice: 'cushion', by: SAM_PERSON } },
         }
       } else if (api.point && decision && decision.proposal_id === params.id) {
-        api.point = { ...api.point, version: api.point.version + 1, decision: { ...decision, proposal_state: answer === 'accept' ? 'accepted' : 'refused' } }
+        api.point = { ...api.point, version: api.point.version + 1, decision: { ...decision, proposal_state: answer === 'accept' ? 'accepted' : 'refused', effective_month: answer === 'accept' ? '2027-01' : null },
+        }
       }
       return HttpResponse.json({ state: answer === 'accept' ? 'accepted' : 'refused' }, { status: 201 })
     }),
@@ -358,7 +361,7 @@ describe('le point du mois', () => {
       expect(choicePhrase()).toBe('Sur le coussin. Aucun virement ne change.')
       expect(plain(bottom().textContent)).toBe('C’est noté')
       await user.click(bottom())
-      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Le virement de janvier sera prêt le 29.'))
+      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Les 48 € ont été pris sur le coussin.'))
       expect(api.sent).toEqual([
         { method: 'PUT', path: '/budget/reviews/2026-11/decision', ifMatch: '"v3"', key: KEY, body: { choice: 'cover_from_cushion' } },
         { method: 'POST', path: '/budget/reviews/2026-11/validations', ifMatch: '"v4"', key: KEY, body: null },
@@ -412,6 +415,30 @@ describe('le point du mois', () => {
       expect(choices()).toBeNull()
     })
 
+    it('un virement de novembre manque : la bulle dit que le point l’attend, rien ne se décide ni ne se valide', async () => {
+      await opens({ point: shortfallReview({ missing_transfers: [{ person: LEA_PERSON, amount: euros(37_200) }] }) })
+      expect(bubbleText()).toBe('Le point de novembre attend le virement de Léa : il en manque 372 €.')
+      expect(choices()).toBeNull()
+      expect(screen.queryByRole('button', { name: /Choisis|Proposer|C’est noté/ })).toBeNull()
+    })
+
+    it('les deux virements manquent : la bulle les dit, le mien d’abord', async () => {
+      await opens({ point: review({ missing_transfers: [{ person: SAM_PERSON, amount: euros(69_100) }, { person: LEA_PERSON, amount: euros(37_200) }] }) })
+      expect(bubbleText()).toBe('Le point de novembre attend vos deux virements : il manque 691 € du tien et 372 € de celui de Léa.')
+    })
+
+    it('le virement de Léa repart entre la lecture et l’envoi (409 virement_manquant) : rien n’est noté, le point relu dit qu’il l’attend', async () => {
+      const { api, user } = await opens({ point: shortfallReview() })
+      api.point = { ...api.point!, missing_transfers: [{ person: LEA_PERSON, amount: euros(37_200) }] }
+      await user.click(choice('Prendre sur le coussin'))
+      await user.click(bottom())
+      await waitFor(() => expect(bubbleText()).toBe('Le point de novembre attend le virement de Léa : il en manque 372 €.'))
+      expect(writeLine()).toBe('Pas noté.')
+      expect(api.sent).toHaveLength(1)
+      expect(choices()).toBeNull()
+      expect(screen.queryByRole('button', { name: /Choisis|Proposer|C’est noté/ })).toBeNull()
+    })
+
     it('Sam lit le refus de Léa pour « Verser plus »', async () => {
       await opens({
         point: shortfallReview({
@@ -433,8 +460,19 @@ describe('le point du mois', () => {
         }),
       })
       await user.click(screen.getByRole('button', { name: 'D’accord' }))
-      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Le virement de janvier sera prêt le 29.'))
+      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Les 48 € de plus s’ajoutent au virement de janvier.'))
       expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${PROPOSAL_ID}/answers`, ifMatch: null, key: KEY, body: { answer: 'accept' } }])
+    })
+
+    it('rouvert, le mois réglé sur le coussin le rappelle, même décidé par Léa', async () => {
+      await opens({
+        point: shortfallReview({
+          state: 'done',
+          version: 5,
+          decision: { amount: euros(4_800), choice: 'cover_from_cushion', decided_by: LEA_PERSON, proposal_id: null, proposal_state: null, effective_month: null },
+        }),
+      })
+      expect(bubbleText()).toBe('Novembre est rangé ! Les 48 € ont été pris sur le coussin.')
     })
   })
 
@@ -546,7 +584,7 @@ describe('le point du mois', () => {
     })
 
     it('Sam lit le refus de Léa, et la question revient', async () => {
-      await opens(leftoverToDecide({ last_refusal: { choice: 'take', by: LEA_PERSON } }))
+      await opens(leftoverToDecide({ last_refusal: { id: PROPOSAL_ID, choice: 'take', by: LEA_PERSON } }))
       expect(bubbleText()).toBe('Léa a dit non pour les 60 € de novembre.')
       expect(choices()).toBeTruthy()
     })

@@ -12,7 +12,7 @@ import type { PendingProposal } from './usePendingProposal'
 // Le virement du mois et l'accès à la banque dans la bulle (spec du monde Budget, § 7, § 11.4 et § 12.1) : le bouton que la
 // situation de l'API appelle, et ce que la bulle dit après. Aucun montant n'est calculé ici : ils viennent tous de B1.
 
-const all = (state: BudgetState) => [...state.transfers, ...state.next_transfers]
+const all = (state: BudgetState) => [...state.late_transfers, ...state.transfers, ...state.next_transfers]
 const shown = (state: BudgetState) => (state.transfers_focus === 'next' ? state.next_transfers : state.transfers)
 
 type Recorded = BudgetTransfer & { id: string; version: number }
@@ -188,6 +188,7 @@ const LINE_TEXTS = {
   refused: texts.write.refused,
   stale: texts.write.stale,
   closed: texts.write.closed,
+  proposed: texts.write.proposed,
 } satisfies Record<Failure['status'], string>
 
 // Périmé, l'accord au budget posé (`accept`) vise le budget ; toute autre écriture, un virement.

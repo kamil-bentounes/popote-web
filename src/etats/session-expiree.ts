@@ -22,7 +22,8 @@ interface Options {
  * UNE seule fois même si plusieurs requêtes reçoivent leur `401` ensemble. Ne s'y fie pas : une `401` sur `POST /api/v1/sessions`
  * (identifiants refusés) est l'affaire du formulaire ; une page qui n'a jamais eu de session n'est pas « expirée » (la garde renvoie à
  * « Entrer », et ne dit « déconnecté » que sur `session_fermee`) : « avait une session » veut dire qu'une route protégée a répondu avec
- * succès dans cette page, et non que `moi` est en cache (il est collecté après 5 minutes) ; déjà sur « Entrer », il n'y a plus rien à faire.
+ * succès dans cette page, et non que `moi` est en cache (il est collecté après 5 minutes) ; déjà sur « Entrer », il n'y a plus rien à faire,
+ * et l'invitation, publique, mène elle-même une page sans session.
  * Chaque réponse d'une route protégée dit aussi à l'appareil si une session y est ouverte (`session-vue.ts`), que la porte relit, même
  * reçue sur « Entrer ». Rend la fonction qui arrête l'écoute.
  */
@@ -40,9 +41,11 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
     if (!PROTEGEES.has(route)) return
     oublieLaSession()
     if (enCours || !avaitUneSession) return
-    const { pathname, searchStr } = routeur.state.location
-    // Sur « Entrer » et ses écrans (le code, la clé) : il n'y a plus rien à reprendre.
-    if (pathname === '/entrer' || pathname.startsWith('/entrer/')) return
+    // La page où l'on va, non celle que l'on quitte : la `401` peut venir du chargement de la suivante.
+    const { pathname, searchStr } = routeur.latestLocation
+    // Sur « Entrer » et ses écrans (le code, la clé) : il n'y a plus rien à reprendre. L'invitation est publique et lit elle-même une
+    // `401` comme « pas de session » : la détourner vers « Entrer » perdrait son jeton, gardé en mémoire de la page.
+    if (pathname === '/entrer' || pathname.startsWith('/entrer/') || pathname === '/invitation') return
     enCours = true
     avaitUneSession = false
     const raison = raisonDuCode(code) ?? 'expiree'

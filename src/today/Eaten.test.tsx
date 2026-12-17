@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { EntryCancellation, MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
-import { API, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
+import { API, bubble, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « Mangé » et « Annuler », de l'appui à la réponse (spec, § 5, § 5.1 et § 5.2 ; plan, H4) : sur le vrai arbre de routes, contre une
@@ -66,7 +66,7 @@ function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey
     entries: new Map<string, Entry>(),
     cancels: [] as { id: string; key: string | null; body: EntryCancellation }[],
     cancelAnswer: 'cancel' as CancelAnswer,
-    /** Les repas où les parts annulées étaient prévues, pris entre-temps : elles reviennent libres. */
+    /** Les repas où les parts annulées étaient prévues et qu'elles ne retrouvent pas : elles reviennent libres. */
     lostMeals: [] as MealEntryCancelled['lost_meals'],
     state: start,
     reads: 0,
@@ -206,6 +206,22 @@ describe('« Mangé »', () => {
     expect(sent!.key).toMatch(/^".{1,255}"$/)
     expect(rowButton('+ Dessert')).toBe(button)
     expect(document.activeElement).toBe(button)
+  })
+
+  it('Popote au repos et aucune habitude : « + Dessert » n’ouvrirait qu’un champ éteint, la ligne ne l’offre pas et le focus va à la bulle', async () => {
+    server.use(
+      http.get(`${API}/assistant/limite`, () =>
+        HttpResponse.json({ available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z', remaining_day_pct: 0, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 }),
+      ),
+      http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    )
+    const { user } = await opens(before())
+
+    await user.click(eat())
+    await noted()
+
+    await waitFor(() => expect(within(row()).queryByRole('button', { name: '+ Dessert' })).toBeNull())
+    expect(document.activeElement).toBe(bubble())
   })
 
   it('pose le tampon, fête, monte les jauges, retire une part au Frigo et allonge la série (captures 10 et 11)', async () => {
@@ -547,17 +563,17 @@ describe('« Annuler » la saisie montrée', () => {
     await cancelled()
   })
 
-  it('la part mangée en plus était prévue sur un repas pris entre-temps : elle revient libre, et la bulle le dit (§ 10)', async () => {
+  it('la part mangée en plus ne retrouve pas son repas prévu (pris entre-temps, ou plus loin que, sortie du congélateur, elle ne tient) : elle revient au frigo, libre, et la bulle le dit (§ 6.1, § 10)', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 1))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
     api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id }]
 
     await user.click(undo('Annuler la part en plus'))
-    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Une part revient libre : le repas prévu demain soir a changé entre-temps.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.'))
   })
 
-  it('deux repas pris entre-temps, au même moment ou non : chacun se dit une fois', async () => {
+  it('deux repas perdus, au même moment ou non : chacun se dit une fois', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 3))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
@@ -569,7 +585,7 @@ describe('« Annuler » la saisie montrée', () => {
 
     await user.click(undo('Annuler les 3 parts en plus'))
     await waitFor(() =>
-      expect(bubbleText()).toBe('C’est annulé. 3 parts reviennent libres : les repas prévus demain soir et mardi midi ont changé entre-temps.'),
+      expect(bubbleText()).toBe('C’est annulé. Je les remets au frigo : une part sortie ne retourne pas au congélateur. Elles ne sont plus prévues demain soir et mardi midi.'),
     )
   })
 

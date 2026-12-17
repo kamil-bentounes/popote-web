@@ -32,6 +32,8 @@ export interface Entry {
   plan?: MealPlan
   label?: CardLabel | null
   needsNoting?: boolean
+  /** Passé au rattrapage (« Je ne sais plus ») : l'API ne le dit plus à noter. */
+  skipped?: boolean
 }
 
 /** Un repas : une case par membre (« rien de prévu » par défaut), et une carte par plat prévu, comme les regroupe l'API. */
@@ -47,9 +49,10 @@ export function meal(kind: WeekMeal['meal'], passed: boolean, entries: readonly 
         version: entry ? 1 : 0,
         state: entry?.state ?? 'nothing_planned',
         plan: entry?.plan ?? null,
-        needs_noting: entry?.needsNoting ?? (passed && entry?.state !== 'eaten' && entry?.state !== 'eaten_other' && entry?.state !== 'nothing_eaten'),
+        needs_noting:
+          entry?.needsNoting ?? (passed && entry?.skipped !== true && entry?.state !== 'eaten' && entry?.state !== 'eaten_other' && entry?.state !== 'nothing_eaten'),
         set_by: entry ? person : null,
-        skipped: false,
+        skipped: entry?.skipped ?? false,
       }
     }),
     cards: entries.flatMap((entry): MealCard[] => {

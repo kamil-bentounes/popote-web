@@ -7,6 +7,8 @@ import { allergiesUnknown, dayLimitReached } from './cooking'
 // (`src/shopping/written.ts`). Les phrases marquées « proposé » manquent à la spec : elles sont demandées au propriétaire.
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
+/** « Oignons », « Pommes de terre » : le premier mot du nom porte la marque du pluriel. */
+const PLURAL_NAME = /^\S+[sx](?:\s|$)/i
 
 const IN_AISLE = {
   produce: 'aux fruits et légumes',
@@ -38,7 +40,7 @@ export const shopping = {
     /** § 9.2 : « Léa vient de la changer. » ; proposé quand la liste ne dit pas qui (un menu l'a changée). */
     changedBy: (name: string): Phrase => ({ strong: `${name} vient de la changer.` }),
     changed: { strong: 'Cette ligne vient de changer.', after: ' Regarde, et réessaie.' } satisfies Phrase,
-    /** Proposé : « Non, j'en ai » sur une ligne qu'entre-temps plus aucune recette ne demande (`409 pas_une_recette`). */
+    /** Proposé : « Non, j'en ai » ou « Non, je le fais sans » sur une ligne qu'entre-temps plus aucune recette ne demande (`409 pas_une_recette`). */
     notForARecipe: { strong: 'Plus aucune recette ne demande cette ligne.', after: ' Retire-la si tu n’en veux plus.' } satisfies Phrase,
     /** § 9.2 dit « Le riz est déjà utilisé : je ne retire que 0 g. » ; la liste ne donne pas l'article du nom (question posée). */
     used: (removed: string, name: string): Phrase => ({ strong: 'Déjà utilisé.', after: ` Je ne retire que ${removed} ${ofName(name)}.` }),
@@ -124,9 +126,16 @@ export const shopping = {
   atHome: {
     count: (count: number) => `${count} ${isOne(count) ? 'ingrédient' : 'ingrédients'} déjà chez toi`,
     see: 'Voir',
+    /** § 9.1 : « Oignons : il t'en faut 3, tu en as 5 ». */
+    needed: (quantity: string) => `il t’en faut ${quantity}`,
     outOf: 'Je n’en ai plus',
     title: (name: string) => `Plus ${ofName(name)}\u202f?`,
-    explain: 'Je les retire de ton placard et je les mets sur la liste.',
+    /**
+     * § 9.2 dit « Plus d'oignons ? Je les retire… » ; un nom au singulier (proposé) se dit par « l' », qui vaut au masculin comme au
+     * féminin : la liste ne donne pas le genre du nom.
+     */
+    explain: (name: string) =>
+      PLURAL_NAME.test(name) ? 'Je les retire de ton placard et je les mets sur la liste.' : 'Je l’enlève de ton placard et je l’ajoute à la liste.',
     confirm: 'D’accord',
   },
 
@@ -202,5 +211,7 @@ export const shopping = {
     question: (count: number) => (count === 1 ? 'Je l’enlève du menu\u202f?' : 'Je les enlève du menu\u202f?'),
     yes: 'Oui',
     no: 'Non, j’en ai',
+    /** Proposé : après « Pas trouvé › On fait sans », la recette se fait sans l'ingrédient qu'on n'a pas trouvé. */
+    without: 'Non, je le fais sans',
   },
 }

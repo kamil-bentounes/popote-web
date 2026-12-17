@@ -1160,7 +1160,7 @@ test.describe('mercredi 18, midi, manger en plus', () => {
     const restored = page.getByRole('dialog', { name: 'curry' })
     await restored.getByRole('button', { name: 'Retirer' }).click()
     await expect(restored).toBeHidden()
-    await expect(page.getByText('Retiré : curry. La part reste sortie, à manger d’ici vendredi.')).toBeVisible()
+    await expect(page.getByText('Retiré : curry. La part reste sortie, à manger demain.')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: /^curry/ })).toHaveCount(0)
 
     await page.goto(`/semaine/jour/${world.day(-3)}`)

@@ -30,13 +30,14 @@ const PROPOSITION = '00000000-0000-4000-8000-0000000000e1'
 const SAM = { first_name: 'Sam', is_me: true }
 const LEA = { first_name: 'Léa', is_me: false }
 const euros = (cents: number): Schemas['Montant'] => ({ amount_cents: cents, currency: 'EUR' })
-const poste = (id: string, label: string, spent: number, planned: number) => ({ charge_id: id, label, spent: euros(spent), planned: euros(planned), gap: euros(spent - planned) })
+const poste = (id: string, label: string, spent: number, planned: number) => ({ charge_id: id, label, spent: euros(spent), planned: euros(planned), gap: euros(spent - planned), due_month: null })
 
 /** Le point de novembre, fait le 1er décembre : 60 € de reste, ou 48 € de manque que le coussin couvre. */
 const novembre = (issue: 'reste' | 'manque'): Schemas['PointDuMois'] => ({
   month: '2026-11',
   version: 3,
   state: 'due',
+  missing_transfers: [],
   posts: [
     poste('00000000-0000-4000-8000-0000000000c1', 'Courses', 47_000, 50_000),
     poste('00000000-0000-4000-8000-0000000000c2', 'Restaurants', 22_400, 20_000),
@@ -108,6 +109,7 @@ const budget = (review: Schemas['EtatDuBudget']['review']): Schemas['EtatDuBudge
   bubble: { situation: 'month_review', amount: null, count: null, days: null, other_already_paid: false, months: null, month: '2026-11', late: false, since: null, proposal_id: null },
   to_finish: null,
   transfers: [],
+  late_transfers: [],
   next_transfers: [],
   transfers_focus: 'current',
   calendar: { state: 'open', prepared_on: '2026-11-29', next_prepare_on: '2026-12-29' },
@@ -230,7 +232,7 @@ test('un manque : « Prendre sur le coussin » se décide, puis le point se vali
   await expect(bulle(page)).toContainText('Novembre a coûté 48 € de plus.')
   await page.getByRole('button', { name: 'Prendre sur le coussin' }).click()
   await page.getByRole('button', { name: 'C’est noté' }).click()
-  await expect(bulle(page)).toContainText('Novembre est rangé !')
+  await expect(bulle(page)).toHaveText('Novembre est rangé ! Les 48 € ont été pris sur le coussin.')
   await enRepos(page)
   await sansViolation(page)
 

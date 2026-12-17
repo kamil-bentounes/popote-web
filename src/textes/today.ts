@@ -116,17 +116,18 @@ export const today = {
     other: 'Autre chose\u202f?',
     close: 'Fermer',
     /**
-     * § 10 de la spec Semaine : chaque part annulée retrouve le repas où elle était prévue, sauf s'il a été pris entre-temps ; elle
-     * revient alors libre, et la bulle le dit (proposé). `moments` : ces repas, « demain soir », chacun une fois.
+     * § 10 de la spec Semaine : chaque part annulée retrouve le repas où elle était prévue, sauf s'il a été pris entre-temps ou si,
+     * sortie du congélateur, elle ne tient plus jusque-là ; elle revient alors au frigo, jamais au congélateur (§ 6.1), et la bulle le
+     * dit. `moments` : ces repas, « demain soir », chacun une fois.
      */
     cancelled: (freed: number, moments: readonly string[]): Phrase =>
       freed === 0
         ? undone
         : {
             ...undone,
-            after: ` ${single(freed) ? 'Une part revient libre' : `${number.format(freed)} parts reviennent libres`}\u202f: ${
-              single(freed) ? 'le repas prévu' : 'les repas prévus'
-            } ${list.format(moments)} ${single(freed) ? 'a changé' : 'ont changé'} entre-temps.`,
+            after: ` ${single(freed) ? 'Je la remets' : 'Je les remets'} au frigo\u202f: une part sortie ne retourne pas au congélateur. ${
+              single(freed) ? 'Elle n’est plus prévue' : 'Elles ne sont plus prévues'
+            } ${list.format(moments)}.`,
           },
     /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
     notCancelled: didNotWork,

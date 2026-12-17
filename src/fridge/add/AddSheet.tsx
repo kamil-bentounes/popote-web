@@ -5,13 +5,14 @@ import { Choices } from '../../budget/setup/Choices'
 import { fridge } from '../../textes/fridge'
 import { today } from '../../textes/today'
 import { ReadValues } from '../../today/LabelReader'
+import { usePopoteResting } from '../../today/usePopoteView'
 import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Casserole, Frigo, Micro, Pencil, Sparkle } from '../../ui/icones'
 import { Sheet } from '../../ui/Sheet'
 import { OfferQuestion, Said } from './OfferQuestion'
 import { Ticket } from './Ticket'
-import { useAddSheet, type AddSheetState, type Step } from './useAddSheet'
+import { useAddSheet, type AddSheetState, type PhotoFailure, type Step } from './useAddSheet'
 
 const texts = fridge.add
 const write = fridge.gestures.write
@@ -58,19 +59,23 @@ function retryFrom(reader: RefObject<HTMLButtonElement | null>, retry: () => voi
 /** Une étape qui se quitte par « Retour » : sa tuile reprend le focus. */
 type LeftStep = Extract<Step, 'say' | 'photo' | 'label'>
 
-const TILE = 'relative flex h-28 flex-col justify-end gap-1 rounded-bloc border-[length:var(--trait)] border-encre px-3 py-2.5 text-left text-encre shadow-dur'
+const TILE =
+  'relative flex h-28 flex-col justify-end gap-1 rounded-bloc border-[length:var(--trait)] border-encre px-3 py-2.5 text-left text-encre shadow-dur ' +
+  'aria-disabled:opacity-60'
 
 interface TileProps {
   name: string
   Icon: ComponentType<{ className?: string }>
   tone: string
+  off?: boolean
   onClick: () => void
   ref?: Ref<HTMLButtonElement>
 }
 
-function Tile({ name, Icon, tone, onClick, ref }: TileProps) {
+/** Une façon d'ajouter. Éteinte quand Popote se repose, elle reste focalisable, comme dans « Ajouter une recette », mais n'ouvre rien. */
+function Tile({ name, Icon, tone, off = false, onClick, ref }: TileProps) {
   return (
-    <button ref={ref} type="button" className={classes(TILE, tone)} onClick={onClick}>
+    <button ref={ref} type="button" className={classes(TILE, tone)} aria-disabled={off || undefined} onClick={off ? undefined : onClick}>
       <span className="absolute top-2.5 right-2.5 grid size-10 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier">
         <Icon className="size-5 stroke-[2.5]" />
       </span>
@@ -83,16 +88,21 @@ function Tiles({ add, left }: { add: AddSheetState; left: LeftStep | null }) {
   const say = useRef<HTMLButtonElement>(null)
   const photo = useRef<HTMLButtonElement>(null)
   const label = useRef<HTMLButtonElement>(null)
+  // Au repos (P9), seul ce qui demande Popote s'éteint : un plat tout prêt s'écrit à la main, sans modèle.
+  const resting = usePopoteResting()
   useEffect(() => {
     if (left !== null) ({ say, photo, label })[left].current?.focus()
   }, [left])
   return (
-    <div className="grid grid-cols-2 gap-3 pt-2">
-      <Tile ref={say} name={texts.tiles.say} Icon={Micro} tone="bg-ciel-clair" onClick={add.say} />
-      <Tile ref={photo} name={texts.tiles.photo} Icon={Frigo} tone="bg-menthe-pale" onClick={add.photo} />
-      <Tile ref={label} name={texts.tiles.label} Icon={Sparkle} tone="bg-jaune-pale" onClick={add.label} />
-      <Tile name={texts.tiles.ready} Icon={Casserole} tone="bg-rose-pale" onClick={add.readyDish} />
-      <Tile name={texts.tiles.hand} Icon={Pencil} tone="bg-papier" onClick={add.byHand} />
+    <div className="flex flex-col gap-3 pt-2">
+      {resting && <Said phrase={texts.resting} />}
+      <div className="grid grid-cols-2 gap-3">
+        <Tile ref={say} name={texts.tiles.say} Icon={Micro} tone="bg-ciel-clair" off={resting} onClick={add.say} />
+        <Tile ref={photo} name={texts.tiles.photo} Icon={Frigo} tone="bg-menthe-pale" off={resting} onClick={add.photo} />
+        <Tile ref={label} name={texts.tiles.label} Icon={Sparkle} tone="bg-jaune-pale" off={resting} onClick={add.label} />
+        <Tile name={texts.tiles.ready} Icon={Casserole} tone="bg-rose-pale" onClick={add.readyDish} />
+        <Tile name={texts.tiles.hand} Icon={Pencil} tone="bg-papier" onClick={add.byHand} />
+      </div>
     </div>
   )
 }
@@ -123,9 +133,9 @@ function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
         {texts.say.send}
       </Button>
       <Said phrase={sayFailure(add)} />
-      {(add.readFailure === 'notYet' || add.readFailure === 'unavailable') && (
+      {(add.readFailure === 'notYet' || add.readFailure === 'resting' || add.readFailure === 'unavailable') && (
         <div className="flex gap-2">
-          <Button variant="blanc" className="flex-1" onClick={add.byHand}>
+          <Button variant="blanc" className="flex-1" onClick={() => add.byHandAfterSaying(text)}>
             {texts.tiles.hand}
           </Button>
           {add.readFailure === 'unavailable' && (
@@ -139,7 +149,10 @@ function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
   )
 }
 
-/** Ce que Popote dit d'une phrase qu'elle n'a pas lue : elle attend le réseau, ne l'a pas comprise, ne sait pas encore, ou ne répond pas. */
+/**
+ * Ce que Popote dit d'une phrase qu'elle n'a pas lue : elle attend le réseau, ne l'a pas comprise, ne sait pas encore, se repose, ou ne
+ * répond pas.
+ */
 function sayFailure(add: AddSheetState) {
   if (add.pending) return write.pending
   switch (add.readFailure) {
@@ -147,6 +160,8 @@ function sayFailure(add: AddSheetState) {
       return null
     case 'notYet':
       return texts.notYet
+    case 'resting':
+      return texts.resting
     default:
       return texts.say[add.readFailure]
   }
@@ -166,6 +181,8 @@ function photoSaid(add: AddSheetState, kind: PhotoKind) {
       return texts.say.unavailable
     case 'notYet':
       return texts.notYet
+    case 'resting':
+      return texts.resting
     default:
       return texts.photo[add.photoFailure]
   }
@@ -212,7 +229,7 @@ function Photo({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
       </Button>
       <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={take} />
       <Said phrase={photoSaid(add, kind)} />
-      {(failure === 'quota' || failure === 'notYet' || failure === 'unavailable') && (
+      {leadsToHand(failure) && (
         <div className="flex gap-2">
           <Button variant="blanc" className="flex-1" onClick={add.byHand}>
             {texts.tiles.hand}
@@ -227,6 +244,9 @@ function Photo({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
     </div>
   )
 }
+
+/** Les échecs d'une photo qu'une autre photo ne réparerait pas : « À la main » en sort. */
+const leadsToHand = (failure: PhotoFailure | null) => failure === 'quota' || failure === 'notYet' || failure === 'resting' || failure === 'unavailable'
 
 // Le devant et le dos du même emballage, et une photo de près du tableau : l'API n'en lit pas plus.
 const MAX_LABEL_PHOTOS = 3
@@ -245,6 +265,8 @@ function labelSaid(add: AddSheetState, tooMany: boolean) {
       return texts.say.unavailable
     case 'notYet':
       return texts.notYet
+    case 'resting':
+      return texts.resting
     default:
       return texts.photo[add.labelFailure]
   }
@@ -283,7 +305,7 @@ function Label({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
             {failure === 'unreadable' || failure === 'tooHeavy' ? texts.photo.retake : texts.label.take}
           </Button>
           <Said phrase={labelSaid(add, tooMany)} />
-          {(failure === 'quota' || failure === 'notYet' || failure === 'unavailable') && (
+          {leadsToHand(failure) && (
             <div className="flex gap-2">
               <Button variant="blanc" className="flex-1" onClick={add.byHand}>
                 {texts.tiles.hand}

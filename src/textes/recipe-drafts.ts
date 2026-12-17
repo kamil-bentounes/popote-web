@@ -429,6 +429,8 @@ export const draftQuestions = {
   choices: 'Les réponses',
   other: 'Autre',
   notCounted: 'Un filet (pas compté)',
+  /** À côté de grammes : « un filet » de lentilles ne veut rien dire. */
+  notCountedWeighed: 'Pas compté',
   keepStep: 'Je la garde telle quelle',
   answer: 'Répondre',
   servingsLabel: 'Combien de parts\u202f?',
@@ -478,6 +480,7 @@ export const draftEdits = {
   move: (rank: number) => `Déplacer l’étape ${rank}`,
   moveHelp: 'Glisse-la, ou flèches haut et bas.',
   write: { line: 'Écris la ligne.', step: 'Écris l’étape.', title: 'Écris le titre.' },
+  lineDisagrees: (written: string) => `La ligne commence par ${written}\u202f: mets la même quantité, ou corrige la ligne.`,
   temperatureBounds: 'Entre 0 et 1 000 °C.',
   full: { ingredients: '60 ingrédients au plus.', steps: '40 étapes au plus.' },
 } as const
