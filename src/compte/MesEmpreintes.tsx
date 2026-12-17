@@ -76,6 +76,12 @@ export function MesEmpreintes() {
   const retenu = retrait.isPending || ajoutEnCours
   const preuve = usePreuveAuBesoin()
 
+  /** Une relecture encore en route (lancée par une preuve) est arrêtée avant : revenue après le geste, elle le déferait. */
+  async function changeLaListe(change: (avant: Empreinte[]) => Empreinte[]) {
+    await queryClient.cancelQueries({ queryKey: empreintesOptions.queryKey })
+    queryClient.setQueryData(empreintesOptions.queryKey, (avant) => avant && change(avant))
+  }
+
   async function garde(action: () => Promise<void>) {
     if (enCours.current) return
     enCours.current = true
@@ -111,7 +117,7 @@ export function MesEmpreintes() {
       const suivante = empreintes[empreintes.indexOf(empreinte) + 1]
       ;(suivante === undefined ? titre.current : boutons.current.get(suivante.id))?.focus()
       setNote(textes.estRetiree(empreinte.name))
-      queryClient.setQueryData(empreintesOptions.queryKey, (avant) => avant?.filter((autre) => autre.id !== empreinte.id))
+      await changeLaListe((avant) => avant.filter((autre) => autre.id !== empreinte.id))
       void queryClient.invalidateQueries({ queryKey: appareilsOptions.queryKey })
     })
 
@@ -146,7 +152,7 @@ export function MesEmpreintes() {
   }
 
   function renommee(empreinte: Empreinte) {
-    queryClient.setQueryData(empreintesOptions.queryKey, (avant) => avant?.map((autre) => (autre.id === empreinte.id ? empreinte : autre)))
+    void changeLaListe((avant) => avant.map((autre) => (autre.id === empreinte.id ? empreinte : autre)))
     setFeuilleOuverte(false)
     setAlerte(undefined)
     setNote(textes.estRenommee(empreinte.name))
