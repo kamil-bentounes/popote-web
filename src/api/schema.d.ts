@@ -15478,7 +15478,7 @@ export interface components {
         /** PointDuMois */
         PointDuMois: {
             choices: components["schemas"]["ChoixDuManque"];
-            /** @description Le coussin au centime. */
+            /** @description Le coussin au centime ; pas validé, il compte déjà `untaken_to_cushion`. */
             cushion: components["schemas"]["Montant"];
             decision: components["schemas"]["DecisionDuManque"] | null;
             /**
@@ -15522,6 +15522,8 @@ export interface components {
              * @description Les opérations du foyer encore à ranger, jusqu'à la fin du mois.
              */
             to_sort_count: number;
+            /** @description Ce qu'un « Le reprendre » accepté avant la fin du mois n'a pas repris : ce point le verse au coussin (l'y a versé, une fois validé). */
+            untaken_to_cushion: components["schemas"]["Montant"];
             /** Validated At */
             validated_at: string | null;
             validated_by: components["schemas"]["PersonneNommee"] | null;

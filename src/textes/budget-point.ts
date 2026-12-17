@@ -31,6 +31,8 @@ export const point = {
   under: (amount: string) => `${amount} de moins`,
   over: (amount: string) => `dépassé de ${amount}`,
   cushion: (amount: string) => `Dans le coussin\u202f: ${amount}`,
+  /** § 10 : ce qu'un « Le reprendre » n'a pas repris va au coussin, « et Popote le dit » ; le coussin le compte déjà avant la validation. */
+  cushionWithUntaken: (amount: string, untaken: string) => `Dans le coussin\u202f: ${amount}, dont ${untaken} du reste pas repris`,
   /** `day` : « 30 », ou « 17 décembre » hors du mois du point. */
   readOn: (day: string, time: string) => `Chiffres lus le ${day} à ${time}`,
   refresh: 'Actualiser',
