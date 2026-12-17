@@ -1,5 +1,5 @@
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   isRecipeGone,
   isTooMany,
@@ -69,7 +69,14 @@ function Said({ preference, correction }: { preference: PreferenceOutcome | null
 export function RecipeSheetScreen() {
   const { id } = route.useParams()
   const { servings } = route.useSearch()
+  const navigate = route.useNavigate()
   const sheet = useRecipeSheet(id, servings)
+  // Écrite pour plus de parts qu'un menu n'en prend, la fiche s'ouvre aux parts qu'il prend : elle montre ce qui part au menu, et
+  // jamais, même un instant, la recette telle qu'écrite.
+  const oversized = sheet.data?.servings != null && sheet.data.servings > SERVINGS_MAX
+  useEffect(() => {
+    if (oversized && servings === undefined) void navigate({ search: { servings: SERVINGS_MAX }, replace: true })
+  }, [oversized, servings, navigate])
 
   if (isRecipeGone(sheet.error)) return <RecipeGone />
   return (
@@ -80,7 +87,7 @@ export function RecipeSheetScreen() {
         <header>
           <BackLink />
         </header>
-        {sheet.data === undefined ? (
+        {sheet.data === undefined || oversized ? (
           <div aria-hidden="true" className="squelette h-120 rounded-bloc" />
         ) : (
           // Une clé par recette : ce qui a été dit sur une fiche ne passe pas à la suivante (l'écran reste monté de l'une à l'autre).
@@ -269,18 +276,17 @@ function AdditionPhrase({ outcome }: { outcome: MenuAdditionOutcome }) {
 /**
  * Les parts, en bas de l'écran au-dessus de « Parle-moi » : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent
  * pas dans l'adresse. « Ajouter » retient la recette aux parts montrées : il attend que la fiche relue les montre (`busy`). Une recette
- * écrite pour plus de parts qu'un menu n'en prend se montre telle qu'écrite, mais s'ajoute, et se change, depuis le plus qu'il prend.
+ * écrite pour plus de parts qu'un menu n'en prend s'ouvre au plus qu'il prend (`RecipeSheetScreen`), et le dit.
  */
 function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: string; servings: number; recipeServings: number; busy: boolean }) {
   const navigate = route.useNavigate()
   const addition = useMenuAddition(recipeId)
   const menus = addition.choice?.menus ?? []
   const nameOf = sessionNames(menus, parisToday())
-  const menuServings = Math.min(SERVINGS_MAX, servings)
   const change = (step: number) =>
     navigate({
       search: (previous) => {
-        const from = Math.min(SERVINGS_MAX, previous.servings ?? recipeServings)
+        const from = previous.servings ?? recipeServings
         const next = Math.min(SERVINGS_MAX, Math.max(SERVINGS_MIN, from + step))
         return { servings: next === recipeServings ? undefined : next }
       },
@@ -309,18 +315,22 @@ function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: s
               variant="blanc"
               className="w-11.5 px-0"
               aria-label={texts.more}
-              disabled={menuServings >= SERVINGS_MAX}
+              disabled={servings >= SERVINGS_MAX}
               onClick={() => change(1)}
             >
               <Plus className="size-5" />
             </Button>
           </fieldset>
-          <Button className="min-w-0 flex-auto" busy={addition.busy} pause={busy} onClick={() => addition.add(menuServings)}>
-            {texts.add(menuServings)}
+          <Button className="min-w-0 flex-auto" busy={addition.busy} pause={busy} onClick={() => addition.add(servings)}>
+            {texts.add(servings)}
           </Button>
         </div>
         <output className="block text-note font-extrabold">
-          {servings > SERVINGS_MAX ? texts.menuMax(SERVINGS_MAX) : isTooMany(servings, recipeServings) ? texts.tooMany : ''}
+          {recipeServings > SERVINGS_MAX && servings === SERVINGS_MAX
+            ? texts.menuMax(recipeServings, SERVINGS_MAX)
+            : isTooMany(servings, recipeServings)
+              ? texts.tooMany
+              : ''}
         </output>
         {/* Toujours montée, vide tant que rien n'est dit : une région annoncée doit exister avant son texte. */}
         <output className="block text-note">{addition.outcome !== null && <AdditionPhrase outcome={addition.outcome} />}</output>

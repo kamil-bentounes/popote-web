@@ -28,8 +28,8 @@ export function RecipesScreen() {
   const show: ShowRecipes = (next) => void navigate({ search: (previous) => readRecipesAddress({ ...previous, ...next }), replace: true })
   const browser = useRecipeBrowser(toRecipeSearch(address), show)
   const { nothing, failure } = browser
-  // Popote au repos n'invente plus (P9) : une liste vide ne le propose pas. Seule une liste vide a besoin de le savoir.
-  const resting = usePopoteResting(nothing !== null)
+  // Popote au repos n'invente plus (P9) : une liste vide ne le propose pas.
+  const resting = usePopoteResting()
   const said = resting ? texts.nothingResting : texts.nothing
 
   return (

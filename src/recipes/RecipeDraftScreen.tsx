@@ -129,7 +129,7 @@ export function RecipeDraftScreen() {
   const [movedOn, setMovedOn] = useState(0)
   const [phrase, setPhrase] = useState('')
   const dishPhoto = useDishPhoto(id)
-  const resting = usePopoteResting(true)
+  const resting = usePopoteResting()
   const writes = useDraftWrites(id, {
     onMovedOn: () => setMovedOn((count) => count + 1),
     onAdjusted: (result) => {

@@ -13,7 +13,7 @@ export function usePopoteView(enabled: boolean) {
 }
 export type PopoteView = ReturnType<typeof usePopoteView>
 
-/** Popote se repose (P9). `read` : lire la limite ; sinon, ce qu'un autre écran en a déjà lu, sans rien demander. */
-export function usePopoteResting(read: boolean) {
-  return useQuery({ ...assistantLimitOptions, enabled: read }).data?.mode === 'rest'
+/** Popote se repose (P9) : la limite, lue dès l'arrivée de ce qui s'éteint avec elle. */
+export function usePopoteResting() {
+  return useQuery(assistantLimitOptions).data?.mode === 'rest'
 }

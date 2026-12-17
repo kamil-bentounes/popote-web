@@ -34,14 +34,15 @@ export function CorrectHint({ id }: { id: string }) {
 }
 
 /**
- * « estimé », puis l'étiquette d'une opération, cochée une fois validée ; « À toi de dire » quand Popote ne la devine pas. Avec `hint`
- * (l'identifiant d'un `CorrectHint`), elle mène à son opération dans « À ranger », ses choix ouverts, pour la corriger (§ 8).
+ * « estimé », puis l'étiquette d'une opération, cochée une fois validée ; « À toi de dire » quand Popote ne la devine pas, « À Léa de
+ * dire » sur le compte de Léa (`holder`), que je ne range pas. Avec `hint` (l'identifiant d'un `CorrectHint`), elle mène à son
+ * opération dans « À ranger », ses choix ouverts, pour la corriger (§ 8).
  */
-export function OperationLabel({ operation, hint }: { operation: Operation; hint?: string }) {
+export function OperationLabel({ operation, hint, holder = null }: { operation: Operation; hint?: string; holder?: string | null }) {
   const pill = classes('pastille px-2.75 py-1.25 text-note font-extrabold', operation.label === null ? 'bg-tomate-pale' : 'bg-papier')
   const content = (
     <>
-      {operation.label === null ? texts.label.unknown : labelText(operation.label)}
+      {operation.label !== null ? labelText(operation.label) : holder === null ? texts.label.unknown : texts.label.unknownFor(holder)}
       {operation.status === 'validated' && (
         <>
           <Coche className="ml-1 size-4" />
@@ -74,10 +75,10 @@ export function OperationLabel({ operation, hint }: { operation: Operation; hint
   )
 }
 
-const columnsWith = (hint: string | undefined): readonly TableColumn<Operation>[] => [
+const columnsWith = (hint: string | undefined, holder: string | null): readonly TableColumn<Operation>[] => [
   { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month), className: 'whitespace-nowrap texte-doux' },
   { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'break-all text-pastille font-extrabold tracking-wide' },
-  { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} hint={hint} /> },
+  { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} hint={hint} holder={holder} /> },
   {
     header: texts.table.amount,
     // Le contrat signe le montant ; le sens le redit, et c'est lui qui s'écrit.
@@ -93,7 +94,7 @@ const columnsWith = (hint: string | undefined): readonly TableColumn<Operation>[
  */
 export function OperationsTable({ operations, holder = null, correctable = false }: { operations: readonly Operation[]; holder?: string | null; correctable?: boolean }) {
   const hintId = useId()
-  const columns = columnsWith(correctable ? hintId : undefined)
+  const columns = columnsWith(correctable ? hintId : undefined, holder)
   const shown = holder === null ? columns : [{ header: texts.table.holder, cell: () => <HolderAvatar holder={holder} />, headerHidden: true }, ...columns]
   return (
     <>

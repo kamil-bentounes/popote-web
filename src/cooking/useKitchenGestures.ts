@@ -61,7 +61,7 @@ const DOUBLE_TAP_MS = 500
  * refait après un geste, ou le minuteur à la demande lancé, qui arrive dans « Pendant ce temps » sans s'annoncer.
  */
 export type KitchenNotice =
-  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' | 'nobody_in' }
+  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' | 'nobody_in' | 'crew_full' }
   /** Le geste d'un cuisinier noté parti : celui de qui tient le téléphone (`cookId` nul), ou d'un autre, qui ne se lit plus. */
   | { kind: 'away'; cookId: string | null }
   /** Un « Fait » ou un « Passer » posé sans réseau, que le plan refait entre-temps refuse au retour : la carte partie revient. */
@@ -138,8 +138,8 @@ type Gesture =
   | { kind: 'missing'; cookId: string | null; stepId: string; chosen: MissingChosen; gestureKey: string; key: CleIdempotence }
   /** `cook` nul : qui tient le téléphone s'en va (« Je m'en vais »). */
   | { kind: 'leave'; cookId: string; cook: OtherCook | null; key: CleIdempotence }
-  /** « Je suis là ! » : qui tient le téléphone revient en cuisine. */
-  | { kind: 'arrive'; cookId: string; key: CleIdempotence }
+  /** « Je suis là ! » : qui tient le téléphone revient en cuisine, ou y entre. */
+  | { kind: 'arrive'; key: CleIdempotence }
   | { kind: 'outage'; appliance: string; key: CleIdempotence }
   | { kind: 'return'; appliance: string; key: CleIdempotence }
   | { kind: 'remove'; recipeIds: readonly string[]; titles: readonly string[] }
@@ -361,7 +361,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         return { kind: 'left', cook: gesture.cook, alone: reread()?.others.length === 0, finishAt: finishNow() }
       }
       case 'arrive': {
-        await thenReread(sendArrival(id, gesture.cookId, gesture.key))
+        const answer = await thenReread(sendArrival(id, gesture.key))
+        if (answer === 'crew_full') return { kind: 'crew_full' }
         if (reread()?.session_state === 'paused') return { kind: 'back_in_pause' }
         return { kind: 'back', finishAt: finishNow() }
       }
@@ -548,8 +549,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     leave: (cook: OtherCook) => start({ kind: 'leave', cookId: cook.cook_id, cook, key: nouvelleCle() }),
     /** « Je m'en vais » : `myCookId`, le cuisinier de ce téléphone que l'écran lu nomme. */
     leaveMyself: (myCookId: string) => start({ kind: 'leave', cookId: myCookId, cook: null, key: nouvelleCle() }),
-    /** « Je suis là ! » : `myAbsentCookId`, le cuisinier parti de ce téléphone que l'écran lu nomme. */
-    arriveMyself: (myAbsentCookId: string) => start({ kind: 'arrive', cookId: myAbsentCookId, key: nouvelleCle() }),
+    arriveMyself: () => start({ kind: 'arrive', key: nouvelleCle() }),
     outage: (appliance: string) => start({ kind: 'outage', appliance, key: nouvelleCle() }),
     returnAppliance: (appliance: string) => start({ kind: 'return', appliance, key: nouvelleCle() }),
     /** « Je l'enlève » : `titles`, ceux de l'écran, que la bulle redira une fois les recettes parties. */

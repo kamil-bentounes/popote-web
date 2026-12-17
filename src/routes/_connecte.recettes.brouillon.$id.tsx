@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { draftOptions } from '../api/ressources/recipe-drafts'
-import { ErreurRoute } from '../etats/ErreurRoute'
 import { RECIPE_ID } from '../recipes/address'
+import { DraftRouteError } from '../recipes/DraftRouteError'
 import { RecipeDraftScreen } from '../recipes/RecipeDraftScreen'
 import { navigation } from '../textes/navigation'
 
@@ -15,5 +15,5 @@ export const Route = createFileRoute('/_connecte/recettes/brouillon/$id')({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(draftOptions(params.id)),
   component: RecipeDraftScreen,
   head: () => ({ meta: [{ title: navigation.titreBrouillon }] }),
-  errorComponent: ErreurRoute,
+  errorComponent: DraftRouteError,
 })

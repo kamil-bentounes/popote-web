@@ -197,6 +197,8 @@ export const budget = {
     remaining: (amount: string) => `reste ${amount}`,
     fixedPassed: (passed: number, total: number) => `${passed} ${isOne(passed) ? 'passée' : 'passées'} sur ${total}`,
     myAccount: 'Mon compte',
+    /** Seul le compte perso de l'autre est branché : la ligne dit le sien. */
+    partnerAccount: (name: string) => `Le compte ${of(name)}`,
     myAccountToSort: (count: number) => `${count} à ranger`,
   },
 
