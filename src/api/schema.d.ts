@@ -9743,7 +9743,7 @@ export interface components {
             fixed: components["schemas"]["ChargesFixes"];
             /**
              * Late Transfers
-             * @description Les virements des mois passés ni arrivés ni annoncés (`late`, `partly_received`), du plus ancien mois au plus récent, le mien d'abord : ils restent dus et ne s'ajoutent pas au virement suivant.
+             * @description Les virements des mois passés pas arrivés (`late`, `partly_received` et, avec la banque, `announced` ; sans banque, l'annonce tient lieu de reçu), du plus ancien mois au plus récent, le mien d'abord : ils restent dus et ne s'ajoutent pas au virement suivant.
              */
             late_transfers: components["schemas"]["Virement"][];
             leftover: components["schemas"]["Reste"];
