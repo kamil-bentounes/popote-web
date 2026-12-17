@@ -116,33 +116,38 @@ test.describe('le halo du focus', () => {
 
 // WebKit sur iPhone peint la case vide d'un bouton radio ou d'une case à cocher natifs en gris clair, rgb(205, 205, 205) : 1,59:1 sur
 // le papier, quel que soit `accent-color`. Mesuré à l'écran, leur contour tient 3:1 (WCAG 1.4.11) dans chaque navigateur.
-for (const type of ['radio', 'checkbox']) {
-  test(`le contour d’un ${type} natif vide tient 3:1 sur le papier`, async ({ page }) => {
-    await ouvreLeBanc(page)
-    await page.evaluate((type) => {
-      const cadre = document.createElement('div')
-      cadre.id = 'cadre-case'
-      Object.assign(cadre.style, { position: 'fixed', top: '0', left: '0', zIndex: '1000', padding: '8px', background: '#fff' })
-      const champ = document.createElement('input')
-      champ.type = type
-      champ.className = 'size-6'
-      champ.setAttribute('aria-label', 'Case essayée')
-      cadre.append(champ)
-      document.body.append(cadre)
-    }, type)
-    const image = await page.locator('#cadre-case').screenshot({ animations: 'disabled' })
-    const plusSombre = await page.evaluate(async (png) => {
-      const lue = new Image()
-      lue.src = `data:image/png;base64,${png}`
-      await lue.decode()
-      const toile = new OffscreenCanvas(lue.width, lue.height)
-      const contexte = toile.getContext('2d')!
-      contexte.drawImage(lue, 0, 0)
-      const pixels = contexte.getImageData(0, 0, lue.width, lue.height).data
-      let sombre = 0
-      for (let i = 4; i < pixels.length; i += 4) if (pixels[i] + pixels[i + 1] + pixels[i + 2] < pixels[sombre] + pixels[sombre + 1] + pixels[sombre + 2]) sombre = i
-      return `rgb(${pixels[sombre]}, ${pixels[sombre + 1]}, ${pixels[sombre + 2]})`
-    }, image.toString('base64'))
-    expect(rapport(plusSombre, 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(3)
-  })
-}
+test.describe('le contour des cases natives', () => {
+  // La capture de WebKit injecte une feuille de style, que la CSP du banc refuse (voir « le halo du focus »).
+  test.use({ bypassCSP: true })
+
+  for (const type of ['radio', 'checkbox']) {
+    test(`le contour d’un ${type} natif vide tient 3:1 sur le papier`, async ({ page }) => {
+      await ouvreLeBanc(page)
+      await page.evaluate((type) => {
+        const cadre = document.createElement('div')
+        cadre.id = 'cadre-case'
+        Object.assign(cadre.style, { position: 'fixed', top: '0', left: '0', zIndex: '1000', padding: '8px', background: '#fff' })
+        const champ = document.createElement('input')
+        champ.type = type
+        champ.className = 'size-6'
+        champ.setAttribute('aria-label', 'Case essayée')
+        cadre.append(champ)
+        document.body.append(cadre)
+      }, type)
+      const image = await page.locator('#cadre-case').screenshot({ animations: 'disabled' })
+      const plusSombre = await page.evaluate(async (png) => {
+        const lue = new Image()
+        lue.src = `data:image/png;base64,${png}`
+        await lue.decode()
+        const toile = new OffscreenCanvas(lue.width, lue.height)
+        const contexte = toile.getContext('2d')!
+        contexte.drawImage(lue, 0, 0)
+        const pixels = contexte.getImageData(0, 0, lue.width, lue.height).data
+        let sombre = 0
+        for (let i = 4; i < pixels.length; i += 4) if (pixels[i] + pixels[i + 1] + pixels[i + 2] < pixels[sombre] + pixels[sombre + 1] + pixels[sombre + 2]) sombre = i
+        return `rgb(${pixels[sombre]}, ${pixels[sombre + 1]}, ${pixels[sombre + 2]})`
+      }, image.toString('base64'))
+      expect(rapport(plusSombre, 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(3)
+    })
+  }
+})
