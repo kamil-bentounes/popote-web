@@ -256,6 +256,43 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await waitFor(() => expect(received.changes).toEqual([{ quantity: 2 }]))
   })
 
+  it('un produit au-delà de mille (2 400 g) : la date seule s’enregistre', async () => {
+    const received = answers({ detail: coffee({ quantity: 2400 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    fireEvent.change(within(sheet()).getByLabelText(texts.product.dueOn), { target: { value: '2027-01-31' } })
+    await user.click(button(texts.product.save))
+
+    await waitFor(() => expect(received.changes).toEqual([{ due_on: '2027-02-01' }]))
+  })
+
+  it('un produit au-delà de mille (2 400 g) : « Un de moins » donne 2 399', async () => {
+    const received = answers({ detail: coffee({ quantity: 2400 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    await user.click(button(texts.product.less))
+    expect(quantity()).toHaveValue('2399')
+    await user.click(button(texts.product.save))
+
+    await waitFor(() => expect(received.changes).toEqual([{ quantity: 2399 }]))
+  })
+
+  it('au-delà de 100 000, ce que l’API range au plus : rien ne part, le champ dit les bornes et « Un de plus » s’éteint', async () => {
+    const received = answers({ detail: coffee({ quantity: 100_000 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    expect(button(texts.product.more)).toHaveAttribute('aria-disabled', 'true')
+    await user.clear(quantity())
+    await user.type(quantity(), '100 000,5')
+    await user.click(button(texts.product.save))
+
+    expect(quantity()).toHaveAccessibleDescription('De 0,1 à 100 000.')
+    expect(received.changes).toEqual([])
+  })
+
   it('rien de changé : « Enregistrer » ferme la feuille sans rien écrire', async () => {
     const received = answers()
     const user = userEvent.setup()

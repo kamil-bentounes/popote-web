@@ -30,6 +30,9 @@ export type ProductSaved = Schemas['ProductChanged']
 export type ProductFinished = Schemas['ProductFinished']
 export type ProductFinishCancelled = Schemas['ProductFinishCancelled']
 
+/** La quantité d'un produit, dans son unité (« 2 400 » g) : au plus, selon le contrat ; il n'en reste jamais plus. */
+export const QUANTITY_MAX = 100_000
+
 /** Ce que la personne a rangé, lu par Popote : `understood` faux quand rien n'est reconnu. `id` désigne la lecture dans sa trace. */
 export const readStockRecap = (text: string) =>
   lit(client.POST('/api/v1/stock-recaps', { body: { id: crypto.randomUUID(), text } }))

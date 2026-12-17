@@ -314,9 +314,9 @@ export const fridge = {
     error: {
       name: 'Écris son nom.',
       parts: 'De 1 à 50 parts.',
-      quantity: 'De 0,1 à 1 000.',
+      quantity: 'De 0,1 à 100 000.',
       unitWithoutQuantity: 'Dis combien, avec l’unité.',
-      left: 'De 0 à 1 000.',
+      left: 'De 0 à 100 000.',
       kcal: 'De 0 à 5 000 kcal, sans virgule.',
       protein: 'De 0 à 500 g.',
       pastDate: 'Cette date est passée.',

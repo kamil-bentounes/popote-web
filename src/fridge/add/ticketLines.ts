@@ -1,4 +1,12 @@
-import type { BatchItem, PhotoRecapProduct, RecapItem, StockAmount, StockPlace, StockPlaces } from '../../api/ressources/stock'
+import {
+  QUANTITY_MAX,
+  type BatchItem,
+  type PhotoRecapProduct,
+  type RecapItem,
+  type StockAmount,
+  type StockPlace,
+  type StockPlaces,
+} from '../../api/ressources/stock'
 import { fridge } from '../../textes/fridge'
 
 const errors = fridge.add.error
@@ -155,7 +163,7 @@ export function errorsOf(line: TicketLine, today: string | null): LineErrors {
   const name = line.name.trim()
   if (name.length === 0 || name.length > 80) found.name = errors.name
   if (line.kind === 'change') {
-    if (!within(numberOf(line.left), 0, 1000)) found.left = errors.left
+    if (!within(numberOf(line.left), 0, QUANTITY_MAX)) found.left = errors.left
     return found
   }
   const quantity = numberOf(line.quantity)
@@ -170,7 +178,7 @@ export function errorsOf(line: TicketLine, today: string | null): LineErrors {
     if (today !== null && line.bestBefore !== '' && line.bestBefore < today) found.bestBefore = errors.pastDate
   } else if (line.quantity.trim() === '') {
     if (line.unit.trim() !== '') found.quantity = errors.unitWithoutQuantity
-  } else if (!within(quantity, 0.1, 1000)) found.quantity = errors.quantity
+  } else if (!within(quantity, 0.1, QUANTITY_MAX)) found.quantity = errors.quantity
   return found
 }
 
