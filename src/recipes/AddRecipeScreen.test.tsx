@@ -355,17 +355,20 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     expect(routeur.state.location.pathname).toBe('/recettes/ajouter')
   })
 
-  it('Popote au repos : elle le dit dès l’arrivée, les quatre chemins n’ouvrent rien, et « L’écrire moi-même » passe devant', async () => {
+  it('Popote au repos : elle le dit dès l’arrivée, seul « Un lien » s’ouvre encore, et « L’écrire moi-même » passe devant', async () => {
     resting()
     const api = fakeApi()
     const { user, routeur, container } = await opens()
 
-    await waitFor(() => expect(read(bubble())).toBe('Je me repose. Je ne lis plus de recette pour l’instant : tu peux l’écrire toi-même.'))
-    for (const tile of ['Coller un texte', 'Prendre en photo', 'Un lien', 'La dicter']) {
+    await waitFor(() =>
+      expect(read(bubble())).toBe('Je me repose. Je lis encore une page qui publie sa recette ; sinon, tu peux l’écrire toi-même.'),
+    )
+    for (const tile of ['Coller un texte', 'Prendre en photo', 'La dicter']) {
       expect(button(tile)).toHaveAttribute('aria-disabled', 'true')
       await user.click(button(tile))
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     }
+    expect(button('Un lien')).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByRole('link', { name: 'Invente-moi une recette' })).not.toBeInTheDocument()
     expect(button('L’écrire moi-même')).toHaveClass('bouton')
     expect(await verifieAxe(container)).toEqual([])
@@ -374,6 +377,31 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
 
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${api.opened[0]!.id}`))
     expect(api.readings).toEqual([])
+  })
+
+  // Une page qui publie sa recette se lit sans modèle : au repos, c'est la seule lecture qui reste.
+  it('Popote au repos lit encore une page, puis ouvre son récapitulatif', async () => {
+    resting()
+    const api = fakeApi()
+    const { user, routeur } = await opens()
+
+    await link(user, 'https://exemple.fr/quiche-lorraine')
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${api.readings[0]!.id}`))
+    expect(api.readings).toEqual([{ id: expect.stringMatching(UUID) as string, kind: 'link', url: 'https://exemple.fr/quiche-lorraine' }])
+  })
+
+  it.each([
+    [() => problem(429, 'limite_assistant', { 'Retry-After': '60' }), 'Cette page ne publie pas sa recette : je la lirai à mon retour. Tu peux aussi l’écrire toi-même.'],
+    [() => problem(503, 'pas_encore_possible'), 'Cette page ne publie pas sa recette : je ne sais pas encore la lire. Tu peux l’écrire toi-même.'],
+  ])('une page qui ne publie pas sa recette, faute de modèle pour la lire, le dit (%#)', async (answer, said) => {
+    resting()
+    fakeApi([answer])
+    const { user } = await opens()
+
+    await link(user, 'https://exemple.fr/sans-recette')
+
+    await waitFor(() => expect(read(bubble())).toBe(said))
   })
 })
 

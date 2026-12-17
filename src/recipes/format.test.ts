@@ -50,9 +50,9 @@ describe('formatQuantity', () => {
     // Ce qui ne se pèse pas se dit à la fraction de cuisine la plus proche ; sous le quart, au centième, sans rien perdre.
     [0.25, 'pincée', '¼ pincée'],
     [0.75, 'verre', '¾ verre'],
-    [2.33, 'louche', '2 ⅓ louche'],
+    [2.33, 'louche', '2 ⅓ louches'],
     [0.67, null, '⅔'],
-    [3.42, 'pincée', '3 ½ pincée'],
+    [3.42, 'pincée', '3 ½ pincées'],
     [2.9, null, '3'],
     [0.13, 'pincée', '0,13 pincée'],
     [3, null, '3'],
@@ -68,6 +68,24 @@ describe('formatQuantity', () => {
     [0.6, 'c. à café', '⅔\u00a0c. à café'],
     [9.9, 'c. à soupe', '10\u00a0c. à soupe'],
   ])('une cuillère se compte aussi en fractions, son unité écrite telle quelle : %s %s', (quantity, unit, written) => {
+    expect(formatQuantity(quantity, unit)).toBe(written)
+  })
+
+  it.each([
+    [20, 'pincée', '20\u00a0pincées'],
+    [2.5, 'pincée', '2\u00a0½\u00a0pincées'],
+    [3, 'brin', '3\u00a0brins'],
+    [6, 'boîte', '6\u00a0boîtes'],
+    // Le pluriel se dit à partir de deux, sur le nombre écrit : 1,9 gousse s'écrit « 2 ».
+    [1.5, 'pincée', '1\u00a0½\u00a0pincée'],
+    [1.9, 'gousse', '2\u00a0gousses'],
+    [2, 'bocal', '2\u00a0bocaux'],
+    [3, 'noix', '3\u00a0noix'],
+    // Le premier mot porte le pluriel ; une abréviation n'en prend pas.
+    [2, 'cuillère à soupe', '2\u00a0cuillères à soupe'],
+    [12, 'u', '12\u00a0u'],
+    [1.999, 'cl', '2\u00a0cl'],
+  ])('l\'unité s\'accorde au nombre écrit : %s %s', (quantity, unit, written) => {
     expect(formatQuantity(quantity, unit)).toBe(written)
   })
 })

@@ -867,7 +867,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
   it.each([
     [412, 'precondition_echouee'],
     [409, 'questions_restantes'],
-  ])('un brouillon qui a bougé avant la garde (%i %s) : Popote le dit et le relit', async (status, code) => {
+  ])('un brouillon qui a bougé avant la garde (%i %s) : Popote le dit, le relit et mène à sa question', async (status, code) => {
     const api = fakeApi(DONE, GRATIN)
     keeps(refusal(status, code))
     const { user } = mount()
@@ -877,6 +877,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
 
     await waitFor(() => expect(read(bubble())).toBe('Ça a bougé entre-temps. Voici où on en est.'))
     expect(api.reads()).toBe(2)
+    await waitFor(() => expect(question().querySelector('p')).toHaveFocus())
     expect(screen.getByRole('button', { name: 'Garder quand même' })).toBeInTheDocument()
   })
 
@@ -907,7 +908,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
   it.each([
     ['recette_modifiee', 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.'],
     ['recette_en_cuisine', 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.'],
-  ])('une correction refusée (409 %s) le dit, et le brouillon reste', async (code, phrase) => {
+  ])('une correction refusée (409 %s) le dit, le focus sur Popote en haut de l’écran, et le brouillon reste', async (code, phrase) => {
     const api = fakeApi({ ...DONE, source: 'correction' })
     keeps(refusal(409, code))
     const { user } = mount()
@@ -916,6 +917,8 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
 
     await waitFor(() => expect(read(bubble())).toBe(phrase))
+    // « Garder » est en bas de la page : le refus, dit tout en haut, ne se verrait pas sans y mener.
+    await waitFor(() => expect(bubble()).toHaveFocus())
     expect(api.reads()).toBe(1)
     expect(screen.getByRole('button', { name: 'Garder la recette' })).toBeInTheDocument()
   })
@@ -934,6 +937,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
 
     await waitFor(() => expect(read(bubble())).toBe('Elle a déjà été corrigée : corrige plutôt votre version.'))
+    await waitFor(() => expect(bubble()).toHaveFocus())
     expect(screen.getByRole('link', { name: 'Voir votre version' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
   })
 

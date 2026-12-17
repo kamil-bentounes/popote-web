@@ -49,8 +49,10 @@ export function AddRecipeScreen() {
     setGiven(request.kind)
     reading.read(request)
   }
+  // Une page qui publie sa recette se lit sans modèle : au repos, « Un lien » reste ouvert.
+  const closed = (sheet: Exclude<Opened, null>) => reading.busy || (resting && sheet !== 'link')
   const open = (sheet: Exclude<Opened, null>) => {
-    if (reading.busy || resting) return
+    if (closed(sheet)) return
     // L'échec d'une autre façon de donner sa recette ne dit rien de celle qu'on ouvre : la bulle reprend son accueil.
     if (given !== sheet) reading.forget()
     setOpened(sheet)
@@ -93,16 +95,16 @@ export function AddRecipeScreen() {
           </Button>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Tile tone="bg-jaune-pale" off={reading.busy || resting} onClick={() => open('text')}>
+          <Tile tone="bg-jaune-pale" off={closed('text')} onClick={() => open('text')}>
             {texts.tiles.text}
           </Tile>
-          <Tile tone="bg-menthe-pale" off={reading.busy || resting} onClick={() => open('photo')}>
+          <Tile tone="bg-menthe-pale" off={closed('photo')} onClick={() => open('photo')}>
             {texts.tiles.photo}
           </Tile>
-          <Tile tone="bg-lilas-pale" off={reading.busy || resting} onClick={() => open('link')}>
+          <Tile tone="bg-lilas-pale" off={closed('link')} onClick={() => open('link')}>
             {texts.tiles.link}
           </Tile>
-          <Tile tone="bg-rose-pale" off={reading.busy || resting} onClick={() => open('dictation')}>
+          <Tile tone="bg-rose-pale" off={closed('dictation')} onClick={() => open('dictation')}>
             {texts.tiles.dictation}
           </Tile>
         </div>
