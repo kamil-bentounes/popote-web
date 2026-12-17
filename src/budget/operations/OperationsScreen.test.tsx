@@ -935,6 +935,17 @@ describe('l’écran « À ranger »', () => {
       expect(api.sent).toHaveLength(1)
     })
 
+    it('un 412 dit la liste périmée : elle se relit, et les opérations que l’autre a rangées entre-temps s’en vont', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household
+        .filter((one) => one.bank_label !== 'CB SUPERMARCHE DU PORT')
+        .map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), estimated: false } : one))
+      await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
+      await waitFor(() => expect(within(toSortList()).queryByText('CB SUPERMARCHE DU PORT')).toBeNull())
+      expect(api.sent).toHaveLength(1)
+    })
+
     it('l’autre l’a rangée pareil entre-temps (412) : c’est noté, rien n’est renvoyé', async () => {
       const { api, user } = await opens()
       api.toSort.household = api.toSort.household.map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(FAST_FOOD, 'Fast-food à emporter'), estimated: false } : one))

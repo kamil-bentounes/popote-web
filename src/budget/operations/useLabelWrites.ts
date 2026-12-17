@@ -53,7 +53,7 @@ function replace(list: OperationList, operation: Operation): OperationList {
 
 /**
  * Les étiquettes choisies, une écriture à la fois (`scope`) : chacune part avec la version que la précédente a laissée, lue au moment
- * de partir. Le résultat se pose dans la liste lue, sans relecture. `month` est le mois ouvert du budget, celui des opérations
+ * de partir. Le résultat se pose dans la liste lue, sans relecture, sauf après un 412, qui la dit périmée. `month` est le mois ouvert du budget, celui des opérations
  * validées qu'on corrige ; inconnu, elles ne sont pas montrées. `onWritten` reçoit l'opération d'avant et ce que l'API a rendu.
  */
 export function useLabelWrites(month: string | undefined, onWritten: (before: Operation | undefined, change: LabelChange, write: LabelWrite) => void) {
@@ -130,6 +130,8 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
       if (error instanceof StaleOperation) {
         const { current } = error
         await store(write.list, current)
+        // L'autre range peut-être toute la liste : relue, elle ne laisse pas un refus attendre chaque ligne.
+        void queryClient.invalidateQueries({ queryKey: optionsOf(write.list).queryKey })
         if (current.label !== null && sameLabel(current.label, write.label)) written(before, { operation: current, retained_rule: null }, write)
         else if (current.label !== null && (!before?.label || !sameLabel(current.label, before.label)))
           fail({ status: 'taken', write, said: takenBy(current, current.label) })
