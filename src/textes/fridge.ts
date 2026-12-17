@@ -269,6 +269,8 @@ export const fridge = {
       addProducts: (count: number) => `Ajouter ${count} ${isOne(count) ? 'produit' : 'produits'}`,
       removeProduct: 'Enlever ce produit',
       truncated: { strong: 'Trop de choses d’un coup\u202f:', after: ' je n’en garde que 30.' } satisfies Phrase,
+      /** Proposé : la phrase que Popote n'a pas lue, rappelée au-dessus de la ligne à écrire à la main. */
+      written: (text: string) => `Tu avais écrit\u202f: «\u202f${text}\u202f»`,
       toStore: 'À ranger',
       inPantry: 'Dans le placard',
       store: 'Ranger',

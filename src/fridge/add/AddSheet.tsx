@@ -125,7 +125,7 @@ function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
       <Said phrase={sayFailure(add)} />
       {(add.readFailure === 'notYet' || add.readFailure === 'unavailable') && (
         <div className="flex gap-2">
-          <Button variant="blanc" className="flex-1" onClick={add.byHand}>
+          <Button variant="blanc" className="flex-1" onClick={() => add.byHandAfterSaying(text)}>
             {texts.tiles.hand}
           </Button>
           {add.readFailure === 'unavailable' && (
