@@ -21,8 +21,9 @@ interface NotFoundSheetProps {
 
 /**
  * « Pas d'épinards ? » (§ 9.4) : remplacer, repasser, ou faire sans. « Remplacer » garde la feuille ouverte le temps de la réponse, puis
- * dit le remplaçant, ou qu'il n'y en a pas de sûr ; les deux autres choix restent. Une recherche ratée le dit, et « Remplacer » reste
- * pour la reposer. Les boutons de la réponse remplacent celui qui avait le focus : le premier le prend.
+ * dit le remplaçant (et, si la ligne en a au placard, que ce qu'on a y reste), ou qu'il n'y en a pas de sûr ; les deux autres choix restent.
+ * Une recherche ratée le dit, et « Remplacer » reste pour la reposer. Les boutons de la réponse remplacent celui qui avait le focus : le
+ * premier le prend.
  */
 export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement, onAccept, onLater, onWithout }: NotFoundSheetProps) {
   const [searching, setSearching] = useState(false)
@@ -69,6 +70,8 @@ export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement
             <p>
               <strong>{proposal.name}</strong>
               {texts.notFound.proposal(writtenQuantities(proposal.quantities))}
+              {(line.at_home.length > 0 || line.at_home_unknown) &&
+                ` ${texts.notFound.keptAtHome(line.at_home.length > 0 ? writtenQuantities(line.at_home) : null)}`}
             </p>
           )}
           {proposal !== null && !answer.allergiesKnown && (

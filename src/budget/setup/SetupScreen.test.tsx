@@ -157,6 +157,33 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect(api.sent).toEqual([{ method: 'POST', path: '/budget/seats', ifMatch: null, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: 'Léa' } }])
   })
 
+  it('Tab après le prénom de l’autre mène à son revenu, une fois la place nommée (§ 18)', async () => {
+    const { user } = await opens(setupDraft({ places: [seat()] }))
+    await user.type(screen.getByRole('textbox', { name: 'Et l’autre, son prénom\u202f?' }), 'Samuel-Étienne')
+    await user.tab()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Samuel-Étienne gagne' })))
+  })
+
+  it('le revenu de l’autre ne reprend pas le focus parti ailleurs pendant que sa place se nomme', async () => {
+    const { api, user } = await opens(setupDraft({ places: [seat()] }))
+    let name: (() => void) | undefined
+    serveur.use(
+      http.post(`${API}/budget/seats`, async () => {
+        await new Promise<void>((resolve) => (name = resolve))
+        api.draft = { ...api.draft, places: [seat(), partnerSeat()] }
+        return HttpResponse.json({ id: LEA_SEAT, slot: 2, display_name: 'Léa', linked: false }, { status: 201 })
+      }),
+    )
+    await user.type(screen.getByRole('textbox', { name: 'Et l’autre, son prénom\u202f?' }), 'Léa')
+    await user.tab()
+    await waitFor(() => expect(name).toBeDefined())
+    await user.tab()
+    const elsewhere = document.activeElement
+    name?.()
+    await screen.findByRole('textbox', { name: 'Léa gagne' })
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
   it('nomme une place vide après un départ, sans en créer une autre', async () => {
     const { api, user } = await opens(setupDraft({ places: [seat(), partnerSeat({ display_name: null, linked: false })] }))
     serveur.use(
@@ -286,6 +313,19 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
       expect(api.sent).toHaveLength(4)
       expect(api.sent[3]).toEqual({ method: 'PUT', path: `/budget/seats/${SAM_SEAT}/income`, ifMatch: '"v3"', key: null, body: { amount: euros(260_000) } })
       expect(plain((income('Sam') as HTMLInputElement).value)).toBe('2 600 €')
+    })
+
+    it('« Réessayer » toujours sans réseau : le focus attend sur la ligne, qui redit « Pas sûr… » et rend « Réessayer »', async () => {
+      const { api, user } = await opens()
+      silent(api)
+      await user.type(income('Sam'), '2600{Enter}')
+      await waitFor(() => expect(writeLine('Sam')).toBe('Pas sûr que ce soit noté.'))
+      const writes = api.sent.length
+      await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+      await waitFor(() => expect(api.sent.length).toBeGreaterThan(writes))
+      await waitFor(() => expect(writeLine('Sam')).toBe('Pas sûr que ce soit noté.'))
+      // La ligne d'écriture : la phrase et son bouton.
+      expect(screen.getByRole('button', { name: 'Réessayer' }).parentElement).toHaveFocus()
     })
 
     it('la relecture échoue aussi : « Vérifier » relit sans rien écrire', async () => {

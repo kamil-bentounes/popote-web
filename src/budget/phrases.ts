@@ -1,4 +1,4 @@
-import type { BudgetState } from '../api/ressources/budget'
+import { isJointConnected, type BudgetState } from '../api/ressources/budget'
 import type { LeftoverChoice } from '../api/ressources/budget-leftover'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { budgetSettings } from '../textes/budget-settings'
@@ -46,7 +46,7 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
       if (bubble.since === 'prepared' && !bubble.late) return texts.bubble.transferPrepared(formatMonth(bubble.month ?? state.month), amount)
       return texts.bubble.transferNewMonth(amount)
     case 'transfer_announced':
-      return texts.bubble.transferAnnounced
+      return isJointConnected(state.bank) ? texts.bubble.transferAnnounced : texts.bubble.transferAnnouncedWithoutBank
     case 'transfer_received_other_pending':
       return partnerAnnounced(state, bubble.month ?? state.month)
         ? texts.bubble.transferReceivedOtherAnnounced(amount, partner)
@@ -108,9 +108,12 @@ export function leftoverProposalPhrase(
 function allSortedPhrase(state: BudgetState): Phrase {
   const block = state.to_finish
   const month = formatMonth(state.month)
-  if (block?.mode !== 'finish' || block.amount === null) return texts.bubble.allSorted
-  if (block.state === 'negative') return texts.bubble.allSortedShortfall(unsigned(block.amount.amount_cents), month)
-  return texts.bubble.allSortedRemaining(formatAmount(block.amount.amount_cents), month)
+  const withBank = isJointConnected(state.bank)
+  if (block?.mode !== 'finish' || block.amount === null) return withBank ? texts.bubble.allSorted : texts.bubble.withoutBank
+  if (block.state === 'negative') {
+    return (withBank ? texts.bubble.allSortedShortfall : texts.bubble.withoutBankShortfall)(unsigned(block.amount.amount_cents), month)
+  }
+  return (withBank ? texts.bubble.allSortedRemaining : texts.bubble.withoutBankRemaining)(formatAmount(block.amount.amount_cents), month)
 }
 
 export function tilePhrase(tile: BudgetState['tile']): string {

@@ -18,7 +18,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { formatAmount, formatNumber } from '../amount'
-import { formatMonth, formatReadAt, parisDayOfMonth } from '../calendar'
+import { formatMonth, formatParisDayIn, formatReadAt } from '../calendar'
 import { WriteLine } from '../operations/WriteLine'
 import { nameOf } from '../phrases'
 import { StrongPhrase } from '../StrongPhrase'
@@ -217,6 +217,13 @@ function FixedRow({ fixed }: { fixed: MonthReview['fixed'] }) {
   return <PostRow label={texts.fixed} figures={spentOfPlanned(counted.amount_cents, planned.amount_cents)} />
 }
 
+/** Ce qui est rangé « Autre », net : sans sa ligne, une rentrée ferait un reste que les postes n'expliquent pas. */
+function OtherRow({ cents }: { cents: number }) {
+  if (cents === 0) return null
+  if (cents > 0) return <PostRow label={texts.otherSpent} figures={formatAmount(cents)} />
+  return <PostRow label={texts.otherReceived} figures={`+${formatAmount(-cents)}`} />
+}
+
 function Posts({ review }: { review: MonthReview }) {
   return (
     <Block className="px-3.5 py-1 text-effet">
@@ -225,6 +232,7 @@ function Posts({ review }: { review: MonthReview }) {
           <PostRow key={post.charge_id} label={post.label} figures={spentOfPlanned(post.spent.amount_cents, post.planned.amount_cents)} gap={post.gap.amount_cents} />
         ))}
         <FixedRow fixed={review.fixed} />
+        <OtherRow cents={review.other.amount_cents} />
       </ul>
       <p className="border-t-[2.5px] border-filet py-2 text-note">{texts.cushion(formatAmount(review.cushion.amount_cents))}</p>
     </Block>
@@ -243,7 +251,7 @@ function Figures({ review, budget }: { review: MonthReview; budget: BudgetState 
     <>
       {readAt !== null && (
         <p className="flex flex-wrap items-center gap-x-2 text-pastille texte-doux">
-          {texts.readOn(parisDayOfMonth(readAt), formatReadAt(readAt, budget.today).time)}{' '}
+          {texts.readOn(formatParisDayIn(readAt, review.month), formatReadAt(readAt, budget.today).time)}{' '}
           {readable && (
             <Button variant="blanc" size="petit" busy={busy} pause={paused} onClick={refresh}>
               {texts.refresh}

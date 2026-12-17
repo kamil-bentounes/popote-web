@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
-import { fetchFreshLeftover, postLeftoverRule, useLeftover, type CurrentLeftover, type LeftoverRule } from '../../api/ressources/budget-leftover'
+import { fetchFreshLeftover, leftoverOptions, postLeftoverRule, useLeftover, type CurrentLeftover, type LeftoverRule } from '../../api/ressources/budget-leftover'
 import { postWithdrawal } from '../../api/ressources/budget-proposals'
 import { budgetSettings } from '../../textes/budget-settings'
 import { Button } from '../../ui/Button'
@@ -49,6 +49,7 @@ export function LeftoverSetting({ partner, paused }: { partner: string; paused: 
       return fresh.rule_proposal?.proposer.is_me ? fresh.rule_proposal.rule === rule : fresh.rule === rule
     },
     replayable: true,
+    shownIn: leftoverOptions.queryKey,
     onFinished: () => {
       dismiss()
       row.current?.focus()
@@ -113,6 +114,7 @@ function Withdrawal({ proposalId, onFinished }: { proposalId: string; onFinished
     write: (send) => postWithdrawal(send.proposalId, send.key),
     landed: async (send) => (await fetchFreshLeftover(queryClient)).rule_proposal?.id !== send.proposalId,
     replayable: true,
+    shownIn: leftoverOptions.queryKey,
     onFinished,
   })
   // Un retrait déjà tenté repart avec sa clé : si le premier était passé, l'API ne retire rien deux fois.

@@ -176,6 +176,8 @@ export const week = {
     nothing: 'Je n’ai rien à placer.',
     /** Proposé : des parts, mais aucun repas vide pour elles jusqu'au dernier jour rempli. */
     noRoom: (until: string) => `Je ne trouve aucun repas vide d’ici ${until}.`,
+    /** Proposé : des parts qui tourneront toutes avant le premier repas vide ; `before` est leur date, comme dans la bulle. */
+    noRoomBefore: (before: string) => `Je ne trouve aucun repas vide avant ${before}.`,
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',
@@ -409,11 +411,16 @@ export const week = {
     },
     /** Proposé : ce que dit l'écran d'une ligne retirée ; « Retiré » d'abord, qui ne s'accorde avec aucun nom. */
     removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
-    /** `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). */
-    restored: (label: string, taken: string | null): Phrase => ({
-      strong: `Retiré\u202f: ${inSentence(label)}.`,
-      after: taken === null ? ' La part revient où elle était.' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`,
-    }),
+    /**
+     * `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). `out` : la part
+     * venait du congélateur ; elle revient sortie, jamais au congélateur, et se mange jusqu'au jour qu'il porte (§ 6.1).
+     */
+    restored: (label: string, taken: string | null, out: { offset: number; weekday: string } | null): Phrase => {
+      const freed = taken === null ? '' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`
+      if (out === null) return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: freed || ' La part revient où elle était.' }
+      const until = out.offset < 0 ? '' : out.offset === 0 ? ', à manger aujourd’hui' : `, à manger d’ici ${dayWord(out.offset, out.weekday)}`
+      return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: `${freed} ${taken === null ? 'La part' : 'Elle'} reste sortie${until}.` }
+    },
     /** Proposé : le « rien » retiré ; « Retiré : rien. » se lirait « rien n'a été retiré ». */
     nothingRemoved: (meal: Meal): Phrase => ({ strong: `Le ${MEAL[meal]} n’est plus noté.` }),
     discarded: { strong: 'Tu l’as jetée\u202f?' } satisfies Phrase,

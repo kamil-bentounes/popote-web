@@ -6,11 +6,12 @@ import {
   formatInstantDay,
   formatMonth,
   formatMonths,
+  formatOperationDay,
+  formatParisDayIn,
   formatReadAt,
   formatWeekday,
   formatWeekdayMonth,
   nextMonth,
-  parisDayOfMonth,
 } from './calendar'
 
 describe('les jours et les mois de l’API', () => {
@@ -95,13 +96,22 @@ describe('formatInstantDay', () => {
   })
 })
 
-describe('parisDayOfMonth', () => {
-  it('donne le jour du mois à Paris, même quand l’heure UTC est encore la veille', () => {
-    expect(parisDayOfMonth('2026-11-30T20:00:00Z')).toBe(30)
-    expect(parisDayOfMonth('2026-11-30T23:30:00Z')).toBe(1)
+describe('formatParisDayIn', () => {
+  it('donne le jour à Paris, même quand l’heure UTC est encore la veille, et son mois quand ce n’est pas celui donné', () => {
+    expect(formatParisDayIn('2026-11-30T20:00:00Z', '2026-11')).toBe('30')
+    expect(formatParisDayIn('2026-11-30T23:30:00Z', '2026-12')).toBe('1er')
+    expect(formatParisDayIn('2026-11-30T23:30:00Z', '2026-11')).toBe('1er décembre')
   })
 
   it('refuse un instant mal formé', () => {
-    expect(() => parisDayOfMonth('hier soir')).toThrow(RangeError)
+    expect(() => formatParisDayIn('hier soir', '2026-11')).toThrow(RangeError)
+  })
+})
+
+describe('formatOperationDay', () => {
+  it('dit le mois d’une opération hors du mois montré, ou qui compte dans un autre mois que le sien', () => {
+    expect(formatOperationDay('2026-12-06', '2026-12', '2026-12')).toBe('dimanche 6')
+    expect(formatOperationDay('2026-11-06', '2026-11', '2026-12')).toBe('vendredi 6 novembre')
+    expect(formatOperationDay('2026-11-30', '2026-12', '2026-12')).toBe('lundi 30 novembre')
   })
 })

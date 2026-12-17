@@ -76,7 +76,7 @@ export type KitchenNotice =
   /** « Je l'enlève » : une recette a commencé entre-temps, elle reste au menu. */
   | { kind: 'still_started' }
   /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
-  | { kind: 'back_in_pause' }
+  | { kind: 'back_in_pause'; arrival: Arrival }
   | { kind: 'timer'; minutes: number }
   | { kind: 'taken'; holder: OtherCook | null }
   | { kind: 'failed'; gesture: KitchenGesture['kind'] | Gesture['kind'] }
@@ -85,6 +85,12 @@ export type KitchenNotice =
   | { kind: 'voice'; phrase: Phrase }
   | NotSkippable
   | Recalculated
+
+/**
+ * « Je suis là ! » : `first`, qui tient le téléphone n'était pas de l'équipage (laissé hors de « Qui cuisine ? ») ; `again`, il était
+ * parti.
+ */
+export type Arrival = 'first' | 'again'
 
 /** Le plan que l'API a refait après un geste : ce qu'il en dit, puis la nouvelle heure de fin (§ 11.2, § 11.4). */
 export type Recalculated = { finishAt: string | null } & (
@@ -97,7 +103,7 @@ export type Recalculated = { finishAt: string | null } & (
   /** « Je m'en vais », dit de ce téléphone. */
   | { kind: 'gone' }
   /** « Je suis là ! », dit de ce téléphone. */
-  | { kind: 'back' }
+  | { kind: 'back'; arrival: Arrival }
   | { kind: 'outage'; appliance: string }
   /** « Le four est libre » ou « Je rallume le four ». */
   | { kind: 'returned'; appliance: string }
@@ -389,10 +395,12 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         return { kind: 'left', cook: gesture.cook, alone: reread()?.others.length === 0, finishAt: finishNow() }
       }
       case 'arrive': {
+        // Lu avant l'arrivée, qui fait de qui entre un cuisinier comme un autre.
+        const arrival: Arrival = reread()?.my_absent_cook_id == null ? 'first' : 'again'
         const answer = await thenReread(sendArrival(id, gesture.key))
         if (answer === 'crew_full') return { kind: 'crew_full' }
-        if (reread()?.session_state === 'paused') return { kind: 'back_in_pause' }
-        return { kind: 'back', finishAt: finishNow() }
+        if (reread()?.session_state === 'paused') return { kind: 'back_in_pause', arrival }
+        return { kind: 'back', arrival, finishAt: finishNow() }
       }
       case 'outage': {
         await thenReread(reportOutage(id, gesture.appliance, gesture.key))

@@ -748,7 +748,10 @@ export class WeekWorld {
       lost_meals: [],
       patch: this.mealPatch(),
       removed: others ? 'line' : 'entry',
-      restored_portion: portion === undefined ? null : { dish_id: DISHES[portion.dish].dish_id, portion_id: portion.portion_id, version: 2 },
+      restored_portion:
+        portion === undefined
+          ? null
+          : { dish_id: DISHES[portion.dish].dish_id, portion_id: portion.portion_id, version: 2, taken_out: portion.taken_out_on !== null, due_on: portion.due_on },
     }
   }
 
