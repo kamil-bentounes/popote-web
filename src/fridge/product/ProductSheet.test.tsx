@@ -550,6 +550,21 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(await within(sheet()).findByRole('textbox', { name: texts.product.quantity })).toHaveValue('500')
   })
 
+  it('hors ligne, un produit pas encore lu : la feuille dit qu’elle attend le réseau, puis le lit à son retour', async () => {
+    answers()
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('tab', { name: texts.place.pantry }))
+    act(() => onlineManager.setOnline(false))
+    await touchesAgain(user)
+
+    expect(await within(sheet()).findByText(texts.product.offline)).toBeInTheDocument()
+    expect(within(sheet()).queryByText(texts.product.loading)).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    expect(await within(sheet()).findByRole('textbox', { name: texts.product.quantity })).toHaveValue('500')
+    expect(within(sheet()).queryByText(texts.product.offline)).toBeNull()
+  })
+
   it('un produit parti entre-temps : la feuille le dit', async () => {
     answers({ read: () => problem(404, 'produit_introuvable') })
     const user = userEvent.setup()

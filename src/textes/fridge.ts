@@ -101,6 +101,7 @@ export const fridge = {
     planned: (meal: string, owner: string | null) => (owner === null ? `prévue ${meal}` : `prévue ${meal} pour ${owner}`),
     gone: 'Ce plat n’est plus là.',
     unread: 'Je n’ai pas pu lire ce plat.',
+    offline: 'Je la lirai quand le réseau revient.',
     retry: 'Réessayer',
   },
 
@@ -342,6 +343,7 @@ export const fridge = {
   /** La feuille d'un produit (§ 11.4). Tout est proposé, sauf « Fini », « Annuler », « Enregistrer » et la question des courses. */
   product: {
     loading: 'Je cherche ce produit…',
+    offline: 'Je le lirai quand le réseau revient.',
     gone: 'Ce produit n’est plus là.',
     unavailable: { strong: 'Popote ne répond pas.', after: ' Réessaie dans un moment.' } satisfies Phrase,
     toCheck: 'Sa date est passée\u202f: à vérifier.',

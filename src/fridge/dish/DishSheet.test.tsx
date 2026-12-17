@@ -290,14 +290,30 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(bubbleText()).toBe(bubble)
   })
 
-  it('avant la réponse : un titre d’attente et la forme vide, aucun jeton inventé', async () => {
+  it('avant la réponse : le nom de sa carte et la forme vide, aucun jeton inventé', async () => {
     await opensCurry('/frigo', async () => {
       await delay('infinite')
       return HttpResponse.json({})
     })
 
-    expect(screen.getByRole('dialog', { name: texts.dish.untitled })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'curry' })).toBeInTheDocument()
     expect(within(sheet()).queryByRole('list')).toBeNull()
+  })
+
+  it('hors ligne, un plat pas encore lu : la fiche porte le nom de sa carte et dit qu’elle attend le réseau, puis le lit à son retour', async () => {
+    answers(VIEW, curryDetail())
+    mount('/frigo')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: texts.place.freezer }))
+    act(() => onlineManager.setOnline(false))
+    await user.click(curryCard())
+
+    expect(await screen.findByRole('dialog', { name: 'curry' })).toBeInTheDocument()
+    expect(within(sheet()).getByText(texts.dish.offline)).toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    expect(await within(sheet()).findByRole('list', { name: texts.dish.portions })).toBeInTheDocument()
+    expect(sheet()).toHaveAccessibleName('Curry de lentilles')
+    expect(within(sheet()).queryByText(texts.dish.offline)).toBeNull()
   })
 
   it('un plat qui n’est plus là le dit, sans « Réessayer »', async () => {
