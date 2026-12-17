@@ -110,7 +110,9 @@ async function opens(options?: { reducedMotion?: boolean }) {
 const button = (name: string) => screen.queryByRole('button', { name })
 const dayRegion = (name: string) => screen.getByRole('region', { name })
 const spoken = (region: HTMLElement) => within(region).getAllByRole('listitem').map((item) => plain(item.querySelector('.sr-seul')?.textContent ?? null))
-const notes = () => screen.queryAllByRole('listitem').filter((item) => item.closest('[data-notes]') !== null).map((item) => plain(item.textContent))
+const noteItems = () => screen.queryAllByRole('listitem').filter((item) => item.closest('[data-notes]') !== null)
+/** Le texte de chaque note, sans ses boutons. */
+const notes = () => noteItems().map((item) => plain(item.firstElementChild?.textContent ?? null))
 const writeLine = () => plain(document.querySelector('[data-ecriture]')?.textContent ?? null)
 const onBubble = () => expect(document.activeElement?.closest('.bulle')).not.toBeNull()
 /** Le calque des confettis est-il apparu ? Motion finit ses mouvements aussitôt en test : seul son ajout au DOM se constate. */
@@ -526,7 +528,7 @@ describe('Popote place les parts : « … » (§ 5.1)', () => {
 })
 
 describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', () => {
-  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; jamais « Congèle-les »', async () => {
+  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; « Je les congèle ? » quand « Congeler » est permis', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -546,10 +548,45 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     expect(notes()).toEqual([
       'Pour Léa, je remplis ses soirs.',
       'Il reste 12 parts de chili au congélateur.',
-      '2 parts de lasagnes ne tiendront pas.',
+      '2 parts de lasagnes ne tiendront pas. Je les congèle ?',
       'Une part de gratin ne tiendra pas. Ce plat ne se congèle pas.',
     ])
-    expect(button('Congèle-les')).toBeNull()
+    expect(screen.getAllByRole('link', { name: /^Congèle-l/ })).toHaveLength(1)
+    expect(within(noteItems()[3]!).queryByRole('button')).toBeNull()
+  })
+
+  it.each([
+    ['yes', texts.placement.freezeThem(2)],
+    ['check', `${texts.placement.freezeThem(2)} ${fridge.toCheck}`],
+  ] as const)('« Congèle-les » d’une part qui ne tiendra pas ouvre « Congeler » sur la fiche du plat (%s), sans rien écrire', async (freezable, name) => {
+    const api = placementApi({ proposals: [proposal({ wont_last: [{ dish: DISHES.lasagnes, count: 2, due_on: day(2), freezable }] })] })
+    const unanswered = () => new Promise<never>(() => {})
+    serveur.use(http.get(`${API}/dishes/:dishId`, unanswered), http.get(`${API}/household`, unanswered), http.get(`${API}/me/fridge`, unanswered))
+    const { user, router } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    const freeze = await screen.findByRole('link', { name })
+    expect(freeze).toHaveAttribute('href', `/frigo/plat/${DISHES.lasagnes.dish_id}`)
+    await user.click(freeze)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/frigo/plat/${DISHES.lasagnes.dish_id}`))
+    expect(router.state.location.state.freezeFree).toBe(true)
+    expect(api.sent).toEqual([])
+  })
+
+  it('« Non » garde la phrase seule, sans question, et le focus sur elle ; la proposition reste à accepter', async () => {
+    const api = placementApi({ proposals: [proposal({ wont_last: [{ dish: DISHES.lasagnes, count: 1, due_on: day(2), freezable: 'yes' }] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+    await waitFor(() => expect(notes()).toEqual(['Une part de lasagnes ne tiendra pas. Je la congèle ?']))
+
+    await user.click(within(noteItems()[0]!).getByRole('button', { name: texts.placement.dontFreeze }))
+
+    expect(notes()).toEqual(['Une part de lasagnes ne tiendra pas.'])
+    expect(screen.queryByRole('link', { name: texts.placement.freezeThem(1) })).toBeNull()
+    expect(document.activeElement).toBe(noteItems()[0])
+    expect(button(texts.placement.fits)).toBeEnabled()
+    expect(api.sent).toEqual([])
   })
 
   it('les parts qui ne tiendront pas se disent une fois : « Il reste » ne compte que les autres, les sorties d’abord', async () => {
@@ -576,8 +613,8 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     expect(notes()).toEqual([
       'Il reste 2 parts de lasagnes au frigo.',
       'Il reste 12 parts de chili au congélateur.',
-      '2 parts de lasagnes ne tiendront pas.',
-      '2 parts de gratin ne tiendront pas.',
+      '2 parts de lasagnes ne tiendront pas. Je les congèle ?',
+      '2 parts de gratin ne tiendront pas. Je les congèle ?',
     ])
   })
 
@@ -597,7 +634,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     await user.click(button(texts.placement.placeThem(10))!)
 
     await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant mercredi.'))
-    expect(notes()).toEqual(['2 parts de gratin ne tiendront pas.'])
+    expect(notes()).toEqual(['2 parts de gratin ne tiendront pas. Je les congèle ?'])
   })
 
   it('aucun repas vide pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
