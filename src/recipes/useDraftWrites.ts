@@ -47,7 +47,7 @@ export interface SeparatedDraft {
 }
 
 interface DraftWriteEvents {
-  /** Une réponse ou un choix a fait avancer le brouillon, relu : l'écran mène à la suite. */
+  /** Une réponse ou un choix a fait avancer le brouillon, relu, ou « Garder » est refusé : l'écran mène à la suite, ou au refus. */
   onMovedOn: () => void
   /** Une phrase a réécrit la recette ; inventée, ce qu'il faut acheter et la note d'allergies ont pu changer. */
   onAdjusted?: (result: Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'>) => void
@@ -157,7 +157,11 @@ export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, 
       setKeptRecipe(recipe_id)
       onKept?.(recipe_id)
     },
-    onError: failed,
+    // « Garder » est au bas de la page, et Popote dit le refus tout en haut : sans y mener, il ne se verrait pas.
+    onError: async (error) => {
+      await failed(error)
+      onMovedOn()
+    },
   })
 
   const edit = useMutation<unknown, Error, { version: number; edit: DraftEdit; key: CleIdempotence }>({

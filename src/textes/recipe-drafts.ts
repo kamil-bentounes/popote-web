@@ -34,8 +34,8 @@ export const addRecipe = {
   back: 'Retour aux recettes',
   // Le texte du prototype (captures 15 à 23).
   hello: { strong: 'Ta recette, comme tu veux.', after: ' Je m’occupe du reste.' },
-  // Proposé : au repos (P9), chaque lecture serait refusée ; seule « L’écrire moi-même » se passe de Popote.
-  resting: { strong: 'Je me repose.', after: ' Je ne lis plus de recette pour l’instant\u202f: tu peux l’écrire toi-même.' },
+  // Proposé : au repos (P9), seules une page qui publie sa recette (lue sans modèle) et « L’écrire moi-même » se passent de Popote.
+  resting: { strong: 'Je me repose.', after: ' Je lis encore une page qui publie sa recette\u202f; sinon, tu peux l’écrire toi-même.' },
   reading: 'Je lis…',
   tiles: { text: 'Coller un texte', photo: 'Prendre en photo', link: 'Un lien', dictation: 'La dicter' },
   invent: 'Invente-moi une recette',
@@ -109,10 +109,15 @@ export const addRecipe = {
         return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
       case 'quota_exhausted':
         return { strong: 'Plus de lecture ce mois-ci\u202f:', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
+      // Proposé, pour un lien : une page qui publie sa recette se lit sans modèle ; seule une page qui ne la publie pas l'attend.
       case 'assistant_limited':
+        if (source === 'link')
+          return { strong: 'Cette page ne publie pas sa recette\u202f:', after: ' je la lirai à mon retour. Tu peux aussi l’écrire toi-même.' }
         return dayLimitReached
       // Aucun modèle n'est admis pour cette lecture : réessayer n'y change rien.
       case 'not_yet':
+        if (source === 'link')
+          return { strong: 'Cette page ne publie pas sa recette\u202f:', after: ' je ne sais pas encore la lire. Tu peux l’écrire toi-même.' }
         return { strong: 'Je ne sais pas encore lire ça.', after: ' Tu peux l’écrire toi-même.' }
       // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
       case 'not_held':
