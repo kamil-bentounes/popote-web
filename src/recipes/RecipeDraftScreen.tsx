@@ -35,6 +35,7 @@ function said(
   draft: Exclude<Draft, { state: 'kept' }>,
   outcome: DraftWriteOutcome | null,
   memory: InventionMemory | undefined,
+  resting: boolean,
 ): { pot: EtatMarmite; said: Said | string } {
   const invented = draft.source === 'invented'
   if (outcome?.kind === 'adjusted')
@@ -55,7 +56,7 @@ function said(
       return { pot: 'reflexion', said: texts.reading }
     case 'failed':
       if (invented) return { pot: 'inquiet', said: invention.failure(draft.reason) }
-      return { pot: 'inquiet', said: addRecipe.failure(draft.reason, draft.source) }
+      return { pot: 'inquiet', said: addRecipe.failure(draft.reason, draft.source, resting) }
     case 'ready':
       if (draft.parts.length > 0) return { pot: 'parole', said: texts.parts.seen(draft.parts.map(({ title }) => title)) }
       // Ce qu'il manque n'est su qu'au sortir de l'invention : rouverte par son adresse, la recette invite à l'ajuster.
@@ -176,7 +177,7 @@ export function RecipeDraftScreen() {
   const invented = draft.source === 'invented'
   const popote = writes.inventing
     ? { pot: 'reflexion' as const, said: invented ? invention.inventing : fix.fixing }
-    : said(draft, writes.outcome, memory)
+    : said(draft, writes.outcome, memory, resting)
   const request = memory?.request ?? null
   // Les recettes d'un même texte attendent leur choix avant tout le reste : questions, corrections, « Garder ».
   const choosing = draft.state === 'ready' && draft.parts.length > 0 ? draft : null

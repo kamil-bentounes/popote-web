@@ -78,7 +78,11 @@ function detailLines(state: BudgetState, block: ToFinish): string[] {
       const lines: string[] = []
       if (block.state === 'no_balance_yet') lines.push(texts.top.noBalanceYet)
       if (block.state === 'ok' && block.per_day) lines.push(texts.top.perDay(formatAmount(block.per_day.amount_cents)))
-      if (block.balance) lines.push(texts.top.balance(formatAmount(block.balance.amount_cents), setAsideParts(state, block)))
+      if (block.balance) {
+        const balance = formatAmount(block.balance.amount_cents)
+        const parts = setAsideParts(state, block)
+        lines.push(block.state === 'negative' && parts !== null ? texts.top.balanceShort(balance, parts) : texts.top.balance(balance, parts))
+      }
       // « S'il manque encore un virement, sa dernière phrase le dit » (§ 6).
       const missing = noteLine(block, partner, formatMonth(state.month))
       if (missing) lines.push(missing)

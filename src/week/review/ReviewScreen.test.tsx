@@ -316,6 +316,10 @@ describe('La semaine en chiffres (§ 7)', () => {
     ])
     // Les quatre mercredis pas finis ; la légende dit son « ? » dans la même phrase que son état.
     expect(screen.getAllByText(texts.review.unknown)).toHaveLength(4)
+    // Le « ? » d'un point pas fini se lit sur le papier : sur les rayures grises, il tombait à 2,4:1.
+    const unknownDots = [...document.querySelectorAll('ol[aria-hidden="true"] > li')].filter((dot) => dot.textContent === texts.review.signs.incomplete)
+    expect(unknownDots).toHaveLength(4)
+    for (const dot of unknownDots) expect(dot.firstElementChild).toHaveClass('bg-papier')
     expect(await verifieAxe(document.body)).toEqual([])
   })
 

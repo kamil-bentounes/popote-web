@@ -186,7 +186,8 @@ describe('la liste de courses (/courses)', () => {
     shop.change('food:riz', { state: 'checked', taken: [quantity(300)], to_buy: [], checked_by: LEA.id })
     await user.click(checkbox('Riz'))
     await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
-    expect(bubbleText()).toBe('1 article, environ 3 €. Rangés dans l’ordre de ton magasin.')
+    // Aucun message du geste : la bulle dit la liste, toute prise.
+    expect(bubbleText()).toBe('Tout est là ! On cuisine quand tu veux.')
   })
 
   it('une ligne que Léa vient de changer n’est pas écrasée : « Léa vient de la changer. », et la liste se met à jour', async () => {
@@ -269,7 +270,8 @@ describe('la liste de courses (/courses)', () => {
     )
     await user.click(checkbox('Riz'))
     await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'), { timeout: 10_000 })
-    expect(bubbleText()).toBe('1 article. Rangés dans l’ordre de ton magasin.')
+    // Aucun message du geste : la bulle dit la liste, toute prise.
+    expect(bubbleText()).toBe('Tout est là ! On cuisine quand tu veux.')
   }, 15_000)
 
   it.each([
@@ -774,6 +776,21 @@ describe('à deux, et quand tout est là (§ 9.2, § 9.5)', () => {
     watch.disconnect()
     expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'joie')
     expect(queryClient.getQueryState(sessionOptions(sessionId(1)).queryKey)?.isInvalidated).toBe(true)
+  })
+
+  it('la liste relue toute prise : « Tout est là ! » et Popote en joie, pas le compte des articles', async () => {
+    const taken = (name: string) => line(name, { state: 'checked', to_buy: [], taken: [quantity(300)], checked_by: SAM.id })
+    fakeShopping(server, shoppingList({ dry_savory: [taken('Riz'), taken('Pâtes')], produce: [taken('Oignons')] }))
+    await opens()
+    expect(bubbleText()).toBe('Tout est là ! On cuisine quand tu veux.')
+    expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'joie')
+  })
+
+  it('des articles à la main tous pris : aucune recette n’attend, Popote ne promet pas de cuisiner', async () => {
+    const paper = line('Essuie-tout', { state: 'checked', to_buy: [], taken: [], checked_by: SAM.id, for: { manual: true, recipes: [] } })
+    fakeShopping(server, shoppingList({ cleaning: [paper] }))
+    await opens()
+    expect(bubbleText()).toBe('1 article. Rangés dans l’ordre de ton magasin.')
   })
 
   it('un cochage qui ne rend rien prêt : ni fête ni confettis', async () => {

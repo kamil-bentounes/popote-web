@@ -148,6 +148,11 @@ export const budget = {
     beforeStart: 'D’ici là, je range vos opérations.',
     /** « Sur le compte : 379,30 €, dont 80 € gardés pour « Copropriété » et 60 € à décider. » ; `parts` est déjà une liste écrite. */
     balance: (amount: string, parts: string | null) => (parts === null ? `Sur le compte\u202f: ${amount}.` : `Sur le compte\u202f: ${amount}, dont ${parts}.`),
+    /**
+     * Hors spec : quand il manque de quoi finir le mois, les sommes à garder dépassent ce qui est sur le compte (sans banque, avant
+     * les virements, il n'y a que le coussin) ; « dont » dirait qu'elles y sont.
+     */
+    balanceShort: (amount: string, parts: string) => `Sur le compte\u202f: ${amount}, pas assez pour ${parts}.`,
     keptFor: (amount: string, label: string) => `${amount} gardés pour «\u202f${label}\u202f»`,
     cushion: (amount: string) => `${amount} gardés en coussin`,
     toDecide: (amount: string) => `${amount} à décider`,
@@ -203,7 +208,8 @@ export const budget = {
   },
 
   tile: {
-    notSet: 'À régler ensemble',
+    /** « ensemble » parlait d'un autre au foyer d'une seule personne, que rien ne distingue ici : un texte qui vaut pour les deux. */
+    notSet: 'À régler',
     paused: 'En pause',
     bankAccess: 'Banque à renouveler',
     shareToConfirm: 'Ta part à confirmer',

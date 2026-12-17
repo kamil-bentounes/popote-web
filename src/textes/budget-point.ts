@@ -27,6 +27,9 @@ export const point = {
   readOn: (day: number, time: string) => `Chiffres lus le ${day === 1 ? '1er' : day} à ${time}`,
   refresh: 'Actualiser',
   toDecide: (amount: string) => `${amount} à décider`,
+  /** Hors spec : le point validé par l'un pendant que l'autre décidait (`409 point_valide`) ; rien de ce geste n'est noté. */
+  settledBy: (name: string, month: string) => `${name} a déjà rangé ${month}.`,
+  settledByMe: (month: string) => `Tu as déjà rangé ${month}.`,
 
   bubble: {
     leftover: (month: string, amount: string): Phrase => ({ strong: `${capitalized(month)} est bouclé\u202f!`, after: ` ${amount} n’ont pas été dépensés.` }),
