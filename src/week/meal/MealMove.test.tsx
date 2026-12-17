@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -137,6 +137,37 @@ describe('Déplacer un repas : choisir où (§ 5.2, § 16)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: CURRY_ROW }))
     expect(api.sent).toEqual([])
   })
+  it('le retour arrière du téléphone annule le choix et laisse sur la semaine ; « … » ouvert par-dessus, il ne ferme que lui', async () => {
+    const api = moveApi({ before: withCurry() })
+    const { user, router } = await opens()
+    await startsMoving(user)
+    await user.click(screen.getByRole('button', { name: texts.more }))
+    await screen.findByRole('dialog', { name: texts.more })
+
+    act(() => router.history.back())
+    await closed()
+    expect(targets()).toHaveLength(12)
+
+    act(() => router.history.back())
+    await waitFor(() => expect(targets()).toEqual([]))
+    expect(router.state.location.pathname).toBe('/semaine')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: CURRY_ROW }))
+    expect(bubbleText()).not.toContain('va où')
+    expect(api.sent).toEqual([])
+  })
+
+  it('« Annuler » ne laisse pas de retour à faire : le suivant quitte la semaine', async () => {
+    moveApi({ before: withCurry() })
+    const { user, router } = await opens()
+    await startsMoving(user)
+    await waitFor(() => expect(router.history.canGoBack()).toBe(true))
+
+    await user.click(screen.getByRole('button', { name: texts.meal.moveCancel }))
+
+    await waitFor(() => expect(router.history.canGoBack()).toBe(false))
+    expect(router.state.location.pathname).toBe('/semaine')
+  })
+
   it('Échap dans une feuille ouverte par-dessus (« … ») ferme la feuille seule : on choisit encore', async () => {
     moveApi({ before: withCurry() })
     const { user } = await opens()
@@ -180,10 +211,10 @@ describe('Déplacer un repas : choisir où (§ 5.2, § 16)', () => {
     expect(screen.queryByText(texts.write.refused)).toBeNull()
   })
 
-  it('relancer le placement depuis « … » met fin au choix : Popote propose, sans cible ni « Annuler »', async () => {
+  it('relancer le placement depuis « … » met fin au choix : Popote propose, sans cible ni « Annuler », ni retour à faire', async () => {
     moveApi({ before: withCurry() })
     serveur.use(http.get(`${API}/me/placement-proposal`, () => HttpResponse.json(proposal())))
-    const { user } = await opens()
+    const { user, router } = await opens()
     await startsMoving(user)
 
     await user.click(screen.getByRole('button', { name: texts.more }))
@@ -192,6 +223,7 @@ describe('Déplacer un repas : choisir où (§ 5.2, § 16)', () => {
     await waitFor(() => expect(bubbleText()).toMatch(/Ça te va \?$/))
     expect(targets()).toEqual([])
     expect(screen.queryByRole('button', { name: texts.meal.moveCancel })).toBeNull()
+    await waitFor(() => expect(router.history.canGoBack()).toBe(false))
   })
 })
 
