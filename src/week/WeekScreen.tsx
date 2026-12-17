@@ -1,8 +1,9 @@
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useWeek } from '../api/ressources/week'
+import { useWeek, type Week } from '../api/ressources/week'
 import { StrongPhrase } from '../budget/StrongPhrase'
+import type { Phrase } from '../textes/budget'
 import { week as texts } from '../textes/week'
 import { Bubble } from '../ui/Bubble'
 import { Enter } from '../ui/Enter'
@@ -32,7 +33,7 @@ import { PlacementChoices, PlacementNotes } from './placement/PlacementActions'
 import { WeekReady } from './placement/WeekReady'
 import { placementPhrase } from './placement/phrases'
 import { previewWeek } from './placement/plan'
-import { hasChoices, usePlacement } from './placement/usePlacement'
+import { hasChoices, usePlacement, type PlacementStep } from './placement/usePlacement'
 import { usePartTaken } from './taken/usePartTaken'
 
 /**
@@ -49,7 +50,7 @@ export function WeekScreen() {
   const { step, landing, landed } = placement
   const bubbleRef = useRef<HTMLParagraphElement>(null)
   // `landOnMeal` se pose plus bas : il ne sert qu'après une réponse, quand la semaine relue est rendue.
-  const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus(), landOnMeal: (landing) => landOnMeal(landing) })
+  const mealChange = useMealChange({ step, today: read?.today, land: () => bubbleRef.current?.focus(), landOnMeal: (landing) => landOnMeal(landing) })
   // `pick` se pose plus bas : la bulle n'y amène qu'après une réponse, quand l'écran est rendu.
   const partTaken = usePartTaken({ say: mealChange.say, lookAt: (day) => pick(day) })
   const [onlyMe, setOnlyMe] = useState(false)
@@ -131,7 +132,7 @@ export function WeekScreen() {
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat={step.kind === 'done' ? 'joie' : 'repos'} className="size-24 shrink-0" />
           <Bubble announce ref={bubbleRef} tabIndex={-1} className="min-w-0 flex-auto text-texte">
-            {week === undefined ? texts.loading : <StrongPhrase phrase={mealChange.phrase ?? placementPhrase(step, week) ?? bubblePhrase(week)} />}
+            {week === undefined ? texts.loading : <WeekBubble week={week} step={step} said={mealChange.phrase} answered={moving === null && hasChoices(step, week)} />}
           </Bubble>
         </div>
         {week === undefined ? (
@@ -195,6 +196,26 @@ export function WeekScreen() {
         {carrying !== null && moving !== null && <CarriedCard ref={carriedCardRef} name={moving.entry.name} lifted={carrying === 'finger'} />}
       </div>
     </Screen>
+  )
+}
+
+/**
+ * La phrase de la bulle. Ce que dit le dernier geste sur un repas passe devant ; quand les choix posés en bas répondent à la question
+ * de la bulle, elle le suit : ils ne répondent jamais à une question qui n'est plus affichée.
+ */
+function WeekBubble({ week, step, said, answered }: { week: Week; step: PlacementStep; said: Phrase | null; answered: boolean }) {
+  const question = placementPhrase(step, week) ?? bubblePhrase(week)
+  if (said === null) return <StrongPhrase phrase={question} />
+  return (
+    <>
+      <StrongPhrase phrase={said} />
+      {answered && (
+        <>
+          {' '}
+          <StrongPhrase phrase={question} />
+        </>
+      )}
+    </>
   )
 }
 
