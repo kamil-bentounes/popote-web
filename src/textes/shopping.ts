@@ -166,6 +166,12 @@ export const shopping = {
     later: 'Je repasserai',
     without: 'On fait sans',
     proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`}\u202f: ça marche pareil.`,
+    /**
+     * § 9.4 : le remplaçant prend tout le besoin de la recette, pas seulement ce que la ligne achetait ; ce que le placard a de l'aliment
+     * remplacé y reste. Sans cette phrase, « Oignon surgelé, 6 » pour une ligne « Oignon 3 · tu en as 3 » semble oublier les 3.
+     */
+    keptAtHome: (quantity: string | null) =>
+      `C’est pour tout ce qu’il en faut\u202f: ce que tu en as déjà${quantity === null ? '' : ` (${quantity})`} reste au placard.`,
     accept: 'D’accord',
     noProposal: 'Je n’ai pas de remplaçant sûr.',
     /** Proposé : la question au modèle n'a pas abouti (réseau, refus) ; rien n'a été écrit. */
