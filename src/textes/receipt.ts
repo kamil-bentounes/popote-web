@@ -28,6 +28,8 @@ export const receipt = {
   noPrice: 'sans prix',
   total: 'Total',
   totalOff: 'Le total ne tombe pas juste\u202f: à vérifier.',
+  noTotal: 'Je n’ai pas lu le total\u202f: à vérifier.',
+  unpriced: (count: number) => (count === 1 ? 'Une ligne n’a pas de prix\u202f: à vérifier.' : `${count} lignes n’ont pas de prix\u202f: à vérifier.`),
   /** Le nom d'une ligne du ticket : le geste, puis tout ce qu'elle montre (WCAG 2.5.3). */
   correct: (label: string, needsCheck: boolean, price: string) => `Corriger ${[label, ...(needsCheck ? [toCheck] : []), price].join(', ')}`,
   sheet: {
