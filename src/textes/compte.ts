@@ -64,6 +64,7 @@ export const compte = {
   dejaEnregistree: 'Cette empreinte est déjà dans la liste.',
   tropDEmpreintes: 'Dix empreintes, c’est le maximum\u202f: retires-en une d’abord.',
   preuveDemandee: 'Ce geste demande de prouver que c’est toi. Fais-le, puis recommence.',
+  preuvePuisReprise: 'Ce geste demande de prouver que c’est toi. Fais-le\u202f: il reprendra tout seul.',
   // La preuve récente (spec § 5) ; la feuille du code reprend les phrases du code de « Entrer » (`entrer.codeLibelle`…).
   prouveQueCEstToi: 'Prouve que c’est toi',
   cEstBienToi: 'C’est bien toi',

@@ -12,11 +12,11 @@ export const preuveRequise = (erreur: unknown) => erreur instanceof ErreurApi &&
 
 /**
  * La preuve demandée en chemin (spec « Entrer », § 5) : après un refus `preuveRequise`, `demande()` fait paraître « Prouve que c'est toi »,
- * avec la raison, et y met le focus. La preuve faite, la personne refait son geste : rien ne repart tout seul (un geste rejoué après un code
- * tapé n'aurait plus l'activation que Safari exige pour créer une clé). Une preuve faite puis échue fait renaître un bouton neuf. Le geste
- * repassé, réussi ou en panne, `oublie()` retire le bloc : il a servi.
+ * avec la raison, et y met le focus. La preuve faite, `reprend` relance le geste s'il est donné (un téléchargement) ; sans lui, la personne
+ * refait son geste (un geste rejoué après un code tapé n'aurait plus l'activation que Safari exige pour créer une clé). Une preuve faite puis
+ * échue fait renaître un bouton neuf. Le geste repassé, réussi ou en panne, `oublie()` retire le bloc : il a servi.
  */
-export function usePreuveAuBesoin() {
+export function usePreuveAuBesoin(reprend?: () => void) {
   const { data: moi } = useMoi()
   const [preuve, setPreuve] = useState<Preuve>()
   const bouton = useRef<HTMLButtonElement>(null)
@@ -31,14 +31,17 @@ export function usePreuveAuBesoin() {
   const rendu = preuve && (
     <>
       <p id={raisonId} className="mx-1 text-note">
-        {textes.preuveDemandee}
+        {reprend ? textes.preuvePuisReprise : textes.preuveDemandee}
       </p>
       <PreuveRecente
         key={preuve.generation}
         ref={bouton}
         email={moi.email}
         aria-describedby={raisonId}
-        surPreuve={() => setPreuve((avant) => avant && { ...avant, etat: 'faite' })}
+        surPreuve={() => {
+          setPreuve((avant) => avant && { ...avant, etat: 'faite' })
+          reprend?.()
+        }}
       />
     </>
   )

@@ -40,13 +40,15 @@ export const patchHouseholdName = ({ customName, nameVersion, cle, signal }: Ren
 export interface ColorVariables {
   memberId: string
   colorSlot: ColorSlot
+  /** La couleur du membre que l'écran a lue : si elle a changé depuis, l'API n'écrit rien (`409 couleur_changee`). */
+  expectedColorSlot: ColorSlot
   cle: CleIdempotence
 }
 
-export const putMemberColor = ({ memberId, colorSlot, cle }: ColorVariables) =>
+export const putMemberColor = ({ memberId, colorSlot, expectedColorSlot, cle }: ColorVariables) =>
   lit(
     client.PUT('/api/v1/household/members/{member_id}/color', {
       params: { path: { member_id: memberId }, header: { 'Idempotency-Key': cle } },
-      body: { color_slot: colorSlot },
+      body: { color_slot: colorSlot, expected_color_slot: expectedColorSlot },
     }),
   )

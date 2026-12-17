@@ -52,12 +52,14 @@ const lea = (current: OtherCook['current']): OtherCook => ({
   cook_id: LEA_COOK,
   person_id: LEA.id,
   display_name: null,
+  name: null,
   current,
 })
 const tom = (current: OtherCook['current'] = null): OtherCook => ({
   cook_id: TOM,
   person_id: null,
   display_name: 'Tom',
+  name: 'Tom',
   current,
 })
 const todo = (step_id: string, text: string, cook_id = LEA_COOK) => ({
