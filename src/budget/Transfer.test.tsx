@@ -709,9 +709,10 @@ describe('les virements d’un mois passé jamais versés (§ 4, « En retard »
   const HER_LATE = '00000000-0000-4000-8000-0000000000a4'
   const lateOf = (id: string, overrides: Partial<BudgetTransfer>) =>
     transfer({ id, month: '2026-11', state: 'late', received: euros(0), received_on: null, ...overrides })
+  const partner = { person: { first_name: 'Léa', is_me: false, color_slot: 2 }, seat_id: LEA_SEAT }
   const late = [
     lateOf(MY_LATE, { amount: euros(68_850) }),
-    lateOf(HER_LATE, { person: { first_name: 'Léa', is_me: false, color_slot: 2 }, seat_id: LEA_SEAT, amount: euros(37_200) }),
+    lateOf(HER_LATE, { ...partner, amount: euros(37_200) }),
   ]
   const lateBubble = bubble({ situation: 'transfer_due', amount: euros(68_850), month: '2026-11', since: 'month_start', late: true })
 
@@ -727,5 +728,75 @@ describe('les virements d’un mois passé jamais versés (§ 4, « En retard »
     await verifieAxe(container)
     await user.click(button('C’est fait')!)
     await waitFor(() => expect(api.sent.map(({ path }) => path)).toEqual([`/budget/transfers/${MY_LATE}/declarations`]))
+  })
+
+  it('plusieurs mois en retard : une rangée par mois, le plus ancien d’abord', async () => {
+    const october = [
+      lateOf('00000000-0000-4000-8000-0000000000a5', { month: '2026-10', amount: euros(66_000) }),
+      lateOf('00000000-0000-4000-8000-0000000000a6', { month: '2026-10', ...partner, amount: euros(36_000) }),
+    ]
+    await opens(due({}, {}, { late_transfers: [...october, ...late], bubble: lateBubble }))
+    const months = within(screen.getByRole('region', { name: 'Les virements' }))
+      .getAllByRole('list')
+      .map((list) => within(list).getAllByRole('listitem').map((row) => plain(row.textContent)))
+    expect(months).toEqual([
+      ['STon virement d’octobre660 €En retard', 'LLéa, octobre360 €En retard'],
+      ['STon virement de novembre688,50 €En retard', 'LLéa, novembre372 €En retard'],
+      ['STon virement691 €À verser', 'LLéa372 €À verser'],
+    ])
+  })
+
+  describe('dès le jour de préparation, ceux du mois qui finit', () => {
+    // Le 29 novembre : décembre se prépare, et les virements de novembre ne sont pas arrivés.
+    const preparing = (mine: Partial<BudgetTransfer>, hers: Partial<BudgetTransfer>, overrides: Partial<BudgetState> = {}) => {
+      const base = budgetState()
+      return budgetState({
+        today: '2026-11-29',
+        transfers_focus: 'next',
+        bubble: lateBubble,
+        transfers: [lateOf(MY_LATE, { amount: euros(69_100), ...mine }), lateOf(HER_LATE, { ...partner, amount: euros(37_200), ...hers })],
+        next_transfers: base.next_transfers.map((next, index) => ({ ...next, id: index === 0 ? MINE : HERS, version: 1, forecast: false, calendar: 'prepared' as const })),
+        ...overrides,
+      })
+    }
+
+    it('restent dus au-dessus de ceux du mois suivant, et chaque ligne dit son mois', async () => {
+      await opens(preparing({}, {}))
+      expect(rowTexts()).toEqual([
+        'STon virement de novembre691 €En retard',
+        'LLéa, novembre372 €En retard',
+        'STon virement de décembre691 €À verser',
+        'LLéa, décembre372 €À verser',
+      ])
+    })
+
+    it('la bulle nomme le mois en retard, pas un « Nouveau mois », et « C’est fait » déclare celui de novembre', async () => {
+      const { api, user } = await opens(preparing({}, {}, { bubble: { ...lateBubble, amount: euros(69_100) } }))
+      expect(bubbleText()).toBe('Ton virement de novembre est en retard : verse 691 € sur le compte joint.')
+      await user.click(button('C’est fait')!)
+      await waitFor(() => expect(api.sent.map(({ path }) => path)).toEqual([`/budget/transfers/${MY_LATE}/declarations`]))
+    })
+
+    it('reçu en partie, ou annoncé avec la banque, il reste aussi', async () => {
+      await opens(
+        preparing(
+          { state: 'partly_received', received: euros(65_000) },
+          { state: 'announced', announced_at: '2026-11-28T09:00:00Z', announced_source: 'declared' },
+        ),
+      )
+      expect(rowTexts()).toEqual([
+        'STon virement de novembre691 €Reçu 650 € sur 691 €',
+        'LLéa, novembre372 €Annoncé',
+        'STon virement de décembre691 €À verser',
+        'LLéa, décembre372 €À verser',
+      ])
+    })
+
+    it('reçus, ou annoncés sans banque (l’annonce tient lieu de reçu) : seuls ceux du mois suivant', async () => {
+      const received = { state: 'received', received: euros(69_100), received_on: '2026-11-02' } as const
+      const announcedWithoutBank = { state: 'announced', announced_at: '2026-11-28T09:00:00Z', announced_source: 'declared' } as const
+      await opens(preparing(received, announcedWithoutBank, { bank: { ...budgetState().bank, state: 'none' } }))
+      expect(rowTexts()).toEqual(['STon virement de décembre691 €À verser', 'LLéa, décembre372 €À verser'])
+    })
   })
 })
