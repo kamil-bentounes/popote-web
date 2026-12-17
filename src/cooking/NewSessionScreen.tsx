@@ -121,7 +121,7 @@ export function NewSessionScreen() {
               autoComplete="off"
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
-              erreur={tried && target === null ? texts.target.outOfBounds : undefined}
+              erreur={tried && target === null ? texts.target.refused : undefined}
             />
           </form>
         )}

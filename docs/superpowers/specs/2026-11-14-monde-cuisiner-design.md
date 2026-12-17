@@ -599,6 +599,8 @@ Glisser une ligne vers la gauche : « Pas trouvé ». Popote : « **Pas d'épina
   - « **Je repasserai** » : ils deviennent des lignes détachées (§ 9.2), marquées « à reprendre » ; ils restent sur
     la liste même quand la session est rangée ou annulée ;
   - « **Enlève-les** » : ils quittent la liste, comme « Retirer » (§ 9.3).
+  Pour un seul article, « Je l'ai déjà », « Je repasserai », « On l'enlève » : la liste ne donne pas le genre du
+  nom, et « l' » vaut pour les deux.
   Dans les trois cas, la session devient prête si aucun article restant n'est un ingrédient qui compte ; sinon,
   pour chacun de ceux-là, la question du § 9.4 (« **Sans épinards, pas de lasagnes.** Je les enlève du menu ? »).
   Popote le dit : « **On peut cuisiner !** La muscade reste sur ta liste. »

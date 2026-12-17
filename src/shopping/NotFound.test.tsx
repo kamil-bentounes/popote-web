@@ -233,25 +233,25 @@ describe('« J’ai fini » (§ 9.5)', () => {
   const finish = () => screen.getByRole('button', { name: 'J’ai fini' })
 
   it.each([
-    ['plusieurs', [SPINACH, MILK, PAPER], 'Il en reste 2.'],
-    ['un seul', [NUTMEG, PASTA, PAPER], 'Il en reste 1\u202f: muscade.'],
-  ])('toujours actif, même s’il reste des articles (%s) : « On en fait quoi ? » et trois choix ; un article ajouté à la main ne compte pas', async (_case, lines, title) => {
+    ['plusieurs', [SPINACH, MILK, PAPER], 'Il en reste 2.', ['Je les ai déjà', 'Je repasserai', 'Enlève-les']],
+    ['un seul', [NUTMEG, PASTA, PAPER], 'Il en reste 1\u202f: muscade.', ['Je l’ai déjà', 'Je repasserai', 'On l’enlève']],
+  ])('toujours actif, même s’il reste des articles (%s) : « On en fait quoi ? » et trois choix ; un article ajouté à la main ne compte pas', async (_case, lines, title, choices) => {
     fakeShopping(server, shoppingList({ produce: lines }))
     const { user, container } = await opens()
     expect(finish()).toBeEnabled()
     await user.click(finish())
     const sheet = within(await screen.findByRole('dialog', { name: title }))
     expect(sheet.getByText('On en fait quoi ?')).toBeInTheDocument()
-    expect(sheet.getAllByRole('button').map((button) => button.textContent)).toEqual(['Je les ai déjà', 'Je repasserai', 'Enlève-les'])
+    expect(sheet.getAllByRole('button').map((button) => button.textContent)).toEqual(choices)
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('« Enlève-les » : la session les retire, la liste relue ne les montre plus, la session est relue ; « On peut cuisiner ! »', async () => {
+  it('« On l’enlève » (un seul article) : la session le retire, la liste relue ne le montre plus, la session est relue ; « On peut cuisiner ! »', async () => {
     const shop = fakeShopping(server, shoppingList({ produce: [MILK, PAPER], dry_savory: [PASTA] }))
     const { user, queryClient } = await opens()
     queryClient.setQueryData(sessionOptions(sessionId(1)).queryKey, session(1, { state: 'shopping' }))
     await user.click(finish())
-    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'Enlève-les' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'On l’enlève' }))
     await waitFor(() => expect(bubbleText()).toBe('On peut cuisiner !'))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Lait' })).toBeNull())
     expect(checkbox('Essuie-tout')).toBeInTheDocument()
@@ -381,7 +381,7 @@ describe('« J’ai fini » (§ 9.5)', () => {
     fakeShopping(server, shoppingList({ produce: [MILK] }), { cooking: [sessionId(1)] })
     const { user } = await opens()
     await user.click(finish())
-    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'Enlève-les' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'On l’enlève' }))
     await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'))
   })
 })

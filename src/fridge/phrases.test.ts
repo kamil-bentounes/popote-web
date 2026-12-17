@@ -3,8 +3,8 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { FridgeBubble } from '../api/ressources/fridge'
 import { day } from '../test/week'
-import { dish, door, fridgeView, NOW, portionIds, product, SAM } from '../test/fridge'
-import { bubblePhrase, dishTags, doorWord, productText, urgencyTone, urgencyWord } from './phrases'
+import { dish, door, fridgeView, HOUSEHOLD, LEA, NOW, portionIds, product, SAM } from '../test/fridge'
+import { bubblePhrase, dishTags, doorWord, mealsLeft, productText, urgencyTone, urgencyWord } from './phrases'
 
 const said = (bubble: FridgeBubble, view: Parameters<typeof fridgeView>[0] = {}) => {
   const { before = '', strong, after = '' } = bubblePhrase(fridgeView({ bubble, ...view }))
@@ -155,6 +155,33 @@ describe('une carte de plat (§ 8)', () => {
       { kind: 'take_out', text: '2 à sortir demain soir' },
     ])
     expect(dishTags(dish('gratin'), today)).toEqual([])
+  })
+
+  it('un plat dont toutes les parts sont à jeter le dit par son compte, sans étiquette qui le redit', () => {
+    expect(dishTags(dish('gratin', { portions: 0, to_discard: 1, urgency: { code: 'to_discard', since: day(-1) } }), '2026-11-15')).toEqual([])
+  })
+})
+
+describe('les repas qu’un geste vide (§ 9)', () => {
+  const today = '2026-11-15'
+  const left = (...meals: [number, 'lunch' | 'dinner', string][]) =>
+    mealsLeft(
+      meals.map(([offset, meal, person_id]) => ({ day: day(offset), meal, person_id })),
+      today,
+      HOUSEHOLD.members,
+    )
+
+  it('aujourd’hui et demain se disent comme le jeton de la part : « ce soir », « demain soir »', () => {
+    expect(left([0, 'dinner', SAM])).toBe('de ce soir')
+    expect(left([0, 'dinner', LEA])).toBe('du repas de ce soir de Léa')
+    expect(left([1, 'dinner', SAM], [1, 'dinner', LEA])).toBe('de votre repas de demain soir')
+    expect(left([-1, 'lunch', LEA])).toBe('du repas d’hier midi de Léa')
+  })
+
+  it('les autres jours, par leur nom', () => {
+    expect(left([4, 'dinner', SAM])).toBe('de jeudi soir')
+    expect(left([4, 'dinner', LEA])).toBe('du jeudi soir de Léa')
+    expect(left([4, 'lunch', SAM], [4, 'lunch', LEA])).toBe('de votre jeudi midi')
   })
 })
 

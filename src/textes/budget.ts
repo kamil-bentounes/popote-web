@@ -203,7 +203,8 @@ export const budget = {
   },
 
   tile: {
-    notSet: 'À régler ensemble',
+    /** « ensemble » parlait d'un autre au foyer d'une seule personne, que rien ne distingue ici : un texte qui vaut pour les deux. */
+    notSet: 'À régler',
     paused: 'En pause',
     bankAccess: 'Banque à renouveler',
     shareToConfirm: 'Ta part à confirmer',
