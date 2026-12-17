@@ -274,7 +274,7 @@ describe('/foyer : le suivi relu', () => {
     expect(bulle()).toHaveTextContent(plain(textes.bulleOuverte('Léa')))
     rendsLaListe()
     await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleArrivee('Léa'))))
-    expect(confettis()).toBe(true)
+    await waitFor(() => expect(confettis()).toBe(true))
     expect(within(places()[1]!).getByText('Léa')).toHaveFocus()
   })
 })
