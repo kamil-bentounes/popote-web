@@ -32,6 +32,7 @@ import { OtherSheet } from './OtherSheet'
 import { useChore } from './useChore'
 import { useChoreFocus } from './useChoreFocus'
 import { useEaten, type Eaten, type EatenStep } from './useEaten'
+import { useNothingToSay } from './useNothingToSay'
 import { usePopoteResting } from './usePopoteView'
 import { WorldsView } from './Worlds'
 
@@ -119,6 +120,7 @@ export function HomeScreen() {
   const eaten = useEaten(state)
   const chores = useChore()
   const resting = usePopoteResting()
+  const nothingToSay = useNothingToSay(null)
   const column = useRef<HTMLDivElement>(null)
   const action = useRef<HTMLButtonElement>(null)
   const cancelLink = useRef<HTMLButtonElement>(null)
@@ -134,9 +136,11 @@ export function HomeScreen() {
   // L'instant de l'appui sur « + Dessert » : la bulle dit ce qui reste, jusqu'à ce que la ligne ou la chose à faire reprenne la parole.
   const [offeredSince, setOfferedSince] = useState<number | null>(null)
   // § 12 : après « Annuler », le focus va au bouton de la ligne, ou à la bulle quand la ligne n'en a plus ; un échec le rend au
-  // lien, que « Je vérifie… » a pu retirer le temps de relire P1.
+  // lien, que « Je vérifie… » a pu retirer le temps de relire P1. Noté sans « + Dessert » à offrir, « Mangé » s'en va avec le focus
+  // qu'il tenait : la bulle, qui dit que c'est noté, le reprend.
   useEffect(() => {
     if (eaten.step?.name === 'cancelled') (action.current ?? bubble.current)?.focus()
+    if (eaten.step?.name === 'noted' && action.current === null && document.activeElement === document.body) bubble.current?.focus()
     if (eaten.step?.name === 'not-cancelled') cancelLink.current?.focus()
   }, [eaten.step])
   useChoreFocus(chores.step, bubbleBox, bubble, bubbleAction)
@@ -279,10 +283,14 @@ export function HomeScreen() {
             state={state}
             eaten={eaten}
             onStampArrive={celebrate}
-            onDessert={() => {
-              setOfferedSince(performance.now())
-              setDessertOpen(true)
-            }}
+            onDessert={
+              nothingToSay
+                ? null
+                : () => {
+                    setOfferedSince(performance.now())
+                    setDessertOpen(true)
+                  }
+            }
             onOther={() => setOtherOpen(true)}
             actionRef={action}
             cancelRef={cancelLink}

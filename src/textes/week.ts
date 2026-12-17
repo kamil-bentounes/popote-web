@@ -344,6 +344,11 @@ export const week = {
    */
   say: {
     /**
+     * Proposé : à la place de « Je le dis » (« Autre chose » d'une part prévue) quand Popote se repose et que la saisie n'offrirait ni
+     * habitude ni plat du frigo, rien qui se note sans elle.
+     */
+    resting: { strong: 'Je me repose.', after: ' Le reste se notera à mon retour.' } satisfies Phrase,
+    /**
      * Proposé, sur le modèle d'« Autre chose ? » (« **Chili :** 480 kcal et 28 g de protéines. Je le note pour ce soir ? ») : « environ »
      * quand les valeurs sont estimées ; sans valeurs (`null`), ce que Popote ne sait pas plutôt que 0 kcal (« Aujourd'hui » § 5.4).
      */
@@ -536,8 +541,6 @@ export const week = {
     otherThing: 'Autre chose',
     /** Proposé : ouvre la saisie d'« Aujourd'hui » visée sur ce repas. */
     sayIt: 'Je le dis',
-    /** Proposé : à la place de « Je le dis » quand Popote se repose et qu'aucune habitude ne se note sans elle. */
-    resting: { strong: 'Je me repose.', after: ' Le reste se notera à mon retour.' } satisfies Phrase,
     thaw: 'à décongeler',
     /** Proposé. */
     loading: 'Je regarde le frigo…',

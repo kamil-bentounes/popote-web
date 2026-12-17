@@ -218,7 +218,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     eatMoreApi()
     const { sheet } = await eatsMore()
 
-    expect(await within(sheet).findByText(plain(texts.eatMore.resting.strong))).toBeVisible()
+    expect(await within(sheet).findByText(plain(texts.say.resting.strong))).toBeVisible()
     expect(within(sheet).getByRole('heading', { level: 4, name: texts.eatMore.otherThing })).toBeVisible()
     expect(within(sheet).queryByRole('button', { name: texts.eatMore.sayIt })).toBeNull()
   })
@@ -228,7 +228,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     const { sheet } = await eatsMore()
 
     expect(within(sheet).getByRole('button', { name: texts.eatMore.sayIt })).toBeVisible()
-    expect(within(sheet).queryByText(plain(texts.eatMore.resting.strong))).toBeNull()
+    expect(within(sheet).queryByText(plain(texts.say.resting.strong))).toBeNull()
   })
 
   it('le frigo et le congélateur vides le disent', async () => {

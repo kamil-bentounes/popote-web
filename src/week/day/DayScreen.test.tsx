@@ -1078,6 +1078,20 @@ describe('Ce que le jour offre encore', () => {
     expect(within(saying).queryByRole('button', { name: 'Chili' })).toBeNull()
   })
 
+  it('« + Ajouter » quand Popote se repose, sans habitude ni plat du frigo cuit avant ce jour : la saisie ne mènerait qu’à un champ éteint, aucun bloc ne l’offre', async () => {
+    dayApi()
+    sayApi(serveur)
+    serveur.use(
+      http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/me/fridge`, () => HttpResponse.json(fridgeView({ fridge: { dishes: [dish('chili', { portions: 1, cooked_on: day(0) })] } }))),
+    )
+    await opens()
+
+    for (const name of ['Midi', texts.day.blocks.dinner, texts.day.blocks.rest]) {
+      await waitFor(() => expect(within(block(name)).queryByRole('button', { name: texts.day.add })).toBeNull())
+    }
+  })
+
   it('« + Ajouter » sous le reste de la journée vise ce bloc, sans part prévue', async () => {
     dayApi()
     const popote = popoteApi(serveur)

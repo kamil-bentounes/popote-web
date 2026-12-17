@@ -344,6 +344,19 @@ describe('« + Dessert »', () => {
     expect(api.posts[0]!.body.meal).toBe('lunch')
   })
 
+  it('Popote au repos avec une habitude utilisable : « + Dessert » reste offert et la propose (« Aujourd’hui » § 8)', async () => {
+    kitchen(afterMeal())
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
+    mountHome({ reduced: true })
+    const user = userEvent.setup()
+    await waitFor(() => expect(rowText()).not.toBe(''))
+
+    await user.click(within(row()).getByRole('button', { name: '+ Dessert' }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Je me repose' })
+    expect(await within(sheet).findByRole('button', { name: 'Mon dessert habituel' })).toBeVisible()
+  })
+
   it('Popote au repos : l’habitude reste notable, aux quantités habituelles et sans phrase', async () => {
     const { api, user } = await opens(afterMeal(), { dosage: () => problem(409, 'popote_au_repos', { back_at: '2026-11-14T05:00:00Z' }) })
     const sheet = await openDessert(user)
