@@ -92,10 +92,10 @@ export function placementPhrase(step: PlacementStep, week: Week): Phrase | null 
     }
     case 'empty': {
       if (step.proposal.left_free.length === 0) return { strong: texts.placement.nothing }
-      if (lastingFree(step.proposal).length > 0) return { strong: texts.placement.noRoom(dayIn(week.today, step.proposal.horizon)) }
-      // Toutes tournent avant l'horizon : aucun repas vide avant la date de la dernière, sinon elle y serait.
+      if (lastingFree(step.proposal).length > 0) return texts.placement.noRoom(dayIn(week.today, step.proposal.horizon))
+      // Toutes tournent avant l'horizon : aucun repas à remplir de libre avant la date de la dernière, sinon elle y serait.
       const latest = step.proposal.wont_last.reduce((last, { due_on }) => (due_on > last ? due_on : last), week.today)
-      return { strong: texts.placement.noRoomBefore(dayIn(week.today, latest)) }
+      return texts.placement.noRoomBefore(dayIn(week.today, latest))
     }
     case 'done':
       return texts.placement.done(firstToTakeOut(step.proposal))

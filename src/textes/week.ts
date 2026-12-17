@@ -35,6 +35,9 @@ function restMoment(offset: number, weekday: string): string {
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const dayMarked = 'je ne note pas ce jour'
+const mealsToFill = 'Les repas à remplir'
+/** Où ajouter des repas à remplir : le bouton « … » de la semaine, puis ce réglage. */
+const addMealsToFill = ` Pour en ajouter\u202f: «\u202f…\u202f» puis «\u202f${mealsToFill}\u202f».`
 
 /** « de Léa », « d’Anaïs » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). Un plat : `ofDish` (today.ts). */
 export const of = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(name) ? `d’${name}` : `de ${name}`)
@@ -154,7 +157,7 @@ export const week = {
       unread: 'Je n’ai pas pu lire ton choix.',
     },
     /** Dans « … » : changer les repas que Popote remplit pour moi. */
-    fillMealsSetting: 'Les repas à remplir',
+    fillMealsSetting: mealsToFill,
     /** Dans « … » : relancer le placement sur les repas encore vides. */
     replaceRest: 'Replace le reste',
     /** Un membre qui n'a pas encore choisi ses repas : Popote remplit ses soirs, et le dit. */
@@ -174,10 +177,14 @@ export const week = {
     weekChanged: { strong: 'La semaine a changé.', after: ' Je refais ma proposition.' },
     /** Proposé : aucune part à placer. */
     nothing: 'Je n’ai rien à placer.',
-    /** Proposé : des parts, mais aucun repas vide pour elles jusqu'au dernier jour rempli. */
-    noRoom: (until: string) => `Je ne trouve aucun repas vide d’ici ${until}.`,
-    /** Proposé : des parts qui tourneront toutes avant le premier repas vide ; `before` est leur date, comme dans la bulle. */
-    noRoomBefore: (before: string) => `Je ne trouve aucun repas vide avant ${before}.`,
+    /**
+     * Proposé : des parts, mais aucun repas à remplir de libre pour elles jusqu'au dernier jour rempli. Popote ne cherche que dans les
+     * repas à remplir (les soirs d'un membre sans réglage) : un autre repas vide de la grille n'en est pas un, la phrase dit où il a
+     * cherché et où en ajouter.
+     */
+    noRoom: (until: string): Phrase => ({ strong: `Aucun repas à remplir n’est libre d’ici ${until}.`, after: addMealsToFill }),
+    /** Proposé : des parts qui tourneront toutes avant le premier repas à remplir libre ; `before` est leur date, comme dans la bulle. */
+    noRoomBefore: (before: string): Phrase => ({ strong: `Aucun repas à remplir n’est libre avant ${before}.`, after: addMealsToFill }),
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',
