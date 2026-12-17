@@ -61,7 +61,7 @@ test('Budget : le revenu de Sam tapé à la première étape est enregistré ; r
   const sam = creeUnFoyer()
   await entreParLeCode(page, sam)
 
-  await page.getByRole('link', { name: 'Budget : À régler ensemble' }).click()
+  await page.getByRole('link', { name: 'Budget : À régler', exact: true }).click()
   await expect(page).toHaveURL(/\/budget\/poser$/)
   const revenu = page.getByRole('textbox', { name: 'Sam gagne' })
   await revenu.fill('2600')
