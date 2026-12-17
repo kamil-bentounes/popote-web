@@ -144,12 +144,14 @@ export function ShoppingScreen() {
   const writes = useShoppingWrites({
     me: me.id,
     onTakenOut: (lineKey) => (focusOnArrival.current = lineKey),
-    onRecipesNeedIt: (line, recipes) => {
+    onRecipesNeedIt: (line, recipes, notFound) => {
       removing.current = line.line_key
-      ask([{ line, recipes }])
+      ask([{ line, recipes }], notFound)
     },
     onReady: celebrate,
     onNotFoundDone: (lineKey, now) => {
+      // « Non, je le fais sans » : la ligne part comme après « On fait sans », vers la suivante de son rayon, pas vers « Ajouter un article ».
+      if (removing.current === lineKey) removing.current = null
       refocus.current = { from: lineKey, to: now, next: nextAfter.current.get(lineKey) ?? null }
       nextAfter.current.delete(lineKey)
     },
@@ -166,6 +168,9 @@ export function ShoppingScreen() {
   const [showingLine, setShowingLine] = useState(false)
   const [needed, setNeeded] = useState<BlockingLine | null>(null)
   const [askingRecipes, setAskingRecipes] = useState(false)
+  // La question suit « Pas trouvé › On fait sans » : son « non » garde la recette sans l'ingrédient, qu'on n'a pas ; après « Retirer »
+  // ou « J'ai fini », il dit qu'on l'a déjà.
+  const [askedByNotFound, setAskedByNotFound] = useState(false)
   // Les questions qui suivent celle affichée : « J'ai fini » en pose une par ligne qui retient sa session.
   const [questions, setQuestions] = useState<BlockingLine[]>([])
   // Le menu que « Oui » change : la question suivante attend la liste relue, qu'une recette retirée a pu vider.
@@ -178,10 +183,11 @@ export function ShoppingScreen() {
   const [finishing, setFinishing] = useState<ShoppingLine[] | null>(null)
   const [askingFinish, setAskingFinish] = useState(false)
 
-  const ask = ([first, ...rest]: BlockingLine[]) => {
+  const ask = ([first, ...rest]: BlockingLine[], notFound = false) => {
     if (first === undefined) return
     setNeeded(first)
     setQuestions(rest)
+    setAskedByNotFound(notFound)
     setAskingRecipes(true)
   }
 
@@ -234,11 +240,12 @@ export function ShoppingScreen() {
     focusAfterMove()
   }
 
+  // La case arrivée avant que la feuille de « Je n'en ai plus » ait fini de descendre attend qu'elle rende le focus (`afterClose`).
   const focusArrived = () => {
     const box = focusOnArrival.current === null ? undefined : boxes.current.get(focusOnArrival.current)
-    if (box === undefined) return
+    if (box === undefined || anySheetOpen()) return
     focusOnArrival.current = null
-    box.focus()
+    if (focusLost()) box.focus()
   }
 
   const moreRef = (lineKey: string) => (button: HTMLButtonElement | null) => {
@@ -249,8 +256,7 @@ export function ShoppingScreen() {
   const boxRef = (lineKey: string) => (box: HTMLButtonElement | null) => {
     if (box === null) return void boxes.current.delete(lineKey)
     boxes.current.set(lineKey, box)
-    // La feuille ouverte ou une autre case gardent le focus : la case ne le prend qu'à un focus perdu avec le bouton qui l'avait.
-    if (focusOnArrival.current === lineKey && (document.activeElement === null || document.activeElement === document.body)) focusArrived()
+    if (focusOnArrival.current === lineKey) focusArrived()
   }
 
   const lastTap = useRef<{ x: number; y: number; at: number; lineKey: string; state: ShoppingLine['state'] } | null>(null)
@@ -379,7 +385,7 @@ export function ShoppingScreen() {
       </div>
       {out !== null && (
         <Sheet open={asking} onClose={() => setAsking(false)} afterClose={focusArrived} title={texts.atHome.title(out.name)}>
-          <p className="text-texte">{texts.atHome.explain}</p>
+          <p className="text-texte">{texts.atHome.explain(out.name)}</p>
           <Button
             className="mt-5"
             onClick={() => {
@@ -457,15 +463,27 @@ export function ShoppingScreen() {
             >
               {texts.removeRecipe.yes}
             </Button>
-            <Button
-              variant="blanc"
-              onClick={() => {
-                setAskingRecipes(false)
-                writes.keepAtHome(needed.line)
-              }}
-            >
-              {texts.removeRecipe.no}
-            </Button>
+            {askedByNotFound ? (
+              <Button
+                variant="blanc"
+                onClick={() => {
+                  setAskingRecipes(false)
+                  writes.notFound(needed.line, 'without_anyway')
+                }}
+              >
+                {texts.removeRecipe.without}
+              </Button>
+            ) : (
+              <Button
+                variant="blanc"
+                onClick={() => {
+                  setAskingRecipes(false)
+                  writes.keepAtHome(needed.line)
+                }}
+              >
+                {texts.removeRecipe.no}
+              </Button>
+            )}
           </div>
         </Sheet>
       )}
