@@ -15,6 +15,7 @@ export type PreferenceKind = Preference['kind']
 export type Amount = components['schemas']['Amount']
 export type LineState = components['schemas']['LineState']
 export type StepNature = components['schemas']['StepNature']
+export type Appliance = NonNullable<RecipeSheet['steps'][number]['appliance_type']>
 export type ValuesUnknownReason = components['schemas']['ValuesUnknown']['reason']
 
 /** Les filtres, dans l'ordre de l'écran (§ 7.1). */
