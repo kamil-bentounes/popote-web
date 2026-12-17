@@ -1,0 +1,64 @@
+import { useLocation, useNavigate, useRouter, type AnyRouter, type HistoryState } from '@tanstack/react-router'
+import { useEffect, useEffectEvent, useRef } from 'react'
+
+type BackSheet = NonNullable<HistoryState['sheet']>
+
+/**
+ * Le retour qui retire l'entrée d'une feuille fermée, pas encore fait (le navigateur le joue plus tard) : la feuille suivante l'attend
+ * avant de poser la sienne, sinon ce retour la retirerait à sa place (« … » puis le rattrapage qu'il ouvre).
+ */
+let leaving: Promise<void> = Promise.resolve()
+
+function leave(router: AnyRouter): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = router.history.subscribe(() => {
+      stop()
+      resolve()
+    })
+    router.history.back()
+  })
+}
+
+/**
+ * Une feuille ouverte a son entrée d'historique, comme la fiche d'un plat du frigo a son adresse : le retour arrière du navigateur (le
+ * geste d'Android, Alt+←) la ferme et laisse sur l'écran. Fermée autrement, elle retire cette entrée : le retour suivant quitte l'écran.
+ * « Suivant » ne la rouvre pas : ce qu'elle montrait a pu changer depuis. Chaque feuille a son nom : le retour qui retire l'entrée
+ * d'une autre ne la ferme pas.
+ */
+export function useBackCloses(sheet: BackSheet, open: boolean, close: () => void) {
+  const marked = useLocation({ select: (location) => location.state.sheet === sheet })
+  const navigate = useNavigate()
+  const router = useRouter()
+
+  // L'historique, pas `marked` : l'état du routeur suit la navigation d'un temps, une feuille fermée aussitôt ouverte garderait son entrée.
+  const holdsEntry = () => router.history.location.state.sheet === sheet
+  const opened = useEffectEvent(async (stillOpen: () => boolean) => {
+    await leaving
+    if (stillOpen() && !holdsEntry()) void navigate({ to: '.', resetScroll: false, state: (before) => ({ ...before, sheet }) })
+  })
+  const closed = useEffectEvent(() => {
+    if (holdsEntry()) leaving = leave(router)
+  })
+  // Fermée ou démontée (la fiche d'un produit part avec sa feuille), elle retire son entrée. Montée fermée sur une entrée marquée
+  // (« Suivant », un rechargement), elle n'a rien à retirer.
+  useEffect(() => {
+    if (!open) return
+    let stillOpen = true
+    void opened(() => stillOpen)
+    return () => {
+      stillOpen = false
+      closed()
+    }
+  }, [open])
+
+  // Seul le départ de l'entrée ferme : une feuille montée ouverte n'a pas encore la sienne.
+  const wasMarked = useRef(marked)
+  const leftEntry = useEffectEvent(() => {
+    if (open) close()
+  })
+  useEffect(() => {
+    if (marked === wasMarked.current) return
+    wasMarked.current = marked
+    if (!marked) leftEntry()
+  }, [marked])
+}
