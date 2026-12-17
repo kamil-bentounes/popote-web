@@ -387,6 +387,8 @@ export const week = {
     estimated: 'estimé',
     /** Proposé : les jauges de l'autre sans objectifs, qui se règlent chez lui. */
     noGoals: (name: string) => `${name} n’a pas d’objectifs.`,
+    /** Proposé : d'un jour passé, l'autre n'en avait pas ce jour-là (Semaine § 4.5) ; il a pu en régler depuis. */
+    noGoalsThatDay: (name: string) => `${name} n’avait pas d’objectifs ce jour-là.`,
     totals: (kcal: number, protein: number) => `Énergie\u202f: ${number.format(kcal)} kcal · Protéines\u202f: ${number.format(protein)} g`,
     add: '+ Ajouter',
     addFor: (name: string) => `Ajouter pour ${name}`,
@@ -520,6 +522,8 @@ export const week = {
     otherThing: 'Autre chose',
     /** Proposé : ouvre la saisie d'« Aujourd'hui » visée sur ce repas. */
     sayIt: 'Je le dis',
+    /** Proposé : à la place de « Je le dis » quand Popote se repose et qu'aucune habitude ne se note sans elle. */
+    resting: { strong: 'Je me repose.', after: ' Le reste se notera à mon retour.' } satisfies Phrase,
     thaw: 'à décongeler',
     /** Proposé. */
     loading: 'Je regarde le frigo…',

@@ -200,7 +200,10 @@ function Day({
                           data-entry={entryId(day.day, meal.meal, entry.key)}
                           onClick={() => open(target)}
                           onPointerDown={grab && ((event) => grab(target, event))}
-                          className={classes('block w-full rounded-petit text-left', grab && 'select-none [-webkit-touch-callout:none]')}
+                          className={classes(
+                            'block w-full rounded-petit text-left focus-visible:shadow-[0_0_0_11px_var(--color-jaune)] focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre',
+                            grab && 'select-none [-webkit-touch-callout:none]',
+                          )}
                         >
                           {line}
                         </button>

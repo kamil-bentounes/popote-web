@@ -28,7 +28,8 @@ const BACK =
  * recettes ». Tout vient de l'état que rend l'API ; avant sa réponse, le décor, « Nouvelle session » et des formes vides.
  */
 export function CookingScreen() {
-  const { data: state } = useCookingState()
+  // La pause se dit par rapport au moment où l'état a été lu : l'API ne donne pas son heure ici.
+  const { data: state, dataUpdatedAt } = useCookingState()
   const navigate = useNavigate()
   const newSession = useRef<HTMLButtonElement>(null)
   const [askMenu, setAskMenu] = useState(false)
@@ -57,7 +58,7 @@ export function CookingScreen() {
         <div className="flex min-h-30 items-center gap-2">
           <Pot etat="repos" className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
-            {state === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(state.bubble)} />}
+            {state === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(state.bubble, dataUpdatedAt)} />}
           </Bubble>
         </div>
         {state !== undefined && <BubbleButton state={state} />}

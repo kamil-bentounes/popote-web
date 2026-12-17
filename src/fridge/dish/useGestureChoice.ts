@@ -25,15 +25,19 @@ export const allows = (portion: DishPortion, gesture: Gesture) => (gesture === '
 const sameCorrection = (left: Correction, right: Correction) =>
   'cooked_on' in left ? 'cooked_on' in right && left.cooked_on === right.cooked_on : 'for_person_id' in right && left.for_person_id === right.for_person_id
 
+const chosenOf = (portions: readonly DishPortion[]): ChosenPortion[] => portions.map(({ portion_id, version }) => ({ portion_id, version }))
+
 /**
  * « Combien ? » (§ 9) : le nombre de parts, et les parts que le serveur prendrait pour ce nombre. Toucher un jeton change le choix ;
  * changer le nombre rend le choix au serveur. Les versions envoyées sont celles de la fiche : une part changée depuis fait refuser le geste.
- * « Corriger » passe d'abord par « Corriger quoi ? », et ne part qu'une fois choisi ce qu'il change.
+ * « Corriger » passe d'abord par « Corriger quoi ? », et ne part qu'une fois choisi ce qu'il change. `freezeFree` (« Congèle-les » de la
+ * semaine, § 5) ouvre « Congeler » sur les parts libres : la bulle les compte, et le serveur pourrait en prendre une prévue.
  */
-export function useGestureChoice(detail: DishDetail) {
+export function useGestureChoice(detail: DishDetail, freezeFree = false) {
+  const free = freezeFree ? detail.portions.filter((portion) => portion.planned_on === null && allows(portion, 'freeze')) : []
   const [correcting, setCorrecting] = useState(false)
-  const [choice, setChoice] = useState<(Opening & { count: number }) | null>(null)
-  const [override, setOverride] = useState<readonly ChosenPortion[] | null>(null)
+  const [choice, setChoice] = useState<(Opening & { count: number }) | null>(free.length === 0 ? null : { gesture: 'freeze', count: free.length })
+  const [override, setOverride] = useState<readonly ChosenPortion[] | null>(free.length === 0 ? null : chosenOf(free))
   // « Congeler » des parts prévues demande d'abord s'il faut vider leurs repas.
   const [asking, setAsking] = useState(false)
   const [correction, setCorrection] = useState<Correction | null>(null)
@@ -104,7 +108,7 @@ export function useGestureChoice(detail: DishDetail) {
       if (chosen === undefined || (chosenIds.has(portion.portion_id) && chosenIds.size === 1)) return
       const next = new Set(chosenIds)
       if (!next.delete(portion.portion_id)) next.add(portion.portion_id)
-      setOverride(eligible.filter((part) => next.has(part.portion_id)).map(({ portion_id, version }) => ({ portion_id, version })))
+      setOverride(chosenOf(eligible.filter((part) => next.has(part.portion_id))))
       setAsking(false)
     },
     ask: () => setAsking(true),

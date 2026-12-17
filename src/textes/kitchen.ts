@@ -17,6 +17,25 @@ const countOf = (containers: number) => `${containers} ${containers > 1 ? 'barqu
 const fromThe = (the: string) =>
   the.startsWith('le ') ? `du ${the.slice(3)}` : the.startsWith('les ') ? `des ${the.slice(4)}` : `de ${the}`
 
+interface Stopping {
+  /** Ce que dit l'alarme : « Sors « Lasagnes » du four. » */
+  phrase: (titles: string, the: string) => string
+  /** Son bouton, au participe : « Sorti ». */
+  answer: string
+}
+const TAKING_OUT: Stopping = { phrase: (titles, the) => `Sors ${titles} ${fromThe(the)}.`, answer: 'Sorti' }
+const SWITCHING_OFF: Stopping = { phrase: (titles, the) => `Éteins ${the} de ${titles}.`, answer: 'Éteint' }
+// Un plat se sort du four, de la friteuse à air ou du micro-ondes, les appareils où le plan ajoute « Sortir » (`exit_take_out`) ;
+// ailleurs, rien ne se sort. Proposé : chaque geste autre que « Sors les lasagnes du four. ».
+const STOPPING: Readonly<Record<string, Stopping>> = {
+  four: TAKING_OUT,
+  air_fryer: TAKING_OUT,
+  micro_ondes: TAKING_OUT,
+  plaques: { phrase: (titles) => `Retire ${titles} du feu.`, answer: 'Retiré' },
+  autocuiseur: { phrase: (titles, the) => `Ouvre ${the} de ${titles}.`, answer: 'Ouvert' },
+}
+const stoppingOn = (code: string) => STOPPING[code] ?? SWITCHING_OFF
+
 /** L'écran de cuisine (spec du monde Cuisiner, § 11.1). */
 export const kitchen = {
   /** L'anneau : ce qui se voit, et ce qu'entend un lecteur d'écran (proposé). */
@@ -83,7 +102,8 @@ export const kitchen = {
   alarm: {
     label: 'Un minuteur sonne',
     dring: DRING,
-    out: 'Sorti',
+    /** Le bouton qui finit l'étape et son geste de sortie : « Sorti » au four, « Retiré » sur les plaques. */
+    stopped: (code: string) => stoppingOn(code).answer,
     /** Rien n'est à sortir d'un four qui chauffe ni d'un minuteur sans appareil : on dit qu'on a entendu. */
     seen: 'Vu',
     plus5: '+ 5 min',
@@ -91,7 +111,7 @@ export const kitchen = {
     of: (action: string, timer: string) => `${action}, ${timer}`,
     /** Ce qu'entend un lecteur d'écran, une fois : « Dring ! Sors « Lasagnes » du four. » */
     said: (phrase: string) => `${DRING} ${phrase}`,
-    takeOut: (titles: readonly string[], code: string) => `Sors ${quotedList(titles)} ${fromThe(applianceName(code).the)}.`,
+    stop: (titles: readonly string[], code: string) => stoppingOn(code).phrase(quotedList(titles), applianceName(code).the),
     hot: (code: string) => {
       const { the, plural } = applianceName(code)
       return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'chaud')}.`
@@ -157,6 +177,7 @@ export const kitchen = {
   missing: {
     open: 'Il me manque un ingrédient',
     which: 'Lequel\u202f?',
+    noneKnown: 'Je ne reconnais aucun ingrédient de cette étape.',
     dropRecipe: 'Enlever du menu',
   },
   /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */

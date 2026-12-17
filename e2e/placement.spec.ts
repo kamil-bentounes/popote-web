@@ -44,7 +44,7 @@ test('Popote place les parts : les repas à remplir, l’aperçu, puis « Ça me
 
   await expect(page.getByRole('status').filter({ hasText: 'Ça te va ?' })).toHaveText('Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ?')
   await expect(feuille).toBeHidden()
-  await expect(page.getByRole('region', { name: 'mer. 18' }).getByText('mercredi 18, soir : Curry, pour Sam et Léa, proposé')).toBeAttached()
+  await expect(page.getByRole('region', { name: 'mer. 18' }).getByText('mercredi 18, soir : Curry, pour Sam et Léa, à sortir mardi soir, proposé')).toBeAttached()
   await sansMouvement(page)
   await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])

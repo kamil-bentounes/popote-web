@@ -46,13 +46,19 @@ export const cooking = {
   /** Proposé, sur le modèle de « J'ouvre le frigo… ». */
   loading: 'Je regarde où on en est…',
 
+  /** Le jour d'une pause commencée la veille : « En pause depuis hier. » */
+  yesterday: 'hier',
   /** La bulle (§ 5) : une seule chose à faire, dans l'ordre de priorité de l'API. */
   bubble: {
     /** La spec dit « Sors les lasagnes du four. » : l'état du monde ne nomme ni la recette ni le geste (question posée). */
     ringing: { strong: 'Dring\u202f!', after: ' Un minuteur sonne.' },
     cooking: (done: number, total: number): Phrase => ({ strong: 'On est en cuisine.', after: ` ${counted(done, 'étape', 'étapes')} sur ${total}.` }),
     toStore: (count: number): Phrase => ({ strong: 'C’est cuit\u202f!', after: ` ${trays(count)} à ranger.` }),
-    paused: (since: string | null): Phrase => ({ strong: 'En pause', after: since === null ? '. On reprend\u202f?' : ` depuis ${since}. On reprend\u202f?` }),
+    /** Passé un jour, la question de la cuisine (§ 11.6). */
+    paused: (since: string | null, long: boolean): Phrase => ({
+      strong: 'En pause',
+      after: `${since === null ? '' : ` depuis ${since}`}. ${long ? 'On reprend, ou on arrête\u202f?' : 'On reprend\u202f?'}`,
+    }),
     ready: { strong: 'Tout est là.', after: ' On cuisine quand tu veux.' },
     shopping: (count: number): Phrase => ({ strong: items(count), after: ' à prendre.' }),
     missing: (count: number): Phrase => ({ strong: `Il manque ${parts(count)}`, after: ' au menu.' }),

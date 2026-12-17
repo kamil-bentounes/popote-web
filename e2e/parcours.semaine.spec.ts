@@ -217,7 +217,7 @@ test.describe('dimanche 15, 17 h 30', () => {
     await capture(page, '06-placer-pose')
   })
 
-  test('3. des parts du frigo qu’aucun repas ne prend avant leur date : « Congèle-les » mène à leur fiche, sans rien écrire', async ({ page, world }) => {
+  test('3. des parts du frigo qu’aucun repas ne prend avant leur date : « Congèle-les » ouvre « Congeler » sur elles, sans rien écrire', async ({ page, world }) => {
     plannedWeek(world)
     world.stock('gratin', 2, 'fridge', world.day(3))
     world.priorityBubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.gratin.dish_id, dish_short_name: 'gratin', due_on: world.day(3), freezable: 'yes' }
@@ -229,7 +229,9 @@ test.describe('dimanche 15, 17 h 30', () => {
     await page.getByRole('link', { name: 'Congèle-les' }).click()
 
     await expect(page).toHaveURL(`/frigo/plat/${DISHES.gratin.dish_id}`)
-    await expect(page.getByRole('button', { name: /^Congeler/ })).toBeVisible()
+    const sheet = page.getByRole('dialog')
+    await expect(sheet.getByRole('heading', { name: 'Combien ?' })).toBeFocused()
+    await expect(sheet.getByRole('button', { name: 'Congeler 2 parts' })).toBeVisible()
     expect(world.sent).toEqual([])
   })
 

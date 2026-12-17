@@ -2,14 +2,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-quer
 import { getRouteApi } from '@tanstack/react-router'
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { rereadCooking, sessionOptions, type CookingSession } from '../api/ressources/cooking'
-import {
-  CUSTOM_TIMER_MINUTES,
-  isMyGuest,
-  kitchenOptions,
-  type CardIngredient,
-  type KitchenRead,
-  type OtherCook,
-} from '../api/ressources/cooking-kitchen'
+import { CUSTOM_TIMER_MINUTES, isMyGuest, kitchenOptions, type KitchenRead, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { foyerOptions } from '../api/ressources/foyer'
 import { crewOptions } from '../api/ressources/plan'
 import { useEnLigne } from '../etats/reseau'
@@ -36,7 +29,7 @@ import { KitchenPaused } from './KitchenPaused'
 import { KitchenTimers } from './KitchenTimers'
 import { HandsFreeSwitch, KitchenTalkBar } from './KitchenVoice'
 import { formatTime } from './phrases'
-import { TroubleSheet } from './TroubleSheet'
+import { TroubleSheet, type TroubledCard } from './TroubleSheet'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
 import { useWakeLock } from './useWakeLock'
 
@@ -203,7 +196,9 @@ export function KitchenScreen() {
                 )}
               </div>
               {shownAsCards.map((cook) => (
-                <OtherCookSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
+                <div key={cook.cook_id} className={COLUMN}>
+                  <OtherCookSlot id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
+                </div>
               ))}
             </>
           )}
@@ -419,7 +414,7 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
   const focused = useRef<KitchenFocus | null>(null)
   // La carte vue à l'ouverture de « Un souci » : c'est elle qui a le souci, même si la carte change entre-temps. Elle reste le temps que
   // la feuille se ferme, pour ne pas changer sous le doigt.
-  const [troubled, setTroubled] = useState<{ stepId: string; ingredients: CardIngredient[]; open: boolean } | null>(null)
+  const [troubled, setTroubled] = useState<{ card: TroubledCard; open: boolean } | null>(null)
   const closeTrouble = () => setTroubled((trouble) => trouble && { ...trouble, open: false })
   const card = gestures.shownCard(cookId, read)
   const noCard = noCardPhrase(online, read.kitchen, nothing)
@@ -471,7 +466,7 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
             <Button
               variant="blanc"
               size="petit"
-              onClick={() => setTroubled({ stepId: card.step_id, ingredients: card.ingredients, open: true })}
+              onClick={() => setTroubled({ card, open: true })}
               aria-label={forOwner(texts.trouble)}
             >
               {texts.trouble}
@@ -482,21 +477,26 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
       {troubled !== null && (
         <TroubleSheet
           open={troubled.open}
-          ingredients={troubled.ingredients}
+          card={troubled.card}
+          recipes={recipes}
           titleOf={titleIn(recipes)}
           onClose={closeTrouble}
-          afterClose={() => setTroubled(null)}
+          afterClose={() => {
+            setTroubled(null)
+            // La carte du souci est partie pendant que la feuille redescendait : sans elle, le focus tombait sur `body`.
+            if (focusLost()) gestures.focusCard(cookId)
+          }}
           onFail={(choice) => {
-            gestures.fail(cookId, troubled.stepId, choice)
+            gestures.fail(cookId, troubled.card.step_id, choice)
             closeTrouble()
           }}
           onPause={() => {
             gestures.pause()
             closeTrouble()
           }}
-          ask={(food) => gestures.askMissing(troubled.stepId, food.id)}
+          ask={(food) => gestures.askMissing(troubled.card.step_id, food.id)}
           onMissing={(chosen) => {
-            gestures.missing(cookId, troubled.stepId, chosen)
+            gestures.missing(cookId, troubled.card.step_id, chosen)
             closeTrouble()
           }}
         />

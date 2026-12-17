@@ -267,10 +267,12 @@ test('l’écran de cuisine : la nuit, l’anneau, la carte et son dos, « Penda
   await capture(page, info, 'cuisine.png')
 
   await page.getByRole('button', { name: 'Retourner la carte' }).click()
-  // L'étape nomme les oignons : le dos ne montre que leur ligne de la fiche.
+  // L'étape nomme les oignons : le dos ne montre que leur ligne, par le nom de l'aliment et la seule quantité des parts de la session.
   const dos = page.getByRole('list', { name: /Les ingrédients de « Curry/ }).getByRole('listitem')
   await expect(dos).toHaveCount(1)
-  await expect(dos).toContainText('3 oignons')
+  await expect(dos.getByText('Oignon', { exact: true })).toBeVisible()
+  await expect(dos.locator('strong')).toHaveText('3')
+  await expect(dos).not.toContainText('3 oignons')
   await verifieLaPage(page)
   await capture(page, info, 'cuisine-dos.png')
 
