@@ -93,6 +93,8 @@ export const recipeSheet = {
   // Proposé : des recettes du catalogue n'ont que leurs ingrédients.
   noSteps: 'Cette recette n’écrit pas ses étapes.',
   nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' } satisfies Record<StepNature, string>,
+  // Avant la pastille « sans toi » et son attente : « 5 min de gestes, puis sans toi 40 min ».
+  handsBefore: 'de gestes, puis',
   estimated: 'estimé',
   toCheck: 'à vérifier',
   servingsLabel: 'Parts',
