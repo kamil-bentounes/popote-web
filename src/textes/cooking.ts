@@ -87,8 +87,9 @@ export const cooking = {
   sessionServings: (retained: number, target: number) => (retained < target ? `${parts(retained)} sur ${target}` : parts(target)),
   more: (session: string) => `Plus d’actions pour la ${session.charAt(0).toLocaleLowerCase('fr')}${session.slice(1)}`,
   newSession: 'Nouvelle session',
+  /** Le menu ouvert est celui du foyer, que l'autre a pu ouvrir : l'API ne dit pas qui, la phrase non plus. */
   menuOpen: {
-    title: 'Tu as déjà un menu en cours.',
+    title: 'Un menu est déjà en cours.',
     question: 'Je le reprends, ou j’en ouvre un autre\u202f?',
     resume: 'Je le reprends',
     another: 'J’en ouvre un autre',
@@ -167,6 +168,7 @@ export const cooking = {
     add: (title: string) => `Ajouter «\u00a0${title}\u00a0» au menu`,
     fewer: (title: string) => `Une part de moins pour «\u00a0${title}\u00a0»`,
     more: (title: string) => `Une part de plus pour «\u00a0${title}\u00a0»`,
+    atMost: (max: number) => `${max} parts au plus par recette.`,
     retainedMark: (count: number) => `Retenue · ${parts(count)}`,
     tooMany: { strong: 'C’est plus de 3 fois la recette.', after: ' Il faudra plusieurs plats.' },
     /** Proposé, sauf la question des parts (§ 4.3) : ce que Popote dit d'un refus. */

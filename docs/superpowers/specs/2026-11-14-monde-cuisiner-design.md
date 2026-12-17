@@ -248,7 +248,8 @@ barre « Parle-moi, ou écris ».
 tu as déjà acheté reste au placard. »
 
 **« Nouvelle session »** est toujours là, toujours active. S'il existe déjà une session au menu, Popote demande :
-« **Tu as déjà un menu en cours.** Je le reprends, ou j'en ouvre un autre ? »
+« **Un menu est déjà en cours.** Je le reprends, ou j'en ouvre un autre ? » (le menu est celui du foyer : l'autre a pu
+l'ouvrir, la phrase ne dit pas « tu »).
 
 **« Mes recettes »** : les dernières recettes ajoutées ou cuisinées, en vignettes, et « Toutes les recettes »
 (§ 7), « Ajouter une recette » (§ 8).

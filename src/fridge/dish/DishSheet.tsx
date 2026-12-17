@@ -9,6 +9,7 @@ import { classes } from '../../ui/classes'
 import { Flocon } from '../../ui/icones'
 import { Sheet } from '../../ui/Sheet'
 import { formatDayMonth, formatWeekdayIn, formatWeekdayNumber, parisDay } from '../../week/days'
+import { momentIn } from '../../week/meal/phrases'
 import { DishGestures } from './DishGestures'
 import { useDishGesture, type Landing } from './useDishGesture'
 import { useGestureChoice } from './useGestureChoice'
@@ -139,7 +140,7 @@ function PortionToken({ portion, member, today, choosing }: PortionTokenProps) {
   // Une part achetée sans poids n'en dit pas.
   const grams = portion.grams === null ? null : texts.grams(whole(portion.grams))
   const state = portion.state === 'fridge' ? null : texts.state[portion.state]
-  const planned = portion.planned_on === null ? null : texts.planned(fridge.mealOn(formatWeekdayIn(today, portion.planned_on.day), portion.planned_on.meal))
+  const planned = portion.planned_on === null ? null : texts.planned(momentIn(today, portion.planned_on.day, portion.planned_on.meal))
   const forWhom = member === undefined ? texts.forAnyone : member.first_name === null ? texts.forUnnamed : texts.forMember(member.first_name)
   const values = portion.values_unknown ? [texts.unknownValues] : [texts.kcal(whole(portion.kcal)), texts.protein(whole(portion.protein_g))]
   const spoken = [forWhom, grams, ...values, state, planned]

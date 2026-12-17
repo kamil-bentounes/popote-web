@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayNumber, formatDayMonth, formatShortDay, formatWeekdayIn, formatWeekdayNumber, offsetFrom, parisDay, shiftDay, weekdayInitial } from './days'
+import { dayNumber, formatDayMonth, formatLongDay, formatShortDay, formatWeekdayIn, formatWeekdayNumber, offsetFrom, parisDay, shiftDay, weekdayInitial } from './days'
 
 describe('les jours civils de la semaine', () => {
   it('comptent les écarts en jours entiers, à travers le passage à l’heure d’hiver et un changement de mois', () => {
@@ -40,6 +40,12 @@ describe('les jours civils de la semaine', () => {
     expect(formatDayMonth('2026-11-19')).toBe('19 novembre')
     expect(formatDayMonth('2026-12-01')).toBe('1er décembre')
     expect(formatDayMonth('2027-02-13')).toBe('13 février')
+  })
+
+  it('disent leur année en toutes lettres quand elle n’est pas celle d’aujourd’hui', () => {
+    expect(formatLongDay('2026-12-31', '2026-01-01')).toBe('jeudi 31 décembre')
+    expect(formatLongDay('2025-12-31', '2026-01-01')).toBe('mercredi 31 décembre 2025')
+    expect(formatLongDay('2027-01-01', '2026-12-31')).toBe('vendredi 1er janvier 2027')
   })
 })
 

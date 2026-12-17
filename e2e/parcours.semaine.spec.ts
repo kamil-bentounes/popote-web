@@ -256,7 +256,17 @@ test.describe('dimanche 15, 17 h 30', () => {
     await expect(bubble(page)).toContainText('La part de gratin de Léa redevient libre.')
     await expect(meals(page).getByRole('button', { name: /^mardi 17, soir : gratin, pour Sam(,|$)/ })).toBeVisible()
     expect(world.sent).toEqual([
-      expect.objectContaining({ path: '/meal-changes', body: expect.objectContaining({ day: '2026-11-17', meal: 'dinner', persons: [{ person_id: LEA, slot_version: 1, plan: { kind: 'empty' } }] }) }),
+      expect.objectContaining({
+        path: '/meal-changes',
+        body: expect.objectContaining({
+          day: '2026-11-17',
+          meal: 'dinner',
+          persons: [
+            { person_id: SAM, slot_version: 1, plan: { kind: 'portion', dish_id: DISHES.gratin.dish_id } },
+            { person_id: LEA, slot_version: 1, plan: { kind: 'empty' } },
+          ],
+        }),
+      }),
     ])
     expect(world.freePortions('gratin')).toHaveLength(1)
     await accessible(page)

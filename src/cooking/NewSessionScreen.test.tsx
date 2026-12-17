@@ -204,7 +204,7 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     const { user, routeur } = mount('/cuisiner/nouvelle')
 
     await user.click(await screen.findByRole('button', { name: 'Je choisis' }))
-    expect(await screen.findByText('Tu as déjà un menu en cours.')).toBeVisible()
+    expect(await screen.findByText('Un menu est déjà en cours.')).toBeVisible()
     expect(screen.getByRole('link', { name: 'Je le reprends' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(1)}/menu`)
 
     await user.click(screen.getByRole('button', { name: 'J’en ouvre un autre' }))

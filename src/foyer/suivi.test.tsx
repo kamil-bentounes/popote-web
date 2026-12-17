@@ -274,7 +274,6 @@ describe('/foyer : le suivi relu', () => {
     expect(bulle()).toHaveTextContent(plain(textes.bulleOuverte('Léa')))
     rendsLaListe()
     await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleArrivee('Léa'))))
-    // Le jet part d'un effet, au rendu qui suit celui de la bulle.
     await waitFor(() => expect(confettis()).toBe(true))
     expect(within(places()[1]!).getByText('Léa')).toHaveFocus()
   })

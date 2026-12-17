@@ -209,6 +209,7 @@ function Choices({
   onKeyDown: (event: KeyboardEvent) => void
 }) {
   const { data, isError, refetch } = useQuery(choicesOptions(operation.id))
+  const advanceNoteId = useId()
   if (isError && data === undefined) {
     return (
       <div id={id} className="mt-2.25 flex flex-wrap items-center gap-2">
@@ -229,12 +230,15 @@ function Choices({
   const shown = data.choices.filter((choice) => fitsDirection(choice.kind, operation.direction))
   const charges = shown.filter((choice) => choice.kind === 'post' || choice.kind === 'fixed')
   const others = shown.filter((choice) => choice.kind !== 'post' && choice.kind !== 'fixed')
+  // Rangée autrement, l'opération perso « pour le foyer » annule l'avance qu'elle avait notée : c'est dit avant le choix.
+  const advanceNoted = operation.label?.kind === 'for_household'
   const item = (choice: ChosenLabel) => (
     <li key={`${choice.kind}-${choice.charge_id ?? ''}-${choice.seat_id ?? ''}`}>
       <Button
         variant="blanc"
         size="petit"
         aria-pressed={operation.label !== null && sameLabel(operation.label, choice)}
+        aria-describedby={advanceNoted ? advanceNoteId : undefined}
         onClick={() => onChoose(choice)}
         onKeyDown={onKeyDown}
       >
@@ -243,16 +247,23 @@ function Choices({
     </li>
   )
   return (
-    <ul id={id} aria-label={texts.choices} className="mt-2.25 flex flex-wrap gap-1.75">
-      {charges.map(item)}
-      {onForHousehold && (
-        <li>
-          <Button variant="blanc" size="petit" aria-pressed={false} onClick={onForHousehold} onKeyDown={onKeyDown}>
-            {texts.forHousehold.choice}
-          </Button>
-        </li>
+    <>
+      <ul id={id} aria-label={texts.choices} className="mt-2.25 flex flex-wrap gap-1.75">
+        {charges.map(item)}
+        {onForHousehold && (
+          <li>
+            <Button variant="blanc" size="petit" aria-pressed={false} onClick={onForHousehold} onKeyDown={onKeyDown}>
+              {texts.forHousehold.choice}
+            </Button>
+          </li>
+        )}
+        {others.map(item)}
+      </ul>
+      {advanceNoted && (
+        <p id={advanceNoteId} className="mt-1.75 text-note texte-doux">
+          {texts.forHousehold.relabelCancelsAdvance}
+        </p>
       )}
-      {others.map(item)}
-    </ul>
+    </>
   )
 }

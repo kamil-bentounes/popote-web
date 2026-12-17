@@ -103,7 +103,7 @@ test('12. congeler deux parts prévues lundi soir : la fiche le demande avant, �
 
   await page.goto(`/frigo/plat/${lasagnes}`)
   const fiche = sheet(page, 'Lasagnes de Sam')
-  await expect(tokens(fiche).filter({ hasText: 'prévue lundi soir' })).toHaveCount(2)
+  await expect(tokens(fiche).filter({ hasText: 'prévue demain soir' })).toHaveCount(2)
   await howMany(fiche, 'Congeler', 2)
   await expect(fiche.getByRole('button', { pressed: true })).toHaveCount(2)
   await fiche.getByRole('button', { name: 'Congeler 2 parts' }).click()
@@ -135,7 +135,7 @@ test('12. « Non, je les ressortirai » congèle sans vider lundi soir', async (
 
   await expect(said(fiche)).toHaveText('Une part au congélateur. Bonne avant le 13 février.')
   expect(world.writesTo(/freezings$/).map((sent) => (sent.body as { release_planned: boolean }).release_planned)).toEqual([false])
-  await expect(tokens(fiche).first()).toContainText('prévue lundi soir')
+  await expect(tokens(fiche).first()).toContainText('prévue demain soir')
 })
 
 test('13 et 32. une part périmée est « à jeter » et n’est plus comptée ; « Jeté » touché deux fois la jette une fois ; « Annuler » la rend', async ({ page, world }) => {

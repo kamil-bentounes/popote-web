@@ -87,8 +87,10 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
 
   const written = (before: Operation | undefined, change: LabelChange, write: LabelWrite) => {
     clear(write.operationId)
+    // Une opération « pour le foyer » rangée autrement annule son avance : avances, virements et état se relisent.
+    if (before?.label?.kind === 'for_household') void queryClient.invalidateQueries({ queryKey: ['budget'] })
     // Une opération validée corrigée change les postes du mois : l'état du budget se relira.
-    if (write.list === 'validated') void queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey, exact: true })
+    else if (write.list === 'validated') void queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey, exact: true })
     onWritten(before, change, write)
   }
 

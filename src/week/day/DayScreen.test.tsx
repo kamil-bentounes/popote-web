@@ -360,6 +360,38 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(await screen.findByText(plain(texts.day.noGoals('Léa')))).toBeVisible()
   })
 
+  it('ouvert pour Léa (depuis son bilan), il montre son jour, son titre et l’interrupteur sur « Léa » ; « Moi » y revient', async () => {
+    const api = dayApi({ days: { [SAM]: [dayRead()], [LEA]: [dayRead({ person_id: LEA, marked: true })] } })
+    const user = userEvent.setup()
+    mountWeek({ at: `/semaine/jour/${YESTERDAY}?person=${LEA}` })
+
+    expect(await screen.findByRole('heading', { level: 1, name: texts.day.markedTitle('samedi 14 novembre') })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true')
+    await screen.findByRole('region', { name: texts.day.blocks.lunch })
+    expect(screen.getAllByRole('button', { name: texts.day.addFor('Léa') })).toHaveLength(3)
+    expect(api.reads.map((read) => read.searchParams.get('person_id'))).toEqual([LEA])
+
+    await user.click(screen.getByRole('button', { name: texts.me }))
+
+    expect(screen.getByRole('button', { name: texts.me })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(api.reads.at(-1)!.searchParams.get('person_id')).toBe(SAM))
+  })
+
+  it('ouvert pour quelqu’un hors du foyer, il s’ouvre sur « Moi » sans demander son jour', async () => {
+    const api = dayApi()
+    await opens(`${YESTERDAY}?person=00000000-0000-4000-8000-00000000dead`)
+
+    expect(screen.getByRole('button', { name: texts.me })).toHaveAttribute('aria-pressed', 'true')
+    expect(api.reads.map((read) => read.searchParams.get('person_id'))).toEqual([SAM])
+  })
+
+  it('un jour d’une autre année dit son année', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ day: '2025-01-01' })] } })
+    await opens('2025-01-01', 'Mercredi 1er janvier 2025')
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mercredi 1er janvier 2025')
+  })
+
   it('sous l’objectif de protéines, la jauge dit ce qu’il manque (153 sur 160 g : « encore 7 g », cas 34) ; atteint, elle ne dit rien de plus', async () => {
     dayApi({
       days: {
