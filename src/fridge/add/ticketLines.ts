@@ -1,5 +1,6 @@
 import {
   QUANTITY_MAX,
+  QUANTITY_MIN,
   type BatchItem,
   type PhotoRecapProduct,
   type RecapItem,
@@ -178,7 +179,7 @@ export function errorsOf(line: TicketLine, today: string | null): LineErrors {
     if (today !== null && line.bestBefore !== '' && line.bestBefore < today) found.bestBefore = errors.pastDate
   } else if (line.quantity.trim() === '') {
     if (line.unit.trim() !== '') found.quantity = errors.unitWithoutQuantity
-  } else if (!within(quantity, 0.1, QUANTITY_MAX)) found.quantity = errors.quantity
+  } else if (!within(quantity, QUANTITY_MIN, QUANTITY_MAX)) found.quantity = errors.quantity
   return found
 }
 

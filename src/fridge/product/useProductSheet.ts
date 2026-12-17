@@ -10,6 +10,7 @@ import {
   productKey,
   productOptions,
   QUANTITY_MAX,
+  QUANTITY_MIN,
   StaleProduct,
   type ProductChange,
   type ProductDetail,
@@ -66,11 +67,13 @@ export const MAX_LABEL = 80
 
 const labelError = (form: ProductForm) => (form.label.trim() === '' ? errors.name : undefined)
 
+const allowed = (quantity: number) => quantity >= QUANTITY_MIN && quantity <= QUANTITY_MAX
+
 /** Ce qui empêche d'enregistrer : une quantité hors des bornes, ou effacée alors que le produit se compte dans une unité. */
 function quantityError(form: ProductForm, base: ProductDetail): string | undefined {
   if (form.quantity.trim() === '') return base.unit === null ? undefined : errors.unitWithoutQuantity
   const quantity = numberOf(form.quantity)
-  return quantity === null || quantity < 0.1 || quantity > QUANTITY_MAX ? errors.quantity : undefined
+  return quantity === null || !allowed(quantity) ? errors.quantity : undefined
 }
 
 /** Ce qui a changé depuis la lecture, et seulement cela. Une quantité effacée ne se compte plus (seul un produit sans unité le peut). */
@@ -225,12 +228,12 @@ export function useProductSheet(productId: string, { onSaved }: { onSaved: () =>
     /** « Annuler » s'offre tant que le délai court, qu'aucun envoi n'est en route et que le dernier n'est pas à l'issue inconnue. */
     undoable: undoable && !mutation.isPending && failure?.status !== 'uncertain',
     edit,
-    canStep: { less: quantity !== null && quantity - 1 >= 1, more: quantity === null || quantity + 1 <= QUANTITY_MAX },
+    canStep: { less: quantity !== null && allowed(stepped(quantity, -1)), more: quantity === null || allowed(stepped(quantity, 1)) },
     /** Un de plus ou de moins ; un produit qu'on ne comptait pas commence à un. */
     step: (step: 1 | -1) => {
       if (quantity === null) {
         if (step === 1) edit({ quantity: '1' })
-      } else if (quantity + step >= 1 && quantity + step <= QUANTITY_MAX) edit({ quantity: written(stepped(quantity, step)) })
+      } else if (allowed(stepped(quantity, step))) edit({ quantity: written(stepped(quantity, step)) })
     },
     reread: () => void read.refetch(),
     save: () => {
