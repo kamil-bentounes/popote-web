@@ -227,7 +227,7 @@ export function IngredientForm({
           {texts.changeFood}
         </Button>
       </div>
-      {searching && <FoodSearch busy={busy} onPick={pick} />}
+      {searching && <FoodSearch busy={busy} focusOnOpen onPick={pick} />}
       <label className="flex items-center gap-2">
         <input type="checkbox" className="size-5" checked={!counted} onChange={(event) => setCounted(!event.target.checked)} />
         {texts.notCounted}

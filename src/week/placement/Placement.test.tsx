@@ -581,7 +581,7 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     ])
   })
 
-  it('aucun repas vide pour les parts : Popote le dit, sans prétendre remplir les soirs de l’autre', async () => {
+  it('aucun repas vide avant que les parts ne tournent : Popote dit leur date, sans prétendre remplir les soirs de l’autre', async () => {
     placementApi({
       proposals: [
         proposal({
@@ -596,8 +596,51 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
 
-    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant mercredi.'))
     expect(notes()).toEqual(['2 parts de gratin ne tiendront pas.'])
+  })
+
+  it('aucun repas vide pour des parts qui tournent à des dates différentes : Popote dit la dernière', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          state: 'nothing_to_place',
+          assignments: [],
+          left_free: [
+            { dish: DISHES.gratin, state: 'fridge', count: 2 },
+            { dish: DISHES.lasagnes, state: 'fridge', count: 1 },
+          ],
+          wont_last: [
+            { dish: DISHES.lasagnes, count: 1, due_on: day(4), freezable: 'yes' },
+            { dish: DISHES.gratin, count: 2, due_on: day(2), freezable: 'yes' },
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide avant jeudi.'))
+  })
+
+  it('aucun repas vide, avec des parts qui tiennent jusqu’au bout : Popote dit le dernier jour rempli', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          state: 'nothing_to_place',
+          assignments: [],
+          left_free: [
+            { dish: DISHES.gratin, state: 'fridge', count: 2 },
+            { dish: DISHES.chili, state: 'freezer', count: 12 },
+          ],
+          wont_last: [{ dish: DISHES.gratin, count: 2, due_on: day(3), freezable: 'yes' }],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
   })
 
   it('les soirs remplis par défaut ne se disent que pour un membre qui reçoit une part', async () => {

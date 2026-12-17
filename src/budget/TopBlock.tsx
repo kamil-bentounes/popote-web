@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import type { BudgetState } from '../api/ressources/budget'
+import { isJointConnected, type BudgetState } from '../api/ressources/budget'
 import { budget as texts } from '../textes/budget'
 import { Block } from '../ui/Block'
 import { classes } from '../ui/classes'
@@ -69,7 +69,7 @@ function detailLines(state: BudgetState, block: ToFinish): string[] {
   const partner = nameOf(state.partner)
   switch (block.mode) {
     case 'not_started':
-      return [texts.top.beforeStart]
+      return [isJointConnected(state.bank) ? texts.top.beforeStart : texts.top.beforeStartWithoutBank]
     case 'whole_month':
       return [texts.top.chargesCovered]
     case 'on_account':

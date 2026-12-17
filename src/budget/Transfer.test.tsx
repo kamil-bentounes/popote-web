@@ -162,6 +162,15 @@ describe('le virement du mois', () => {
     expect(button('C’est fait')).toBeNull()
   })
 
+  it('sans banque, « C’est fait » tient lieu de reçu : rien ne promet de regarder la banque, la ligne dit « Versé »', async () => {
+    const withoutBank = { bank: { ...budgetState().bank, state: 'none' as const, bank_name: null, granted_by: null, valid_until: null, access_days_left: null } }
+    const { api, user } = await opens(due({}, {}, withoutBank))
+    api.after.set('declarations', { ...announced(), ...withoutBank, transfers: announced().transfers.map((line) => ({ ...line, state: 'announced' as const })) })
+    await user.click(button('C’est fait')!)
+    await waitFor(() => expect(bubbleText()).toBe('Merci ! Je le compte comme versé.'))
+    expect(rowTexts()).toEqual(['STon virement691 €Versé', 'LLéa372 €Versé'])
+  })
+
   it('double appui sur « C’est fait » : un seul envoi', async () => {
     const { api, user } = await opens(due())
     api.after.set('declarations', announced())
