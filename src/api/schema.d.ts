@@ -1466,7 +1466,7 @@ export interface paths {
         put?: never;
         /**
          * « Le four est libre »
-         * @description Rend à la cuisine un appareil pris (`POST …/appliance-outages`) : le plan peut de nouveau l'utiliser, et se refait. Un appareil déjà là rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas, ou éteint au plan ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         * @description Rend à la cuisine un appareil pris (`POST …/appliance-outages`) : le plan peut de nouveau l'utiliser, et se refait ; une étape qui se fait seule et n'attendait plus que lui part, avec son minuteur. Un appareil déjà là rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas, ou éteint au plan ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_appliance_return"];
         delete?: never;
@@ -14264,6 +14264,11 @@ export interface components {
              * @description Le prénom d'un cuisinier sans compte, rendu seulement à qui l'a ajouté ; nul sinon.
              */
             display_name: string | null;
+            /**
+             * Name
+             * @description Le prénom d'un cuisinier sans compte, pour tout le foyer ; nul pour un membre.
+             */
+            name: string | null;
             /**
              * Person Id
              * @description Le membre ; nul pour un cuisinier sans compte.
