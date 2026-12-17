@@ -12,7 +12,7 @@ const CARD = classes(
 
 interface SessionCardProps {
   session: OpenSession
-  /** Son nom dans la liste (`sessionNames`) : deux sessions nées le même jour s'y distinguent par l'heure. */
+  /** Son nom dans la liste (`sessionNames`) : deux sessions nées le même jour s'y distinguent par l'heure, puis par leur rang. */
   name: string
   /** Le « … » de la carte, avant la cuisine ; sans lui, la carte n'en a pas. */
   onMore?: () => void
