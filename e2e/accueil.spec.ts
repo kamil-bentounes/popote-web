@@ -48,6 +48,9 @@ const TUILES = [/^Semaine : /, /^Frigo : /, /^Budget : /, /^Cuisiner : /]
 test('au clavier, les quatre tuiles et « Réglages » portent l’anneau du système : trait d’encre de 4 px, halo jaune de 11 px', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', 'le focus au clavier se mesure au projet pc')
   await simuleLApi(context)
+  // Le focus d'une tuile fait lire d'avance son écran (préchargement « intent ») : ce test ne mesure que l'anneau, ces lectures restent
+  // sans réponse, comme sur un réseau lent, plutôt que de tomber sur le 404 de la simulation.
+  await context.route(/\/api\/v1\/me\/(week|budget)$/, () => {})
   await page.goto('/')
   await expect(page.getByRole('progressbar')).toHaveCount(2)
   for (const [nom, lien] of [...TUILES.map((name) => [String(name), page.getByRole('link', { name })] as const), ['Réglages', page.getByRole('link', { name: 'Réglages' })] as const]) {
@@ -338,4 +341,18 @@ test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la sa
   await expect(annuler).toHaveCount(0, { timeout: 2_500 })
   await expect(page.locator('.bulle')).toHaveText('Bonsoir Sam ! Ce soir, c’est lasagnes.')
   expect(envois).toHaveLength(1)
+})
+
+test('à 390 px, un plat prévu au nom d’un seul long mot passe à la ligne dans la tuile Semaine', async ({ page, context }) => {
+  const plat = 'Anticonstitutionnellementpoêléedelégumes'
+  const semaine = { state: 'upcoming', next: [{ day: '2026-11-16', meal: 'lunch', kind: 'portion', short_name: plat }] }
+  await simuleLApi(context, { ...AUJOURDHUI, worlds: { ...AUJOURDHUI.worlds, week: semaine } })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const phrase = page.getByRole('link', { name: TUILES[0] }).getByText(plat)
+  await expect(phrase).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  expect(await phrase.evaluate((element) => element.scrollWidth <= element.clientWidth), 'la phrase reste dans la tuile').toBe(true)
+  await expectNoHorizontalScroll(page)
 })

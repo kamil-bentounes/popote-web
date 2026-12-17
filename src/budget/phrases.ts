@@ -40,8 +40,10 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
     case 'month_review':
       return texts.bubble.monthReview(formatMonth(bubble.month ?? state.month))
     case 'transfer_due':
-      // Le virement d'un mois passé reste dû (§ 4) : la bulle dit son mois, que « Nouveau mois » tairait.
-      if (bubble.month !== null && bubble.month < state.month) return texts.bubble.transferLate(formatMonth(bubble.month), amount)
+      // Le virement d'un mois passé reste dû (§ 4), comme, dès le jour de préparation, celui en retard du mois qui finit : la bulle
+      // dit son mois, que « Nouveau mois » tairait.
+      if (bubble.month !== null && (bubble.month < state.month || (bubble.late && state.transfers_focus === 'next')))
+        return texts.bubble.transferLate(formatMonth(bubble.month), amount)
       if (bubble.other_already_paid) return texts.bubble.transferOtherPaid(myName, amount)
       if (bubble.since === 'prepared' && !bubble.late) return texts.bubble.transferPrepared(formatMonth(bubble.month ?? state.month), amount)
       return texts.bubble.transferNewMonth(amount)

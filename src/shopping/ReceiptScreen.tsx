@@ -20,6 +20,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import type { Phrase } from '../textes/budget'
 import { receipt as texts } from '../textes/receipt'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Badge } from '../ui/Badge'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
@@ -51,13 +52,21 @@ function readingFailure(error: Error, photo: Blob): Extract<Stage, { kind: 'fail
   if (code !== undefined && ILLEGIBLE.has(code)) return { kind: 'failed', phrase: texts.failure.illegible, photo: null }
   if (code === 'quota_cuisiner_epuise') return { kind: 'failed', phrase: texts.failure.quotaExhausted, photo: null }
   if (code === 'limite_assistant') return { kind: 'failed', phrase: texts.failure.assistantLimited, photo: null }
-  if (error instanceof ErreurReseau || (error instanceof ErreurApi && (error.status >= 500 || code === 'popote_au_repos'))) {
+  if (code === 'popote_au_repos') return { kind: 'failed', phrase: texts.resting, photo: null }
+  if (error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500)) {
     return { kind: 'failed', phrase: texts.failure.unavailable, photo }
   }
   return { kind: 'failed', phrase: phraseDErreur(error).phrase, photo: null }
 }
 
 const recognized = (line: ReceiptDraftLine) => line.food_id !== null && !line.needs_check
+
+/** Pourquoi le ticket est à vérifier : l'API ne rend que `needs_check`, vrai aussi pour une ligne sans prix ou un total non lu. */
+function checkMention(draft: ReceiptDraft): string {
+  const unpriced = draft.lines.filter((line) => line.price_cents === null).length
+  if (unpriced > 0) return texts.unpriced(unpriced)
+  return draft.total_cents === null ? texts.noTotal : texts.totalOff
+}
 
 const sent = ({ label, quantity, unit, price_cents }: ReceiptDraftLine): ReceiptLine => ({ label, quantity, unit, price_cents })
 
@@ -90,6 +99,8 @@ export function ReceiptScreen() {
   const saveButton = useRef<HTMLButtonElement>(null)
   // « Enregistrer » redonné après un échec garde sa clé tant que la version enregistrée est la même.
   const saving = useRef<{ version: number; key: CleIdempotence } | null>(null)
+  // `busy` ne change qu'au rendu suivant : un second toucher dans la même image renvoyait le ticket.
+  const recording = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
   const ticketLines = useRef<HTMLUListElement>(null)
@@ -105,6 +116,7 @@ export function ReceiptScreen() {
   const notice = lost ? 'gone' : lastNotice
   const draft = lost ? undefined : draftQuery.data
   const list = useQuery(shoppingListOptions).data
+  const resting = usePopoteResting()
 
   const reading = useMutation<ReceiptDraft, Error, Blob>({
     mutationFn: readReceipt,
@@ -160,6 +172,9 @@ export function ReceiptScreen() {
       saveReceipt(variables.draft.id, variables.draft.version, variables.cle),
     ),
     onMutate: () => setNotice(null),
+    onSettled: () => {
+      recording.current = false
+    },
     onSuccess: ({ receipt_id }, { draft: saved }) => {
       written({ ...saved, receipt_id })
       // Les confettis partent de « Enregistré ».
@@ -220,25 +235,30 @@ export function ReceiptScreen() {
   const remove = (index: number) => writeLines((current) => current.lines.filter((_, at) => at !== index).map(sent))
 
   const record = () => {
-    if (draft === undefined || busy || saved) return
+    if (draft === undefined || busy || saved || recording.current) return
+    recording.current = true
     if (saving.current?.version !== draft.version) saving.current = { version: draft.version, key: nouvelleCle() }
     save.mutate({ draft, cle: saving.current.key })
   }
 
+  const asksPhoto = stage.kind === 'photo' || stage.kind === 'failed'
+  // Au repos (P9), seule la photo s'éteint : un ticket déjà lu se corrige et s'enregistre sans modèle.
+  const asleep = resting && asksPhoto
   const phrase: Phrase | string =
     stage.kind === 'reading'
       ? texts.reading
-      : stage.kind === 'failed'
-        ? stage.phrase
-        : draft !== undefined
-          ? saved
-            ? texts.savedSaid
-            : texts.recap(draft.lines.filter(recognized).length, draft.lines.filter((line) => line.needs_check).length)
-          : texts.take
+      : asleep
+        ? texts.resting
+        : stage.kind === 'failed'
+          ? stage.phrase
+          : draft !== undefined
+            ? saved
+              ? texts.savedSaid
+              : texts.recap(draft.lines.filter(recognized).length, draft.lines.filter((line) => line.needs_check).length)
+            : texts.take
   const pot: EtatMarmite =
-    stage.kind === 'reading' ? 'reflexion' : stage.kind === 'failed' ? 'inquiet' : saved ? 'joie' : 'repos'
-  const retryPhoto = stage.kind === 'failed' ? stage.photo : null
-  const asksPhoto = stage.kind === 'photo' || stage.kind === 'failed'
+    stage.kind === 'reading' ? 'reflexion' : asleep ? 'sommeil' : stage.kind === 'failed' ? 'inquiet' : saved ? 'joie' : 'repos'
+  const retryPhoto = stage.kind === 'failed' && !resting ? stage.photo : null
 
   return (
     <div className="ecran-nuit relative min-h-dvh overflow-hidden bg-nuit text-papier">
@@ -281,7 +301,7 @@ export function ReceiptScreen() {
         )}
         {asksPhoto && (
           <>
-            <Button aria-describedby={recapId} busy={preparing} onClick={() => picker.current?.click()}>
+            <Button aria-describedby={recapId} busy={preparing} pause={resting} onClick={() => picker.current?.click()}>
               {texts.takeButton}
             </Button>
             {/* Sans `capture` : le ticket se photographie, ou se choisit parmi les images. */}
@@ -291,7 +311,7 @@ export function ReceiptScreen() {
               aria-label={texts.takeButton}
               accept="image/jpeg,image/png,image/webp"
               hidden
-              disabled={preparing}
+              disabled={preparing || resting}
               onChange={(event) => void choose(event)}
             />
           </>
@@ -347,7 +367,7 @@ function Ticket({ linesRef, draft, list, locked, busy, onPick }: TicketProps) {
         <span>{texts.total}</span>
         {draft.total_cents !== null && <span>{formatAmount(draft.total_cents)}</span>}
       </p>
-      {draft.needs_check && <p className="mt-1 text-note">{texts.totalOff}</p>}
+      {draft.needs_check && <p className="mt-1 text-note">{checkMention(draft)}</p>}
     </section>
   )
 }

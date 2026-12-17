@@ -95,6 +95,7 @@ export function fakeStoring(
         version: dressing.current().version,
         cooked_on: cookedOn,
         to_eat_before: { fridge: until, freezer: shiftDay(cookedOn, 89) },
+        freezer_offered: true,
         placements,
         warnings: fridgeOnly
           .map((recipe_id) => ({

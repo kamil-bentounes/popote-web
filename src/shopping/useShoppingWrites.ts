@@ -365,12 +365,11 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     onError: (error) => setOutcome({ kind: isUncertain(error) ? 'unsure' : 'refused' }),
   })
 
-  const progress = new Map(
-    useMutationState({
-      filters: { mutationKey: GESTURE, status: 'pending' },
-      select: (pending) => [slotOf(pending.state.variables as Gesture), pending.state.isPaused] as const,
-    }),
-  )
+  const pending = useMutationState({
+    filters: { mutationKey: GESTURE, status: 'pending' },
+    select: (each) => ({ gesture: each.state.variables as Gesture, paused: each.state.isPaused }),
+  })
+  const progress = new Map(pending.map(({ gesture, paused }) => [slotOf(gesture), paused]))
 
   const start = (gesture: Gesture) => {
     if (sending.current.has(slotOf(gesture))) return false
@@ -393,6 +392,9 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     },
     /** Sans réseau, un geste au moins attend son retour dans la page. */
     waiting: (online: boolean) => !online && [...progress.values()].some((paused) => paused),
+    /** Sans réseau, les articles ajoutés qui attendent son retour : aucune ligne de la liste ne les montre encore. */
+    waitingAdds: (online: boolean) =>
+      online ? [] : pending.flatMap(({ gesture, paused }) => (paused && gesture.kind === 'add' ? [gesture.item.name] : [])),
     /** Rend vrai si le geste part : faux pendant celui de la même ligne. */
     check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy, key: nouvelleCle() }),
     uncheck: (line: ShoppingLine) => start({ kind: 'uncheck', line }),

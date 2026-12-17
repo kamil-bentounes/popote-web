@@ -483,4 +483,8 @@ export const draftEdits = {
   lineDisagrees: (written: string) => `La ligne commence par ${written}\u202f: mets la même quantité, ou corrige la ligne.`,
   temperatureBounds: 'Entre 0 et 1 000 °C.',
   full: { ingredients: '60 ingrédients au plus.', steps: '40 étapes au plus.' },
+  /** La ligne ouverte où l'on a écrit, quand on en touche une autre. */
+  unsaved: { strong: 'Pas encore enregistré.', after: ' Je jette ce que tu as écrit\u202f?' },
+  keepWriting: 'Continuer d’écrire',
+  discard: 'Jeter',
 } as const

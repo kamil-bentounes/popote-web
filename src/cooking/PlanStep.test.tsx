@@ -161,7 +161,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     })
   })
 
-  it('un prénom vide ne s’ajoute pas ; il tient en 40 caractères', async () => {
+  it('un prénom vide ne s’ajoute pas, et le focus revient au champ à chaque refus ; il tient en 40 caractères', async () => {
     const { user } = open()
     await user.click(await screen.findByRole('button', { name: 'Quelqu’un d’autre' }))
     const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
@@ -170,6 +170,9 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await user.type(field, '   ')
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
     expect(within(sheet).getByRole('alert')).toHaveTextContent('Écris son prénom.')
+    await waitFor(() => expect(field).toHaveFocus())
+    await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(field).toHaveFocus())
     expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(['Sam', 'Léa', 'Four · 2 plats', 'Plaques · 4 feux'])
   })
 
@@ -185,6 +188,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     const refused = async (name: string) => {
       const sheet = await addGuest(name)
       expect(within(sheet).getByRole('alert')).toHaveTextContent('Ce prénom est déjà là.')
+      await waitFor(() => expect(within(sheet).getByRole('textbox', { name: 'Son prénom' })).toHaveFocus())
       fireEvent(sheet, new Event('cancel', { cancelable: true }))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     }

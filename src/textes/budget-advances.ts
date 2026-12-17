@@ -2,10 +2,11 @@
 // jours arrivent déjà écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien. Les phrases que la spec
 // ne donne pas (un refus du Budget, l'annulation) sont marquées « proposée » et notées en QUESTION au journal.
 import type { Phrase } from './budget'
+import { elides } from './today'
 import { of } from './week'
 
 /** « L’électricité » ; sans voyelle devant, « La charge Internet » : la charge est toujours féminine, l'accord suit. */
-const theCharge = (label: string, lower: string) => (/^[aeiouyàâäéèêëîïôöùûüh]/i.test(label) ? `L’${lower}` : `La charge ${label}`)
+const theCharge = (label: string, lower: string) => (elides(label) || /^h/i.test(label) ? `L’${lower}` : `La charge ${label}`)
 
 export const advances = {
   /** Le bloc d'une dépense ou d'une avance dans le fil de Popote : sa phrase vient du serveur, qui la tire du Budget. */

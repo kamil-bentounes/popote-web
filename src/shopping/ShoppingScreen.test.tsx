@@ -540,7 +540,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
   })
 
-  it('ajouter sans réseau : la page le garde et l’envoie au retour du réseau', async () => {
+  it('ajouter sans réseau : la page le garde, dit qu’il attend, et l’envoie au retour du réseau', async () => {
     const shop = fakeShopping(server, shoppingList({}))
     const { user } = await opens()
     onlineManager.setOnline(false)
@@ -549,10 +549,12 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Sopalin')
     await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
     expect(await screen.findByText('Reste sur cette page jusqu’au retour du réseau.')).toBeInTheDocument()
+    expect(screen.getByText('Sopalin ira sur la liste au retour du réseau.')).toBeInTheDocument()
     expect(shop.writes).toEqual([])
     onlineManager.setOnline(true)
     await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté par toi'))
     expect(shop.writes).toHaveLength(1)
+    expect(screen.queryByText('Sopalin ira sur la liste au retour du réseau.')).toBeNull()
   })
 
   it('le « … » d’une ligne : « Pas trouvé », retirer, changer de rayon ; « Le remettre à chaque fois » pour un article ajouté à la main seulement', async () => {

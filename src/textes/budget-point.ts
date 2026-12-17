@@ -56,6 +56,12 @@ export const point = {
       strong: `${capitalized(month)} est rangé\u202f!`,
       after: ` Les ${amount} de plus s’ajoutent au virement ${of(effective)}.`,
     }),
+    /** Hors spec, comme la suivante : le mois rangé rappelle ce qui a été décidé de son reste. */
+    taken: (month: string, shares: string): Phrase => ({ strong: `${capitalized(month)} est rangé\u202f!`, after: ` Chacun reprend sa part\u202f: ${shares}.` }),
+    deducted: (month: string, amount: string, effective: string): Phrase => ({
+      strong: `${capitalized(month)} est rangé\u202f!`,
+      after: ` Les ${amount} sont déduits du virement ${of(effective)}.`,
+    }),
     /** Un virement du mois n'est pas arrivé, le point l'attend (§ 10) ; `partner` nul, c'est le mien (hors spec, comme la suivante). */
     waitsForTransfer: (month: string, partner: string | null, amount: string): Phrase => ({
       strong: `Le point ${of(month)} attend ${partner === null ? 'ton virement' : `le virement ${of(partner)}`}\u202f:`,
