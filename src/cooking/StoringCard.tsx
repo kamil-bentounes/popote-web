@@ -6,6 +6,7 @@ import {
   COOKED_ON_DAYS_BACK,
   COOKED_ON_INVALID,
   DRESSING_CHANGED,
+  FREEZE_TOO_LATE,
   PANTRY_CHANGED,
   placeContainers,
   storagePreviewOptions,
@@ -34,9 +35,9 @@ const texts = kitchen.storing
 
 /**
  * Ce que la bulle dit après « Tout ranger » ou « Cuit le » : le dressage changé (`changedBy`, le prénom de l'autre quand l'API le dit),
- * le placard changé, le jour trop loin, l'écriture qui n'est pas partie.
+ * le placard changé, le jour trop loin, trop tard pour congeler, l'écriture qui n'est pas partie.
  */
-export type StoringEvent = { changedBy: string | null } | 'pantryChanged' | 'tooFar' | 'failed'
+export type StoringEvent = { changedBy: string | null } | 'pantryChanged' | 'tooFar' | 'freezeTooLate' | 'failed'
 
 interface StoringCardProps {
   id: string
@@ -127,6 +128,11 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
         // La carte relue a d'autres bornes : une correction d'avant n'y tiendrait peut-être plus.
         setCorrections(new Map())
         onEvent('pantryChanged')
+        await queryClient.invalidateQueries({ queryKey: storagePreviewOptions(id, dressing.version, cookedOn).queryKey })
+        return
+      }
+      if (answer === FREEZE_TOO_LATE) {
+        onEvent('freezeTooLate')
         await queryClient.invalidateQueries({ queryKey: storagePreviewOptions(id, dressing.version, cookedOn).queryKey })
         return
       }
@@ -234,7 +240,13 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
         ) : (
           <>
             <p>
-              <StrongPhrase phrase={texts.said(...countsOf(placements), weekday(shiftDay(read.to_eat_before.fridge, 1)))} />
+              <StrongPhrase
+                phrase={
+                  read.freezer_offered
+                    ? texts.said(...countsOf(placements), weekday(shiftDay(read.to_eat_before.fridge, 1)))
+                    : texts.tooLateToFreeze(countsOf(placements)[0], weekday(shiftDay(read.to_eat_before.fridge, 1)))
+                }
+              />
             </p>
             {read.warnings.map((warning) => (
               <p key={warning.recipe_id}>
@@ -247,7 +259,14 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
                 />
               </p>
             ))}
-            <StorePlaces placements={placements} recipeIds={recipeIds} titleOf={titleOf} nameOf={nameOf} onMove={move} />
+            <StorePlaces
+              placements={placements}
+              recipeIds={recipeIds}
+              titleOf={titleOf}
+              nameOf={nameOf}
+              freezerOffered={read.freezer_offered}
+              onMove={move}
+            />
           </>
         )}
       </Block>
