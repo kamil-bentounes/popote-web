@@ -522,6 +522,8 @@ export const week = {
     otherThing: 'Autre chose',
     /** Proposé : ouvre la saisie d'« Aujourd'hui » visée sur ce repas. */
     sayIt: 'Je le dis',
+    /** Proposé : à la place de « Je le dis » quand Popote se repose et qu'aucune habitude ne se note sans elle. */
+    resting: { strong: 'Je me repose.', after: ' Le reste se notera à mon retour.' } satisfies Phrase,
     thaw: 'à décongeler',
     /** Proposé. */
     loading: 'Je regarde le frigo…',
