@@ -1116,8 +1116,8 @@ describe('sur PC, « Les dernières opérations » en tableau (§ 14, B14)', () 
     for (const name of ['Les dernières opérations', 'Mon compte']) expect(screen.getByRole('link', { name }).querySelector('svg.icone')).not.toBeNull()
   })
 
-  it('sans compte joint branché, aucune ligne vers les dernières opérations', async () => {
-    await shows(budgetState({ bank: { ...budgetState().bank, state: 'none' } }))
+  it.each(['none', 'choosing_account'] as const)('sans compte joint branché (%s), aucune ligne vers les dernières opérations', async (state) => {
+    await shows(budgetState({ bank: { ...budgetState().bank, state } }))
     expect(screen.queryByRole('link', { name: 'Les dernières opérations' })).toBeNull()
   })
 

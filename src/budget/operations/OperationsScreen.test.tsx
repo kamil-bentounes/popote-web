@@ -575,6 +575,13 @@ describe('l’écran « À ranger »', () => {
     expect(await verifieAxe(document.body)).toEqual([])
   })
 
+  it('un compte joint dont le compte reste à choisir n’est pas branché : la liste vide le dit, et mène à le brancher', async () => {
+    await opens({ toSort: operationList({ household: [] }), pendingAtBank: 0, bank: { ...budgetState().bank, state: 'choosing_account' } })
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à ranger : le compte joint n’est pas branché.'))
+    expect(screen.getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
+  })
+
   it('sans compte joint branché, les opérations de mon compte perso se rangent comme d’habitude', async () => {
     const { api } = await opens({
       toSort: operationList({ household: [], personal: [pharmacy] }),
