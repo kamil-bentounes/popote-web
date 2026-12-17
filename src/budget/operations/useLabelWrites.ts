@@ -53,8 +53,9 @@ function replace(list: OperationList, operation: Operation): OperationList {
 
 /**
  * Les étiquettes choisies, une écriture à la fois (`scope`) : chacune part avec la version que la précédente a laissée, lue au moment
- * de partir. Le résultat se pose dans la liste lue, sans relecture, sauf après un 412, qui la dit périmée. `month` est le mois ouvert du budget, celui des opérations
- * validées qu'on corrige ; inconnu, elles ne sont pas montrées. `onWritten` reçoit l'opération d'avant et ce que l'API a rendu.
+ * de partir. Le résultat se pose dans la liste lue, sans relecture, sauf après un 412, qui la dit périmée. `month` est le mois ouvert
+ * du budget, celui des opérations validées qu'on corrige ; inconnu, elles ne sont pas montrées. `onWritten` reçoit l'opération
+ * d'avant et ce que l'API a rendu.
  */
 export function useLabelWrites(month: string | undefined, onWritten: (before: Operation | undefined, change: LabelChange, write: LabelWrite) => void) {
   const queryClient = useQueryClient()
