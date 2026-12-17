@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { householdOptions } from '../api/ressources/household-settings'
 import { useMoi } from '../api/ressources/moi'
 import { settings as textes } from '../textes/settings'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Avatar } from '../ui/Avatar'
 import { memberTone, type MemberTone } from '../ui/memberTone'
 import { Bubble } from '../ui/Bubble'
@@ -22,6 +23,8 @@ const initial = (name: string) => (Array.from(name)[0] ?? '').toLocaleUpperCase(
 export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
   const { data: me } = useMoi()
   const name = me.display_name ?? me.email ?? ''
+  // Popote au repos ne fait rien de ce qu'on lui dit : la bulle n'invite pas à le lui dire.
+  const resting = usePopoteResting()
   return (
     <Screen className="relative min-h-dvh overflow-clip pb-8">
       <Sun />
@@ -39,7 +42,8 @@ export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
         <Enter rang={2} className="flex min-h-23 items-center gap-2">
           <Pot etat="repos" className="size-21 shrink-0" />
           <Bubble className="min-w-0 flex-auto text-texte">
-            <strong className="block">{textes.bubble.strong}</strong> {textes.bubble.after}
+            <strong className="block">{textes.bubble.strong}</strong>
+            {!resting && ` ${textes.bubble.after}`}
           </Bubble>
         </Enter>
         <Enter rang={3}>
