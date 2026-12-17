@@ -1,6 +1,8 @@
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
+import { empreintesOptions } from '../api/ressources/cles'
 import { demandeUnCodeDePreuve, demandeUnDefiDePreuve, prouveParCle, prouveParCode } from '../api/ressources/preuve'
 import { Renvoi } from '../entrer/Renvoi'
 import { dureeLisible } from '../etats/duree-lisible'
@@ -43,6 +45,7 @@ export function PreuveRecente({ email, surPreuve, ref, 'aria-describedby': decri
   const [alerte, setAlerte] = useState<string>()
   const [demande, setDemande] = useState<DemandeDeCode>()
   const enCours = useRef(false)
+  const queryClient = useQueryClient()
   const annonce = useAnnonce(prouvee ? textes.cEstBienToi : '')
   // L'empreinte en cours, arrêtée si l'on quitte l'écran : le navigateur ne la demande pas sur la page suivante.
   const essai = useRef<AbortController>(undefined)
@@ -88,6 +91,8 @@ export function PreuveRecente({ email, surPreuve, ref, 'aria-describedby': decri
       if (versLeCode(erreur, 403, 'preuve_incorrecte')) return false
       throw erreur
     }
+    // L'API vient de poser l'usage de la clé : « Mes empreintes », sur le même écran, le dit sans attendre un rechargement.
+    void queryClient.invalidateQueries({ queryKey: empreintesOptions.queryKey })
     return true
   }
 
