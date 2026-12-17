@@ -48,6 +48,8 @@ declare module '@tanstack/history' {
     removedMember?: { firstName: string | null }
     /** La fiche d'un plat s'est ouverte depuis sa carte, au frigo : la fermer revient en arrière. */
     fromFridge?: boolean
+    /** La fiche d'un plat s'est ouverte par « Congèle-les » de la semaine : elle commence à « Congeler » ses parts libres. */
+    freezeFree?: boolean
     /** Le détail d'un jour s'est ouvert depuis la semaine : sur PC, refermer son panneau revient en arrière. */
     fromWeek?: boolean
     /** « Inventer une recette » s'est ouvert depuis la liste des recettes : son retour y revient, recherche et filtres compris. */
