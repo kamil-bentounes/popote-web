@@ -65,6 +65,8 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
     const learned = understood(change)
     if (lastAnswered) setSaid({ kind: 'ready' })
     else if (learned) setSaid(learned)
+    // Rangée sans règle retenue, l'opération demandée n'est plus une question : la bulle revient à la liste.
+    else setSaid((current) => (current.kind === 'question' && current.operation.id === change.operation.id ? { kind: 'look' } : current))
   })
 
   const celebrate = async () => {

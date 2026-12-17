@@ -123,6 +123,8 @@ function fakeApi({
     householdAdvanceRefusal: null as { code: 'deja_passee'; paid_on: string } | { code: 'deja_avancee' } | null,
     /** L'avance qu'une opération perso « pour le foyer » a notée : la ranger autrement l'annule, comme l'API. */
     advanceOf: new Map<string, string>(),
+    /** L'API retient une règle du libellé ; elle n'en retient aucune, par exemple, pour un libellé qui en a déjà une. */
+    retainsRule: true,
   }
   const note = async (request: Request) => {
     const body: unknown = await request.clone().json()
@@ -174,17 +176,18 @@ function fakeApi({
       const changed: Operation = { ...current, version: current.version + 1, label, estimated: false }
       replace(changed)
       if (current.label?.kind === 'for_household') api.advances = api.advances.filter((one) => one.id !== api.advanceOf.get(current.id))
-      const rule = body.remember_rule
-        ? {
-            id: 'r1',
-            created_at: '2026-11-12T20:00:00Z',
-            created_by: { first_name: 'Sam', is_me: true },
-            pattern: 'burger express',
-            scope: current.scope,
-            source: 'correction',
-            target: label,
-          }
-        : null
+      const rule =
+        body.remember_rule && api.retainsRule
+          ? {
+              id: 'r1',
+              created_at: '2026-11-12T20:00:00Z',
+              created_by: { first_name: 'Sam', is_me: true },
+              pattern: 'burger express',
+              scope: current.scope,
+              source: 'correction',
+              target: label,
+            }
+          : null
       return HttpResponse.json({ operation: changed, retained_rule: rule })
     }),
     http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
@@ -458,6 +461,17 @@ describe('l’écran « À ranger »', () => {
     await waitFor(() => expect(bubbleText()).toBe('Tout a son étiquette. Tu valides ?'))
     expect(bottom().textContent).toBe('Tout valider')
     expect(bottom().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('une opération « À toi de dire » rangée sans règle retenue, pendant qu’une autre attend : la bulle ne la demande plus', async () => {
+    const other = operation({ id: '00000000-0000-4000-8000-000000000b0a', bank_label: 'VIR SEPA DUPONT', label: null, estimated: false })
+    const { api, user } = await opens({ toSort: operationList({ household: [martin, other] }) })
+    api.retainsRule = false
+    await user.click(labelOf('VIR SEPA M. MARTIN'))
+    expect(bubbleText()).toBe('« VIR SEPA M. MARTIN » : je ne devine pas. C’était pour quoi ?')
+    await user.click(within(await choices('VIR SEPA M. MARTIN')).getByRole('button', { name: 'Pas une dépense à deux' }))
+    await waitFor(() => expect(bottom().textContent).toBe('Encore 1 à dire'))
+    expect(bubbleText()).toBe('Regarde si j’ai bon. Touche une étiquette pour la corriger.')
   })
 
   it('un débit ne propose aucun « Le virement de… », un crédit aucun poste, aucune charge, ni avance ni reprise', async () => {
