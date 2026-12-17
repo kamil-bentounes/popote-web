@@ -8,7 +8,7 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
-import { dishNamesOf, momentIn, refusalPhrase, touchedByChange, type ChangeContext } from '../meal/phrases'
+import { dishNamesOf, momentIn, refusalPhrase, takeOutPhrase, touchedByChange, type ChangeContext } from '../meal/phrases'
 import { applyWeekPatch } from '../patch'
 import type { Replacement } from './replacement'
 
@@ -36,11 +36,14 @@ export function usePartTaken({ say, lookAt }: { say: (phrase: Phrase | null) => 
   const mutation = useMutation<MealChanged | Awaited<ReturnType<typeof readTakenNotices>>, Error, TakenWrite>({
     retry: reessaie,
     mutationFn: (write) => (write.kind === 'replace' ? changeMeal(write.change, write.key) : readTakenNotices(write.ids, write.key)),
-    onSuccess: async ({ week_patch }, write) => {
-      await applyWeekPatch(queryClient, week_patch)
+    onSuccess: async (result, write) => {
+      await applyWeekPatch(queryClient, result.week_patch)
       setFailure(null)
-      if (write.kind === 'replace') say(texts.meal.moved(write.name, momentIn(write.context.today, write.change.day, write.change.meal), null))
-      else {
+      if (write.kind === 'replace') {
+        // Une part du congélateur se dit avec le soir où la sortir (§ 5.2), comme à la feuille d'un repas.
+        const consequences = 'consequences' in result ? result.consequences : []
+        say(takeOutPhrase(consequences, write.context) ?? texts.meal.moved(write.name, momentIn(write.context.today, write.change.day, write.change.meal), null))
+      } else {
         say(null)
         if (write.lookAt !== null) lookAt(write.lookAt)
       }
