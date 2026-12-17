@@ -163,7 +163,7 @@ export class CoupleWorld {
     if (route === 'GET /budget/share-options') return { status: 200, json: this.shareOptions() }
     if (route === 'GET /budget/proposals/current') return { status: 200, json: this.currentProposal(me) }
     if (route === 'GET /budget/leftovers/current')
-      return { status: 200, json: { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null } satisfies Schemas['ResteCourant'] }
+      return { status: 200, json: { leftover: null, rule: 'ask', rule_proposal: null, rule_refusal: null, untaken_to_cushion: null } satisfies Schemas['ResteCourant'] }
     if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: [this.connection(me)] } }
     if (route === 'GET /budget/operations') return { status: 200, json: { items: [], next_cursor: null } satisfies Answer<'/api/v1/budget/operations', 'get'> }
     if (route === 'GET /budget/label-rules')

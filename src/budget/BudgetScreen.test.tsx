@@ -657,6 +657,8 @@ describe('le refus de ma proposition de budget dans ma bulle (§ 12.1)', () => {
   const electricity = (cents: number) => ({ label: 'Électricité', amount_cents: cents, period: 'month' })
   const refused = proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes: [{ type: 'charge_changed', before: electricity(6_000), after: electricity(6_500) }] })
   const understood = () => screen.queryByRole('button', { name: 'Compris' })
+  // Le refus d'une règle du reste se lit dans le reste courant : sans lui, la bulle ne la dit pas.
+  beforeEach(() => serveur.use(http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(currentLeftover()))))
 
   it('dit ce que Léa a refusé ; « Compris » le dit lu une fois, sous une clé, et la bulle dit la suite', async () => {
     const sent: { path: string; key: string | null }[] = []
@@ -676,6 +678,27 @@ describe('le refus de ma proposition de budget dans ma bulle (§ 12.1)', () => {
     expect(understood()).toBeNull()
     expect(bubbleRegion()).toHaveFocus()
     expect(sent).toEqual([{ path: `/budget/proposals/${PROPOSAL}/acknowledgements`, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/) }])
+  })
+
+  it('le refus de ma règle du reste : la bulle dit laquelle, lue avec le reste du mois', async () => {
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+      http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(currentLeftover({ rule_refusal: { id: PROPOSAL, rule: 'cushion' } }))),
+    )
+    await shows(refusedState())
+    await waitFor(() => expect(bubbleText()).toBe('Léa a dit non pour le reste « Le garder en coussin ».'))
+    expect(understood()).toBeInTheDocument()
+  })
+
+  it('un autre refus de règle que celui de la bulle : la bulle dit seulement qui a dit non', async () => {
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+      http.get(`${API}/budget/leftovers/current`, () =>
+        HttpResponse.json(currentLeftover({ rule_refusal: { id: '00000000-0000-4000-8000-0000000000f9', rule: 'cushion' } })),
+      ),
+    )
+    await shows(refusedState())
+    await waitFor(() => expect(bubbleText()).toBe('Léa a dit non.'))
   })
 
   it('la proposition illisible : la bulle dit qui a dit non, et « Compris » le dit lu quand même', async () => {

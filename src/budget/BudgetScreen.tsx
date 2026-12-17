@@ -29,7 +29,7 @@ import { TopBlock } from './TopBlock'
 import { Transfers } from './Transfers'
 import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
 import { usePendingProposal } from './usePendingProposal'
-import { useRefusedProposal } from './useRefusedProposal'
+import { useRefusedChange } from './useRefusedChange'
 
 /**
  * L'écran Budget, en lecture (spec du monde Budget, § 4 et § 6) : la marmite et sa bulle, le bloc du haut, les virements, les
@@ -58,7 +58,7 @@ export function BudgetScreen() {
   }, [router])
   const writes = useBudgetWrites()
   const proposal = usePendingProposal(state, stateRereading)
-  const refused = useRefusedProposal(state)
+  const refused = useRefusedChange(state)
   const wide = useWideScreen()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name

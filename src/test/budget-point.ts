@@ -88,5 +88,5 @@ export function question(overrides: Partial<LeftoverQuestion> = {}): LeftoverQue
 }
 
 export function currentLeftover(overrides: Partial<CurrentLeftover> = {}): CurrentLeftover {
-  return { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null, ...overrides }
+  return { leftover: null, rule: 'ask', rule_proposal: null, rule_refusal: null, untaken_to_cushion: null, ...overrides }
 }
