@@ -177,7 +177,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
       ],
     })
     await shownAlarm()
-    expect(screen.getAllByRole('button', { name: /^(Sorti|Vu), / })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /^(Sorti|Retiré|Vu), / })).toHaveLength(4)
     expect(screen.getAllByRole('button', { name: /^\+ 5 min, / }).map((button) => button.getAttribute('aria-label'))).toEqual([
       '+ 5 min, Minuteur',
       '+ 5 min, Plaques · Curry',
@@ -196,13 +196,13 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     })
     await shownAlarm()
     expect(
-      screen.getAllByRole('button', { name: /^(Sorti|Vu), / }).map((button) => [button.textContent, button.getAttribute('aria-label')]),
+      screen.getAllByRole('button', { name: /^(Sorti|Retiré|Vu), / }).map((button) => [button.textContent, button.getAttribute('aria-label')]),
     ).toEqual([
       ['Vu', 'Vu, Four'],
       ['Vu', 'Vu, Minuteur · Lasagnes'],
       ['Vu', 'Vu, Minuteur'],
       ['Sorti', 'Sorti, Four'],
-      ['Sorti', 'Sorti, Plaques · Curry'],
+      ['Retiré', 'Retiré, Plaques · Curry'],
     ])
   })
 
@@ -261,16 +261,16 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     const shown = await shownAlarm()
     await elapse(1_000)
     const phrases = within(shown)
-      .getAllByRole('button', { name: /^Sorti, / })
+      .getAllByRole('button', { name: /^(Sorti|Retiré), / })
       .map((button) => button.getAttribute('aria-label'))
-    expect(phrases).toEqual(['Sorti, Four · Lasagnes', 'Sorti, Plaques · Curry'])
-    await waitFor(() => expect(announced()).toBe('Dring ! Sors « Lasagnes » du four. Dring ! Sors « Curry » des plaques.'))
+    expect(phrases).toEqual(['Sorti, Four · Lasagnes', 'Retiré, Plaques · Curry'])
+    await waitFor(() => expect(announced()).toBe('Dring ! Sors « Lasagnes » du four. Dring ! Retire « Curry » du feu.'))
     expect(ringAlarm).toHaveBeenCalledTimes(2)
 
     await user.click(out())
     await waitFor(() => expect(api.gestures).toHaveLength(1))
     expect(alarm()).toBeInTheDocument()
-    expect(out('Plaques · Curry')).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Retiré, Plaques · Curry' })).toHaveFocus()
   })
 
   it('« Sorti » sur l’autre téléphone l’arrête ici, à la relecture suivante', async () => {

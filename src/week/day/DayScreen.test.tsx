@@ -270,12 +270,12 @@ describe('Le détail d’un jour (§ 6)', () => {
     await opens()
 
     expect(gaugeNames()).toEqual(GAUGES_BEFORE)
-    expect(plain(within(block('Midi')).getByRole('listitem').textContent)).toBe('lasagnes 620 kcal · 32 g de protéines')
+    expect(plain(within(block('Midi')).getByRole('listitem').textContent)).toBe('lasagnes, 620 kcal · 32 g de protéines')
     expect(within(block('Soir')).getByText(texts.day.nothing)).toBeVisible()
     const rest = within(block(texts.day.blocks.rest))
       .getAllByRole('listitem')
       .map((item) => plain(item.textContent))
-    expect(rest).toEqual(['yaourt nature × 2 pots 120 kcal · 8 g de protéines', 'pomme, 150 g 78 kcal · 0,4 g de protéines estimé'])
+    expect(rest).toEqual(['yaourt nature × 2 pots, 120 kcal · 8 g de protéines', 'pomme, 150 g, 78 kcal · 0,4 g de protéines estimé'])
     expect(api.reads[0]!.pathname).toBe(`/api/v1/days/${YESTERDAY}`)
     expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
     expect(screen.getByRole('link', { name: texts.backToWeek })).not.toHaveAttribute('aria-current')
@@ -287,7 +287,16 @@ describe('Le détail d’un jour (§ 6)', () => {
     dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, rest: { lines: [leftover] } } })] } })
     await opens()
 
-    expect(plain(within(block(texts.day.blocks.rest)).getByRole('listitem').textContent)).toBe('reste de pizza 120 g 300 kcal · 12 g de protéines')
+    expect(plain(within(block(texts.day.blocks.rest)).getByRole('listitem').textContent)).toBe('reste de pizza, 120 g 300 kcal · 12 g de protéines')
+  })
+
+  it('le nom d’une ligne qui finit par un chiffre ne se lit pas avec ses valeurs : « Salade composée 1 », puis 640 kcal', async () => {
+    const salad = line({ line_id: '00000000-0000-4000-8000-0000000000c6', kind: 'free', provenance: 'estimate', label: 'Salade composée 1', kcal: 640, protein_g: 22.5 })
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, rest: { lines: [salad] } } })] } })
+    await opens()
+
+    expect(plain(lineButton('Salade composée 1').textContent)).toBe('Salade composée 1, 640 kcal · 22,5 g de protéines')
+    expect(screen.getByText(/^Salade composée 1/)).not.toHaveTextContent('640')
   })
 
   it('une part aux valeurs inconnues dit « valeurs inconnues » sur sa ligne, et sous les jauges qu’elle n’y est pas comptée', async () => {
@@ -299,7 +308,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     const lunch = within(block('Midi'))
       .getAllByRole('listitem')
       .map((item) => plain(item.textContent))
-    expect(lunch).toEqual(['lasagnes 620 kcal · 32 g de protéines', 'Poêlée express valeurs inconnues', 'Poêlée express valeurs inconnues'])
+    expect(lunch).toEqual(['lasagnes, 620 kcal · 32 g de protéines', 'Poêlée express, valeurs inconnues', 'Poêlée express, valeurs inconnues'])
     expect(screen.getByText('Valeurs inconnues, pas comptées : Poêlée express.')).toBeVisible()
   })
 
@@ -322,7 +331,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(screen.queryByRole('region', { name: texts.days })).toBeNull()
   })
 
-  it('« Léa » montre sa journée et ses jauges, à lire : ses objectifs ne se règlent pas d’ici', async () => {
+  it('« Léa » montre sa journée et ses jauges, à lire : ses objectifs ne se règlent pas d’ici ; d’un jour passé, elle n’en avait pas ce jour-là', async () => {
     const api = dayApi({
       days: {
         [SAM]: [dayRead()],
@@ -333,12 +342,22 @@ describe('Le détail d’un jour (§ 6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
-    expect(await screen.findByText(plain(texts.day.noGoals('Léa')))).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.noGoalsThatDay('Léa')))).toBeVisible()
     expect(screen.getByText(plain(texts.day.totals(1400, 70)))).toBeVisible()
     expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
     expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true')
     expect(api.reads.at(-1)!.searchParams.get('person_id')).toBe(LEA)
     expect(screen.getAllByRole('button', { name: texts.day.addFor('Léa') })).toHaveLength(3)
+  })
+
+  it('aujourd’hui, Léa sans objectifs n’en a pas, au présent', async () => {
+    const withoutGoals = (on: string) => dayRead({ person_id: LEA, day: on, gauges: { energy_kcal: 450, protein_g: 20, goal: null } })
+    dayApi({ days: { [SAM]: [dayRead({ day: day(0) })], [LEA]: [withoutGoals(day(0))] } })
+    const { user } = await opens(day(0), 'Dimanche 15 novembre')
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    expect(await screen.findByText(plain(texts.day.noGoals('Léa')))).toBeVisible()
   })
 
   it('ouvert pour Léa (depuis son bilan), il montre son jour, son titre et l’interrupteur sur « Léa » ; « Moi » y revient', async () => {
@@ -438,6 +457,46 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(within(block('Midi')).queryByRole('link', { name: texts.day.planMeal })).toBeNull()
   })
 
+  it('un repas prévu où l’on a mangé en plus dit encore ce qui est prévu, puis ce qui a été ajouté (§ 6, § 6.1) ; mangé, il ne le redit pas', async () => {
+    const poelee = line({ line_id: '00000000-0000-4000-8000-0000000000c7', kind: 'portion', provenance: 'portion', label: 'Poêlée maison', kcal: 300, protein_g: 12 })
+    const blocks = {
+      ...dayRead().blocks,
+      lunch: mealBlock({ state: 'eaten', plan: portion('lasagnes') }, [PORTION_LINE]),
+      dinner: mealBlock({ state: 'planned', plan: portion('blanquette') }, [poelee]),
+    }
+    dayApi({ days: { [SAM]: [dayRead({ day: day(0), blocks })] } })
+    await opens(day(0), 'Dimanche 15 novembre')
+
+    const planned = within(block('Soir')).getByText(plain(texts.day.planned('blanquette')))
+    expect(planned).toBeVisible()
+    expect(planned.compareDocumentPosition(within(block('Soir')).getByRole('list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(plain(within(block('Soir')).getByRole('listitem').textContent)).toBe('Poêlée maison, 300 kcal · 12 g de protéines')
+    expect(within(block('Midi')).queryByText(/^Prévu/)).toBeNull()
+  })
+
+  it('« Prévoir ce repas » ouvre la feuille de ce repas sur la semaine, pour celle dont on lit le jour ; refermée, le focus est sur sa ligne', async () => {
+    const tomorrow = day(1)
+    const empty = { lunch: mealBlock(), dinner: mealBlock(), rest: { lines: [] } }
+    dayApi({
+      days: {
+        [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: { ...empty, dinner: mealBlock({ state: 'planned', plan: portion('chili') }) } })],
+        [LEA]: [dayRead({ person_id: LEA, day: tomorrow, future: true, gauges: null, blocks: empty })],
+      },
+    })
+    serveur.use(http.get(`${API}/me/week`, () => HttpResponse.json(week({ meals: { 1: { dinner: [{ people: [SAM], state: 'planned', plan: portion('chili') }] } } }))))
+    const { user } = await opens(tomorrow, 'Lundi 16 novembre')
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    await user.click(await within(block('Soir')).findByRole('link', { name: texts.day.planMeal }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Demain soir' })
+    expect(within(sheet).queryByRole('group', { name: texts.meal.forWhom })).toBeNull()
+    expect(within(sheet).queryByText('chili')).toBeNull()
+    fireEvent(sheet, new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('button', { name: /^lundi 16, soir\u202f: rien de prévu, pour Léa/ })).toHaveFocus()
+  })
+
   it('au-delà de 7 jours, tout se lit et rien ne se change', async () => {
     const readOnly = (from: DayLine) => ({ ...from, editable: false })
     const blocks = dayRead().blocks
@@ -487,7 +546,7 @@ describe('La feuille d’une ligne', () => {
 
     await waitFor(() => expect(gaugeNames()).toEqual(['Énergie : 1 876 sur 2 400 kcal', 'Protéines : 97 sur 160 g']))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(plain(lineButton('pomme').textContent)).toBe('pomme, 200 g 104 kcal · 0,4 g de protéines')
+    expect(plain(lineButton('pomme').textContent)).toBe('pomme, 200 g, 104 kcal · 0,4 g de protéines')
     const [sent] = api.sent as [Sent]
     expect(sent.url).toBe(`${API}/meal-lines/${APPLE.line_id}`)
     expect(sent.ifMatch).toBe('"v3"')

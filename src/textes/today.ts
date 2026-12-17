@@ -178,7 +178,6 @@ export const today = {
     }),
     /** Proposé : une session en pause depuis plus de 24 heures (§ 14), avec la question de la cuisine passé ce délai (§ 11) ; « hier », « mardi », « mardi 3 ». */
     paused: (since: string): Phrase => ({ strong: 'En pause', after: ` depuis ${since}. On reprend, ou on arrête\u202f?` }),
-    yesterday: 'hier',
     /** Les liens de ces deux choses, ceux de la bulle du monde Cuisiner. */
     store: 'Ranger',
     resume: 'Reprendre',

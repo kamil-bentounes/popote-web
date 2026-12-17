@@ -77,13 +77,24 @@ const endOf = (day: string, meal: WeekMeal, personIds: readonly string[]): MealM
  * et le focus va au repas changé (`landOnMeal`, § 16) ; après un déplacement, à la bulle (`land`). Un seul envoi à la fois, même sous
  * un double appui. « Déplacer » ferme la feuille : on touche alors le repas visé, et la carte s'y pose (ou s'échange avec celle qui y est).
  */
-export function useMealChange({ step, land, landOnMeal }: { step: PlacementStep; land: () => void; landOnMeal: (landing: MealLanding) => void }) {
+export function useMealChange({
+  step,
+  today,
+  land,
+  landOnMeal,
+}: {
+  step: PlacementStep
+  /** Le jour de la semaine lue : une phrase dite la veille (« demain », « ce soir ») se retire quand il change. */
+  today: string | undefined
+  land: () => void
+  landOnMeal: (landing: MealLanding) => void
+}) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [target, setTarget] = useState<MealTarget | null>(null)
   const [open, setOpen] = useState(false)
   const [failure, setFailure] = useState<MealFailure | null>(null)
-  const [said, setSaid] = useState<{ phrase: Phrase | null; during: PlacementStep } | null>(null)
+  const [said, setSaid] = useState<{ phrase: Phrase | null; during: PlacementStep; on: string | undefined } | null>(null)
   // La ligne dont la carte se déplace, le temps de toucher le repas visé : le placement qui avance (« Remplacer le reste ») y met fin.
   const [picked, setPicked] = useState<{ target: MealTarget; during: PlacementStep } | null>(null)
   const moving = picked !== null && picked.during === step ? picked.target : null
@@ -95,7 +106,7 @@ export function useMealChange({ step, land, landOnMeal }: { step: PlacementStep;
 
   const finish = (write: MealWrite, phrase: Phrase | null) => {
     setFailure(null)
-    setSaid({ phrase, during: write.during })
+    setSaid({ phrase, during: write.during, on: write.context.today })
     if (write.kind === 'move') {
       // La feuille est déjà fermée : le focus va tout de suite à la bulle.
       setPicked(null)
@@ -154,10 +165,10 @@ export function useMealChange({ step, land, landOnMeal }: { step: PlacementStep;
     failure,
     moving,
     /**
-     * Ce que Popote dit : où va la carte qu'on déplace, sinon de la dernière écriture, tant que le placement n'a pas bougé depuis ;
-     * `null` : la bulle garde sa phrase.
+     * Ce que Popote dit : où va la carte qu'on déplace, sinon de la dernière écriture, tant que ni le placement ni le jour n'ont bougé
+     * depuis ; `null` : la bulle garde sa phrase.
      */
-    phrase: moving !== null ? texts.meal.whereTo(moving.entry.name) : said !== null && said.during === step ? said.phrase : null,
+    phrase: moving !== null ? texts.meal.whereTo(moving.entry.name) : said !== null && said.during === step && said.on === today ? said.phrase : null,
     /** Hors ligne, l'écriture attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
     pending: mutation.isPaused && !online,
     busy: mutation.isPending,
@@ -179,13 +190,13 @@ export function useMealChange({ step, land, landOnMeal }: { step: PlacementStep;
     /** Une écriture de la feuille faite ailleurs (« Manger en plus ») : la feuille se ferme, Popote dit `phrase`, le focus va à sa bulle. */
     close: (phrase: Phrase) => {
       setFailure(null)
-      setSaid({ phrase, during: step })
+      setSaid({ phrase, during: step, on: today })
       landing.current = 'bubble'
       setOpen(false)
     },
     /** Une écriture de la bulle, feuille fermée : Popote dit `phrase` (`null` : sa bulle reprend sa phrase), et le focus va à sa bulle. */
     say: (phrase: Phrase | null) => {
-      setSaid({ phrase, during: step })
+      setSaid({ phrase, during: step, on: today })
       land()
     },
     /** La feuille fermée par une écriture : le focus va où elle l'a dit. */

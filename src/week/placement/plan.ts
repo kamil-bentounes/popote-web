@@ -1,9 +1,11 @@
 import type { PlacementProposal, PlacementWritten, ProposedAssignment } from '../../api/ressources/placement'
 import type { MealCard, MealPlan, Week, WeekMeal } from '../../api/ressources/week'
+import { shiftDay } from '../days'
 import { cardKey } from '../entries'
 import { mergePatch } from '../patch'
 
 type PortionCard = Extract<MealCard, { kind: 'portion' }>
+type CardLabel = PortionCard['label']
 
 const MEAL_ORDER = { lunch: 0, dinner: 1 } as const
 
@@ -25,22 +27,33 @@ const planOf = ({ dish, portion_id, for_person_id }: ProposedAssignment): MealPl
   label: dish.short_name,
 })
 
-/** Les cartes d'un repas après la proposition : une par plat, comme l'API les regroupe, ceux qui la mangent dans l'ordre du foyer. */
-function placeOn(meal: WeekMeal, placed: readonly ProposedAssignment[]): { meal: WeekMeal; keys: string[] } {
+/**
+ * L'étiquette que la semaine écrite donnera à la carte : une part du congélateur se sort la veille au soir, ou se dit « encore congelée »
+ * le jour même. Les autres étiquettes demandent la date de la part, que la proposition ne dit pas.
+ */
+const labelOf = ({ portion_state, day }: ProposedAssignment, today: string): CardLabel => {
+  if (portion_state !== 'freezer') return null
+  return day > today ? { code: 'to_take_out', day: shiftDay(day, -1) } : { code: 'still_frozen' }
+}
+
+/** Les cartes d'un repas après la proposition : une par plat et par étiquette, comme l'API les regroupe, ceux qui la mangent dans l'ordre du foyer. */
+function placeOn(meal: WeekMeal, placed: readonly ProposedAssignment[], today: string): { meal: WeekMeal; keys: string[] } {
   const household = meal.slots.map((slot) => slot.person_id)
   const inHouseholdOrder = (ids: readonly string[]) => household.filter((id) => ids.includes(id))
   const cards = [...meal.cards]
   const keys = new Set<string>()
   for (const assignment of placed) {
     const fromOther = assignment.kind === 'other' ? [assignment.person_id] : []
-    const index = cards.findIndex((card) => card.kind === 'portion' && card.dish_id === assignment.dish.dish_id && card.label === null)
+    const label = labelOf(assignment, today)
+    // Sur un repas, une étiquette de sortie dit toujours la même veille : son code suffit, comme pour `cardKey`.
+    const index = cards.findIndex((card) => card.kind === 'portion' && card.dish_id === assignment.dish.dish_id && card.label?.code === label?.code)
     const joined = index === -1 ? undefined : (cards[index] as PortionCard)
     const card: PortionCard = {
       kind: 'portion',
       dish_id: assignment.dish.dish_id,
       person_ids: inHouseholdOrder([...(joined?.person_ids ?? []), assignment.person_id]),
       from_other: inHouseholdOrder([...(joined?.from_other ?? []), ...fromOther]),
-      label: null,
+      label,
     }
     if (index === -1) cards.push(card)
     else cards[index] = card
@@ -65,7 +78,7 @@ export function previewWeek(week: Week, proposal: PlacementProposal): { week: We
     const meals = weekDay.meals.map((meal) => {
       const placed = onDay.filter((assignment) => assignment.meal === meal.meal)
       if (placed.length === 0) return meal
-      const result = placeOn(meal, placed)
+      const result = placeOn(meal, placed, week.today)
       for (const key of result.keys) proposed.add(proposedKey(weekDay.day, meal.meal, key))
       return result.meal
     })

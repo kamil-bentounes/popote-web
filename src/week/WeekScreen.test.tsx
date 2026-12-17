@@ -406,11 +406,11 @@ describe('l’écran Semaine : la bulle d’une part mangée par l’autre (§ 5
     expect(screen.queryByText(texts.write.uncertain)).toBeNull()
   })
 
-  it('un remplacement que le serveur refuse le dit, avec la semaine qu’il a relue', async () => {
+  it('un remplacement que le serveur refuse le dit, avec la semaine qu’il a relue, puis la question à laquelle « Regarder » répond', async () => {
     serveur.use(http.post(`${API}/meal-changes`, () => refusal(409, 'plus_de_part', { person_ids: [SAM], dish_id: 'l', week_patch: weekPatchOf(before(false)) })))
     await shows(before(true))
     await userEvent.click(screen.getByRole('button', { name: texts.eatMore.yes }))
-    await waitFor(() => expect(bubbleText()).toBe('Il n’y a plus de lasagnes pour toi.'))
+    await waitFor(() => expect(bubbleText()).toBe(`Il n’y a plus de lasagnes pour toi. ${said(bubblePhrase(before(false)))}`))
     expect(screen.getByRole('button', { name: texts.bubble.look })).toBeTruthy()
   })
 })

@@ -69,6 +69,20 @@ function fakeApi(recipes: readonly RecipeItem[] = CATALOGUE) {
   return reads
 }
 
+/** La lecture suivante de la liste tombe sur une API indisponible ; celles d'après repassent par `fakeApi`. */
+const nextReadFails = () =>
+  serveur.use(
+    http.get(
+      `${API}/recipes`,
+      () =>
+        HttpResponse.json(
+          { type: 'https://notre-popote.fr/problemes/service_indisponible', title: 'x', status: 503, code: 'service_indisponible' },
+          { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      { once: true },
+    ),
+  )
+
 function mount(address = '/recettes') {
   // La fraîcheur de l'appli (30 s) : la lecture lancée par la route sert l'écran sans être refaite.
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } })
@@ -114,22 +128,52 @@ describe('La liste des recettes (/recettes)', () => {
     expect(reads).toEqual([{ q: null, filters: [], cursor: null }])
   })
 
-  it('« Les 10 suivantes » lit la page d’après par son curseur et l’ajoute sous la première, puis disparaît à la fin', async () => {
+  it('« Voir la suite » lit la page d’après par son curseur, l’ajoute sous la première, puis disparaît à la fin', async () => {
     const reads = fakeApi()
     const { user } = await opens()
-    await user.click(screen.getByRole('button', { name: 'Les 10 suivantes' }))
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
     await waitFor(() => expect(tiles()).toHaveLength(20))
     expect(reads.at(-1)).toEqual({ q: null, filters: [], cursor: '10' })
     expect(within(tiles()[10]!).getByRole('heading')).toHaveTextContent('Recette 11')
-    await user.click(screen.getByRole('button', { name: 'Les 10 suivantes' }))
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
     await waitFor(() => expect(tiles()).toHaveLength(23))
-    expect(screen.queryByRole('button', { name: 'Les 10 suivantes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Voir la suite' })).not.toBeInTheDocument()
+  })
+
+  it('au clavier, « Voir la suite » porte le focus sur la première vignette ajoutée, même quand le bouton disparaît', async () => {
+    fakeApi()
+    const { user } = await opens()
+    screen.getByRole('button', { name: 'Voir la suite' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(within(tiles()[10]!).getByRole('link', { name: 'Recette 11' })).toHaveFocus())
+
+    screen.getByRole('button', { name: 'Voir la suite' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(within(tiles()[20]!).getByRole('link', { name: 'Recette 21' })).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'Voir la suite' })).not.toBeInTheDocument()
+  })
+
+  it('une suite qui ne se lit pas ne vole pas le focus à la liste d’une autre recherche', async () => {
+    fakeApi()
+    const { user } = await opens()
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
+    await waitFor(() => expect(tiles()).toHaveLength(20))
+    await user.click(filter('Rapide'))
+    await waitFor(() => expect(tiles()).toHaveLength(10))
+    nextReadFails()
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
+    await screen.findByText('Popote est momentanément indisponible.')
+
+    // Sans filtre, la liste déjà lue revient en entier : vingt vignettes, mais ce n'est pas la suite attendue.
+    await user.click(filter('Rapide'))
+    await waitFor(() => expect(tiles()).toHaveLength(20))
+    expect(filter('Rapide')).toHaveFocus()
   })
 
   it('deux filtres se cumulent, et changer un filtre ramène à la première page', async () => {
     const reads = fakeApi()
     const { user, routeur } = await opens()
-    await user.click(screen.getByRole('button', { name: 'Les 10 suivantes' }))
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
     await waitFor(() => expect(tiles()).toHaveLength(20))
 
     await user.click(filter('Protéiné'))
@@ -162,7 +206,7 @@ describe('La liste des recettes (/recettes)', () => {
   it('la recherche part une fois la frappe finie, telle que tapée (sans accent), et ramène à la première page', async () => {
     const reads = fakeApi()
     const { user, routeur } = await opens()
-    await user.click(screen.getByRole('button', { name: 'Les 10 suivantes' }))
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
     await waitFor(() => expect(tiles()).toHaveLength(20))
     await user.type(screen.getByRole('searchbox', { name: 'Cherche une recette, un ingrédient' }), 'epinards ricotta')
     await waitFor(() => expect(reads.at(-1)).toEqual({ q: 'epinards ricotta', filters: [], cursor: null }))
@@ -297,25 +341,15 @@ describe('La liste des recettes (/recettes)', () => {
     expect(tiles()[0]!.querySelector('img, b')).toBeNull()
   })
 
-  it('une page suivante qui ne se lit pas garde les dix premières, Popote le dit, et « Les 10 suivantes » réessaie', async () => {
+  it('une page suivante qui ne se lit pas garde les dix premières, Popote le dit, et « Voir la suite » réessaie', async () => {
     const reads = fakeApi()
     const { user } = await opens()
-    serveur.use(
-      http.get(
-        `${API}/recipes`,
-        () =>
-          HttpResponse.json(
-            { type: 'https://notre-popote.fr/problemes/service_indisponible', title: 'x', status: 503, code: 'service_indisponible' },
-            { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
-          ),
-        { once: true },
-      ),
-    )
-    await user.click(screen.getByRole('button', { name: 'Les 10 suivantes' }))
+    nextReadFails()
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
     const bubble = await screen.findByText('Popote est momentanément indisponible.')
     expect(bubble).toHaveRole('status')
     expect(tiles()).toHaveLength(10)
-    await user.click(screen.getByRole('button', { name: 'Les 10 suivantes' }))
+    await user.click(screen.getByRole('button', { name: 'Voir la suite' }))
     await waitFor(() => expect(tiles()).toHaveLength(20))
     expect(bubble).toBeEmptyDOMElement()
     expect(reads.at(-1)?.cursor).toBe('10')

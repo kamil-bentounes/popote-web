@@ -53,6 +53,9 @@ async function simuleLApi(context: BrowserContext, titres = TITRES) {
       const items = toutes.slice(debut, debut + 10)
       return route.fulfill({ json: { items, next_cursor: debut + 10 < toutes.length ? String(debut + 10) : null } })
     }
+    // Une vignette qui prend le focus précharge sa fiche (préchargement « intent » du routeur) ; la fiche ne s'ouvre pas ici.
+    const lue = titres.findIndex((_, rang) => url.pathname === `/api/v1/recipes/${recette(rang, titres).id}`)
+    if (lue !== -1) return route.fulfill({ json: recette(lue, titres) })
     if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
@@ -123,9 +126,12 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'liste.png')
 
-  await page.getByRole('button', { name: 'Les 10 suivantes' }).click()
+  // Au clavier : la suite ajoutée, le bouton disparu, le focus passe à la première vignette ajoutée, pas en haut de la page.
+  await page.getByRole('button', { name: 'Voir la suite' }).focus()
+  await page.keyboard.press('Enter')
   await expect(liste.getByRole('listitem')).toHaveCount(12)
-  await expect(page.getByRole('button', { name: 'Les 10 suivantes' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Voir la suite' })).toHaveCount(0)
+  await expect(liste.getByRole('listitem').nth(10).getByRole('link')).toBeFocused()
 
   await page.getByRole('button', { name: 'Avec mon frigo' }).click()
   await expect(page).toHaveURL(/filters=/)

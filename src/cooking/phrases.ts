@@ -1,6 +1,6 @@
 import type { CookingBubble, OpenSession } from '../api/ressources/cooking'
 import type { MembreDuFoyer } from '../api/ressources/foyer'
-import { daysBetween, formatWeekdayName } from '../budget/calendar'
+import { daysBetween, formatWeekday, formatWeekdayName, parisDay } from '../budget/calendar'
 import type { Phrase } from '../textes/budget'
 import { cooking as texts } from '../textes/cooking'
 import { plan as planTexts } from '../textes/plan'
@@ -30,6 +30,25 @@ export function formatTime(instant: string): string {
 // Au-delà d'une semaine, le nom du jour ne dit plus lequel : deux dimanches s'appelleraient pareil.
 const WEEK = 7
 
+/** Au-delà, une pause demande aussi s'il faut arrêter : « On reprend, ou on arrête ? » (§ 11.6). */
+export const LONG_PAUSE_MS = 24 * 60 * 60_000
+
+/** Le jour où une pause a commencé, à Paris, vu d'un jour d'après : « hier », « mardi », puis « mardi 3 ». */
+export function pauseDay(since: string, today: string): string {
+  const day = parisDay(since)
+  const days = daysBetween(day, today)
+  if (days <= 1) return texts.yesterday
+  return days < WEEK ? formatWeekdayName(day) : formatWeekday(day)
+}
+
+/** Depuis quand dure une pause : son heure le jour même, son jour sinon, qu'une heure seule ferait lire comme une durée. */
+function pausedPhrase(since: string | null, now: number): Phrase {
+  if (since === null) return texts.bubble.paused(null, false)
+  const today = parisDay(new Date(now).toISOString())
+  const sameDay = daysBetween(parisDay(since), today) <= 0
+  return texts.bubble.paused(sameDay ? formatTime(since) : pauseDay(since, today), now - Date.parse(since) > LONG_PAUSE_MS)
+}
+
 /**
  * « Session de dimanche » d'après le jour prévu, s'il tombe dans la semaine qui vient ; sinon « Session du 15 nov. », ce jour-là
  * ou, sans jour, celui où elle est née (§ 4.2). `today` est le jour de Paris où on la lit.
@@ -58,8 +77,8 @@ export function sessionNames(sessions: readonly NamedSession[], today: string): 
   }
 }
 
-/** Ce que dit la bulle (§ 5). */
-export function bubblePhrase(bubble: CookingBubble): Phrase {
+/** Ce que dit la bulle (§ 5), lue à l'instant `now`. */
+export function bubblePhrase(bubble: CookingBubble, now: number): Phrase {
   const words = texts.bubble
   switch (bubble.situation) {
     case 'ringing':
@@ -69,7 +88,7 @@ export function bubblePhrase(bubble: CookingBubble): Phrase {
     case 'to_store':
       return words.toStore(bubble.portions)
     case 'paused':
-      return words.paused(bubble.since === null ? null : formatTime(bubble.since))
+      return pausedPhrase(bubble.since, now)
     case 'ready':
       return words.ready
     case 'shopping':

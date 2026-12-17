@@ -36,16 +36,29 @@ const STEPS: readonly (readonly [number, string | null])[] = [
 ]
 
 /**
- * « ¾ », « 2 ⅓ », « 3 » : une quantité de cuisine à la fraction la plus proche — on ne mesure pas 1,27 cuillère ; `null` sous le
- * quart, que l'arrondi trahirait.
+ * « ¾ », « 2 ⅓ », « 3 » : une quantité de cuisine à la fraction la plus proche — on ne mesure pas 1,27 cuillère — et la valeur
+ * écrite ; `null` sous le quart, que l'arrondi trahirait.
  */
-function asFraction(quantity: number): string | null {
+function asFraction(quantity: number): readonly [string, number] | null {
   if (quantity < QUARTER) return null
   const units = Math.floor(quantity)
   const distance = (value: number) => Math.abs(quantity - units - value)
   const [value, fraction] = STEPS.reduce((best, step) => (distance(step[0]) < distance(best[0]) ? step : best))
-  if (fraction === null) return whole.format(units + value)
-  return units === 0 ? fraction : `${units}${NBSP}${fraction}`
+  if (fraction === null) return [whole.format(units + value), units + value]
+  return [units === 0 ? fraction : `${units}${NBSP}${fraction}`, units + value]
+}
+
+// L'API écrit l'unité au singulier (« pincée », « c. à soupe ») ; l'écran l'accorde au nombre écrit, pluriel dès deux en
+// français. Le premier mot porte la marque (« cuillères à soupe ») ; une abréviation (« g », « c. », « u ») et un mot en
+// -s, -x ou -z n'en prennent pas.
+const plural = new Intl.PluralRules('fr')
+const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { bocal: 'bocaux' }
+
+function agreedUnit(unit: string, written: number): string {
+  if (plural.select(written) === 'one' || MEASURED.has(unit)) return unit
+  const [first = '', ...rest] = unit.split(' ')
+  if (first.length < 2 || /[.sxz]$/.test(first)) return unit
+  return [IRREGULAR_PLURALS[first] ?? `${first}s`, ...rest].join(' ')
 }
 
 /**
@@ -55,8 +68,9 @@ function asFraction(quantity: number): string | null {
  */
 export function formatQuantity(quantity: number, unit: string | null): string {
   const fraction = quantity < 10 && (unit === null || !MEASURED.has(unit)) ? asFraction(quantity) : null
-  const written = fraction ?? (quantity >= 100 ? whole : quantity >= 10 ? tenths : hundredths).format(quantity)
-  return unit === null ? written : `${written}${NBSP}${unit}`
+  const [number, decimals] = quantity >= 100 ? [whole, 0] : quantity >= 10 ? [tenths, 1] : [hundredths, 2]
+  const [written, value] = fraction ?? [number.format(quantity), Number(quantity.toFixed(decimals))]
+  return unit === null ? written : `${written}${NBSP}${agreedUnit(unit, value)}`
 }
 
 /**

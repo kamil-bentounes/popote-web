@@ -48,12 +48,16 @@ declare module '@tanstack/history' {
     removedMember?: { firstName: string | null }
     /** La fiche d'un plat s'est ouverte depuis sa carte, au frigo : la fermer revient en arrière. */
     fromFridge?: boolean
+    /** La fiche d'un plat s'est ouverte par « Congèle-les » de la semaine : elle commence à « Congeler » ses parts libres. */
+    freezeFree?: boolean
     /** Le détail d'un jour s'est ouvert depuis la semaine : sur PC, refermer son panneau revient en arrière. */
     fromWeek?: boolean
     /** « Inventer une recette » s'est ouvert depuis la liste des recettes : son retour y revient, recherche et filtres compris. */
     fromRecipes?: boolean
     /** « Oui, place-les » vient d'être dit à la fin du rangement : la semaine propose le placement sans reposer la question. */
     placePortions?: boolean
+    /** « Prévoir ce repas » au détail d'un jour à venir : la semaine ouvre la feuille de ce repas, pour ce membre. */
+    planMeal?: { day: string; meal: 'lunch' | 'dinner'; personId: string }
     /** Ce que l'invention, puis chaque ajustement, ont dit de la recette du brouillon : sa demande (« Autre idée »), quoi acheter. */
     invention?: InventionMemory
   }

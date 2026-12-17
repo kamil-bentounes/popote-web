@@ -155,6 +155,27 @@ test('à 900 px, une carte se glisse d’une case à l’autre à la souris, et 
   expect(envois).toHaveLength(2)
 })
 
+test('à 1440 px, au clavier, la carte d’un repas, prévu ou vide, porte l’anneau du système : trait d’encre de 4 px, halo jaune de 11 px', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLesRepas(context)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await ouvreLaSemaine(page)
+  for (const [jour, moment] of [['mardi 17', 'soir'], ['jeudi 19', 'midi']] as const) {
+    const carte = repas(page, jour, moment)
+    // Le focus arrive au clavier : c'est lui qui allume `:focus-visible`.
+    await carte.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(carte).toBeFocused()
+    const anneau = await carte.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { trait: `${style.outlineStyle} ${style.outlineWidth}`, halo: style.boxShadow }
+    })
+    expect(anneau.trait, `${jour}, ${moment}`).toBe('solid 4px')
+    expect(anneau.halo, `${jour}, ${moment}`).toContain('0px 0px 0px 11px')
+  }
+})
+
 test('à 1440 px, le nom d’un jour ouvre son détail en panneau à droite, la grille lisible à côté ; Échap le referme et rend le focus au jour', async ({
   page,
   context,
