@@ -2404,7 +2404,7 @@ export interface paths {
         };
         /**
          * Les parts qu'un geste prendrait par défaut
-         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
+         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées ; à date égale, « Jeter », « Congeler », « Il y en a moins » et « Sortir » prennent les libres, puis le repas le plus lointain d'abord. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
          */
         get: operations["get_dish_selection"];
         put?: never;
@@ -4924,7 +4924,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « Pas trouvé » d'une ligne à acheter
-         * @description Pour les sessions que la ligne ne couvre pas encore. `replace` propose un aliment voisin (le même sous une autre présentation : surgelé, nature, bio, autant qu'il en fallait ; ou sec pour cuit, au rendement de cuisson : 200 g de riz cru pour 500 g de riz cuit, si la recette le pèse), qui respecte les allergies du foyer quand elles sont connues, et son régime végétarien ; il n'écrit rien. `later` (« Je repasserai ») marque la ligne « à reprendre » : la session ne devient pas prête. `without` (« On fait sans ») : un ingrédient qui compte (poids inconnu, ou au moins 5 % du poids du plat) rend `remove_recipe` et ces recettes, sans rien écrire ; un ingrédient mineur quitte la liste et la recette le note ; un article ajouté à la main est retiré. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). `later` redit, ou `without` sur une ligne qui n'est plus sur la liste : `200` `already_done`, quelle que soit la version ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` avec la liste à jour.
+         * @description Pour les sessions que la ligne ne couvre pas encore. `replace` propose un aliment voisin (le même sous une autre présentation : surgelé, nature, bio, autant qu'il en fallait ; ou sec pour cuit, au rendement de cuisson : 200 g de riz cru pour 500 g de riz cuit, si la recette le pèse), qui respecte les allergies du foyer quand elles sont connues, et son régime végétarien ; il n'écrit rien. `later` (« Je repasserai ») marque la ligne « à reprendre » : la session ne devient pas prête. `without` (« On fait sans ») : un ingrédient qui compte (poids inconnu, ou au moins 5 % du poids du plat) rend `remove_recipe` et ces recettes, sans rien écrire ; un ingrédient mineur quitte la liste et la recette le note ; un article ajouté à la main est retiré. `without_anyway` (« Non, je le fais sans », après `remove_recipe`) : la ligne quitte la liste et chaque recette le note, quel que soit son poids, pour les sessions qu'elle retient et celles qui l'ont gardée pour plus tard ; sans aucune, `409 pas_une_recette`. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). `later` redit, ou `without` / `without_anyway` sur une ligne qui n'est plus sur la liste : `200` `already_done`, quelle que soit la version ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` avec la liste à jour.
          */
         post: operations["report_shopping_line_not_found"];
         delete?: never;
@@ -6594,7 +6594,7 @@ export interface components {
         /** CardIngredient */
         CardIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon. */
-            food: components["schemas"]["IngredientFood"] | null;
+            food: components["schemas"]["LineFood"] | null;
             /**
              * Quantity
              * @description Aux parts de la session, arrondie au centième ; nulle si la ligne n'en dit pas.
@@ -8741,6 +8741,11 @@ export interface components {
             choice: "cover_from_cushion" | "pay_more";
             decided_by: components["schemas"]["PersonneNommee"] | null;
             /**
+             * Effective Month
+             * @description Le mois du virement où « Verser plus » s'ajoute ; nul tant que l'autre n'a pas accepté.
+             */
+            effective_month: string | null;
+            /**
              * Proposal Id
              * @description La proposition de « Verser plus », que l'autre accepte.
              */
@@ -8935,7 +8940,7 @@ export interface components {
             dish: components["schemas"]["DishSummary"];
             /**
              * Portions
-             * @description Ses parts vivantes, les plus pressées d'abord.
+             * @description Ses parts vivantes, les plus pressées d'abord ; à date égale, les libres, puis les prévues dans l'ordre de leur repas.
              */
             portions: components["schemas"]["DishPortion"][];
         };
@@ -10608,7 +10613,7 @@ export interface components {
              * @description Les parts encore à manger, frigo et congélateur ; sans les parts à jeter.
              */
             portions: number;
-            /** @description Le plat, quand il n'y en a qu'un. */
+            /** @description Le plat, quand il n'y en a qu'un et qu'aucune part à jeter n'est d'un autre plat. */
             single_dish: components["schemas"]["SingleDish"] | null;
             /**
              * State
@@ -12161,6 +12166,21 @@ export interface components {
              * @default false
              */
             remove: boolean;
+        };
+        /** LineFood */
+        LineFood: {
+            /**
+             * Everyday Name
+             * @description Le nom que dit la liste de courses, « Beurre » pour « Beurre à 82% MG, doux » : la cuisine dit l'aliment ainsi.
+             */
+            everyday_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** LinePurpose */
         LinePurpose: {
@@ -13846,10 +13866,10 @@ export interface components {
         NotFoundChoice: {
             /**
              * Choice
-             * @description `replace` : un remplaçant ; `later` : « Je repasserai » ; `without` : « On fait sans ».
+             * @description `replace` : un remplaçant ; `later` : « Je repasserai » ; `without` : « On fait sans » ; `without_anyway` : « Non, je le fais sans », la recette gardée sans l'ingrédient qui compte.
              * @enum {string}
              */
-            choice: "replace" | "later" | "without";
+            choice: "replace" | "later" | "without" | "without_anyway";
         };
         /** NotFoundLine */
         NotFoundLine: {
@@ -19472,7 +19492,7 @@ export interface components {
         /** SheetIngredient */
         SheetIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
-            food: components["schemas"]["IngredientFood"] | null;
+            food: components["schemas"]["LineFood"] | null;
             /**
              * Quantity
              * @description À l'échelle des parts choisies, au centième.
@@ -19561,6 +19581,11 @@ export interface components {
              * @description Un aliment, sous son nom courant (« Courgette ») ; sous son nom entier si un autre aliment de la liste a le même. Une ligne de recette à confirmer, sous le nom que la recette écrit, sans sa quantité (« Colin »). Un article ajouté, tel qu'il a été dit.
              */
             name: string;
+            /**
+             * Needed
+             * @description Ce qu'en demandent les menus, en g, cl puis pièces, arrondi au-dessus ; une session qui fait sans n'y compte pas. « Il t'en faut 60 g » d'un article déjà chez soi.
+             */
+            needed: components["schemas"]["Quantity-Output"][];
             /**
              * Needs
              * @description Les sessions que la ligne retient encore ; une session qu'elle couvre déjà (cochée, au placard, « Je les ai déjà », « Je repasserai ») n'y est plus.

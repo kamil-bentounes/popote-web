@@ -18,7 +18,7 @@ const ligne = (rank: number, text: string, quantity: number | null, unit: string
   quantity,
   unit,
   state,
-  food: food === null ? null : { id: `a${rank}`, name: food },
+  food: food === null ? null : { id: `a${rank}`, name: food, everyday_name: food.split(',')[0] },
 })
 const etape = (rank: number, text: string, nature: string, minutes: number, extra: object = {}) => ({
   rank,
