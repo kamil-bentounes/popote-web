@@ -256,6 +256,44 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await waitFor(() => expect(received.changes).toEqual([{ quantity: 2 }]))
   })
 
+  it('un produit de plus de 1 000 g change de lieu sans réécrire sa quantité', async () => {
+    const received = answers({ detail: coffee({ quantity: 2400 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    await user.click(within(sheet()).getByRole('radio', { name: texts.place.fridge }))
+    await user.click(button(texts.product.save))
+    await waitFor(() => expect(received.changes).toEqual([{ place: 'fridge' }]))
+  })
+
+  it('un produit de plus de 1 000 g : « Un de moins » en retire un', async () => {
+    const received = answers({ detail: coffee({ quantity: 2400 }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    await user.click(button(texts.product.less))
+    expect(quantity()).toHaveValue('2399')
+    await user.click(button(texts.product.save))
+    await waitFor(() => expect(received.changes).toEqual([{ quantity: 2399 }]))
+  })
+
+  it('une quantité lue sous 0,1 (le reste d’un produit noté) laisse changer la date ; réécrite, elle est jugée', async () => {
+    const received = answers({ detail: coffee({ quantity: 0.05, unit: 'kg' }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    fireEvent.change(within(sheet()).getByLabelText(texts.product.dueOn), { target: { value: '2027-04-01' } })
+    await user.clear(quantity())
+    await user.type(quantity(), '0,04')
+    await user.click(button(texts.product.save))
+    expect(quantity()).toHaveAccessibleDescription(texts.add.error.quantity)
+
+    await user.clear(quantity())
+    await user.type(quantity(), '0,05')
+    await user.click(button(texts.product.save))
+    await waitFor(() => expect(received.changes).toEqual([{ due_on: '2027-04-02' }]))
+  })
+
   it('rien de changé : « Enregistrer » ferme la feuille sans rien écrire', async () => {
     const received = answers()
     const user = userEvent.setup()

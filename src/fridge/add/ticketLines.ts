@@ -145,6 +145,9 @@ export function numberOf(text: string): number | null {
 
 const within = (value: number | null, min: number, max: number) => value !== null && value >= min && value <= max
 
+/** La plus grande quantité d'un produit que l'API range ; la borne de 1 000 de la spec ne vaut que pour ce que lit le modèle (§ 11.2). */
+export const MAX_QUANTITY = 100_000
+
 /**
  * Ce qui empêche de ranger une ligne cochée, champ par champ ; une ligne décochée ne se range pas, elle n'a rien à corriger. `today` :
  * le jour de l'API à Paris, qui refuse un plat tout prêt à la date passée ; inconnu (le frigo pas encore lu), c'est elle qui juge.
@@ -155,7 +158,7 @@ export function errorsOf(line: TicketLine, today: string | null): LineErrors {
   const name = line.name.trim()
   if (name.length === 0 || name.length > 80) found.name = errors.name
   if (line.kind === 'change') {
-    if (!within(numberOf(line.left), 0, 1000)) found.left = errors.left
+    if (!within(numberOf(line.left), 0, MAX_QUANTITY)) found.left = errors.left
     return found
   }
   const quantity = numberOf(line.quantity)
@@ -170,7 +173,7 @@ export function errorsOf(line: TicketLine, today: string | null): LineErrors {
     if (today !== null && line.bestBefore !== '' && line.bestBefore < today) found.bestBefore = errors.pastDate
   } else if (line.quantity.trim() === '') {
     if (line.unit.trim() !== '') found.quantity = errors.unitWithoutQuantity
-  } else if (!within(quantity, 0.1, 1000)) found.quantity = errors.quantity
+  } else if (!within(quantity, 0.1, MAX_QUANTITY)) found.quantity = errors.quantity
   return found
 }
 

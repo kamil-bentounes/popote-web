@@ -24,7 +24,7 @@ import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
 import { shiftDay } from '../../week/days'
 import { unknownOutcome } from '../add/useAddSheet'
-import { numberOf } from '../add/ticketLines'
+import { MAX_QUANTITY, numberOf } from '../add/ticketLines'
 import { UNDO_DELAY_MS } from '../dish/useDishGesture'
 
 const texts = fridge.product
@@ -60,16 +60,19 @@ const formOf = (product: ProductDetail): ProductForm => ({
   dueOn: product.due_on === null ? '' : shiftDay(product.due_on, -1),
 })
 
-const MAX_QUANTITY = 1000
 /** La longueur que l'API accepte ; le champ ne laisse pas écrire au-delà. */
 export const MAX_LABEL = 80
 
 const labelError = (form: ProductForm) => (form.label.trim() === '' ? errors.name : undefined)
 
-/** Ce qui empêche d'enregistrer : une quantité hors des bornes, ou effacée alors que le produit se compte dans une unité. */
+/**
+ * Ce qui empêche d'enregistrer : une quantité réécrite hors des bornes, ou effacée alors que le produit se compte dans une unité. La quantité
+ * lue n'est pas jugée : le reste d'un produit noté peut passer sous 0,1, et sa date ou son lieu doivent encore se changer.
+ */
 function quantityError(form: ProductForm, base: ProductDetail): string | undefined {
-  if (form.quantity.trim() === '') return base.unit === null ? undefined : errors.unitWithoutQuantity
   const quantity = numberOf(form.quantity)
+  if (quantity !== null && quantity === base.quantity) return undefined
+  if (form.quantity.trim() === '') return base.unit === null ? undefined : errors.unitWithoutQuantity
   return quantity === null || quantity < 0.1 || quantity > MAX_QUANTITY ? errors.quantity : undefined
 }
 
