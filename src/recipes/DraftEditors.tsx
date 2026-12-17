@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { FoodReference } from '../api/ressources/food-references'
 import {
   LINE_MAX,
@@ -18,6 +18,7 @@ import { Field } from '../ui/Field'
 import { FoodSearch } from './FoodSearch'
 import { leadingNumber, rewrittenLine, rewrittenQuantity, writesItsQuantity } from './lineText'
 import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
+import { UnsavedEditContext } from './unsavedEdit'
 
 const TEMPERATURE: NumberBounds = { low: 0, lowExcluded: false, high: 1000, whole: true }
 
@@ -45,11 +46,22 @@ interface EditFormProps {
 
 /**
  * Une ligne ouverte (spec § 8.4) : ses champs, « Enregistrer », « Retirer » s'il y a de quoi, « Annuler ». Échap referme sans rien
- * envoyer ; à l'ouverture, le focus va au premier champ.
+ * envoyer ; à l'ouverture, le focus va au premier champ. Une fois écrite, elle demande avant d'être jetée (`UnsavedEdit`).
  */
 function EditForm({ label, busy, onSave, onCancel, onRemove, children }: EditFormProps) {
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => form.current?.querySelector<HTMLElement>('input, textarea')?.focus(), [])
+  const unsaved = useContext(UnsavedEditContext)
+  const asking = unsaved?.asking ?? false
+  const keepButton = useRef<HTMLButtonElement>(null)
+  const focusFirstField = () => form.current?.querySelector<HTMLElement>('input, textarea')?.focus()
+  useEffect(focusFirstField, [])
+  useEffect(() => {
+    if (asking) keepButton.current?.focus()
+  }, [asking])
+  const keep = () => {
+    unsaved?.keep()
+    focusFirstField()
+  }
   const submit = (event: FormEvent) => {
     event.preventDefault()
     onSave()
@@ -61,8 +73,32 @@ function EditForm({ label, busy, onSave, onCancel, onRemove, children }: EditFor
   }
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Échap n'est qu'un raccourci : « Annuler » fait de même
-    <form ref={form} aria-label={label} noValidate onSubmit={submit} onKeyDown={escape} className="flex w-full flex-col gap-3 py-2">
+    <form
+      ref={form}
+      aria-label={label}
+      noValidate
+      onSubmit={submit}
+      onKeyDown={escape}
+      onChange={unsaved?.changed}
+      className="flex w-full flex-col gap-3 py-2"
+    >
       {children}
+      {asking && (
+        <fieldset className="rounded-petit bg-jaune-pale p-3">
+          <legend className="float-left mb-2 w-full">
+            <strong>{texts.unsaved.strong}</strong>
+            {texts.unsaved.after}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={keepButton} size="petit" onClick={keep}>
+              {texts.keepWriting}
+            </Button>
+            <Button variant="blanc" size="petit" onClick={unsaved?.discard}>
+              {texts.discard}
+            </Button>
+          </div>
+        </fieldset>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="petit" busy={busy}>
           {texts.save}
@@ -244,7 +280,13 @@ export function IngredientForm({
 }
 
 type Nature = NonNullable<StepEdit['nature']> | 'unknown'
-type Appliance = NonNullable<StepEdit['appliance_type']> | 'none'
+type Appliance = NonNullable<StepEdit['appliance_type']>
+type ApplianceChoice = Appliance | 'none'
+
+const APPLIANCES = (Object.keys(recipeSheet.appliance) as Appliance[]).map((appliance) => ({
+  value: appliance,
+  text: recipeSheet.appliance[appliance],
+}))
 
 /** Une étape, ou une neuve (`step` nulle) : le geste, sa durée, sa nature, l'appareil et, au four, sa température. */
 export function StepForm({
@@ -260,7 +302,7 @@ export function StepForm({
   const [text, setText] = useState(step?.text ?? '')
   const [minutes, setMinutes] = useState(shown(step?.minutes ?? null))
   const [nature, setNature] = useState<Nature>(step?.nature ?? 'unknown')
-  const [appliance, setAppliance] = useState<Appliance>(step?.appliance_type ?? 'none')
+  const [appliance, setAppliance] = useState<ApplianceChoice>(step?.appliance_type ?? 'none')
   const [temperature, setTemperature] = useState(shown(step?.temperature_c ?? null))
   const [wrong, setWrong] = useState<'text' | 'minutes' | 'temperature' | null>(null)
   const textField = useRef<HTMLTextAreaElement>(null)
@@ -337,16 +379,13 @@ export function StepForm({
           { value: 'unknown', text: texts.unknownNature },
         ]}
       />
-      <Choices<Appliance>
+      <Choices<ApplianceChoice>
         legend={texts.appliance}
         name={`${fieldId}-appareil`}
         value={appliance}
         onChange={setAppliance}
-        options={[
-          { value: 'none', text: texts.noAppliance },
-          { value: 'four', text: recipeSheet.appliance.four },
-          { value: 'plaques', text: recipeSheet.appliance.plaques },
-        ]}
+        options={[{ value: 'none', text: texts.noAppliance }, ...APPLIANCES]}
+        wrap
       />
       {appliance === 'four' && (
         <Field

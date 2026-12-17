@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCharge, parseIncome, withDecimalComma } from './typedAmount'
+import { chargeAmountError, parseCharge, parseIncome, withDecimalComma } from './typedAmount'
 
 describe('parseIncome : un revenu net par mois, en euros entiers, de 0 à 99 999 € (spec du monde Budget, § 5.1 ; l’API, `RevenuDit`)', () => {
   it.each([
@@ -51,5 +51,20 @@ describe('withDecimalComma : un montant de charge tapé avec un point pour les c
   // « 2.600 » : 2,60 € ou 2 600 € selon l'habitude, le point n'y est pas lu ; une virgule n'aiderait pas un montant hors bornes.
   it.each(['2.600', '78,40', '78', '0.00', '100000.50', '78.40.1', '.40', ''])('rien pour « %s »', (text) => {
     expect(withDecimalComma(text)).toBeNull()
+  })
+})
+
+describe('chargeAmountError : ce que dit le champ d’un montant de charge refusé', () => {
+  it.each([
+    ['78.40', 'Écris les centimes après une virgule\u202f: 78,40.'],
+    ['1150,005', 'Deux chiffres après la virgule, au plus.'],
+    ['1 150,0050 €', 'Deux chiffres après la virgule, au plus.'],
+    // Le point n'est pas lu (« 1.150 » serait aussi 1 150 €), et des centimes en trop ne sauvent pas un montant hors bornes.
+    ['1150.005', 'Un montant de 0,01 à 99 999 €.'],
+    ['0,001', 'Un montant de 0,01 à 99 999 €.'],
+    ['100000,005', 'Un montant de 0,01 à 99 999 €.'],
+    ['douze', 'Un montant de 0,01 à 99 999 €.'],
+  ])('« %s » : %s', (text, error) => {
+    expect(chargeAmountError(text)).toBe(error)
   })
 })

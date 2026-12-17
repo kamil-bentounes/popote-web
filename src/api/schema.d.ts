@@ -2144,7 +2144,7 @@ export interface paths {
         };
         /**
          * Où ranger les barquettes
-         * @description Au frigo, pour chacun, une barquette par déjeuner ou dîner prévu d'ici la limite du frigo, deux sans rien de prévu, en alternant les recettes ; au congélateur, le reste ; ou les places choisies par `PUT …/storage-placements` tant que le nombre et le partage n'ont pas changé. Une recette qui ne se congèle pas, ou dont on ne le sait pas, reste au frigo, avec `warnings` quand quelqu'un en garde au frigo plus que de repas pour les manger à temps. `pantry` : ce que la session a pris au placard, aliment par aliment, et le nombre d'aliments qui ne se comptent pas. `cooked_on` : aujourd'hui par défaut, trois jours en arrière au plus (`422 cuit_le_invalide`). `409 pesee_requise` (avec `recipe_ids`) tant qu'un plat sans poids n'est pas pesé ; `409 session_etat_incompatible` (avec `state`) hors du rangement ; `404 session_introuvable` hors du foyer.
+         * @description Au frigo, pour chacun, une barquette par déjeuner ou dîner prévu d'ici la limite du frigo, deux sans rien de prévu, en alternant les recettes ; au congélateur, le reste ; ou les places choisies par `PUT …/storage-placements` tant que le nombre et le partage n'ont pas changé. Une recette qui ne se congèle pas, ou dont on ne le sait pas, reste au frigo, avec `warnings` quand quelqu'un en garde au frigo plus que de repas pour les manger à temps. Cuit il y a plus de deux jours, il est trop tard pour congeler : `freezer_offered` est faux, tout est au frigo, sans `warnings`. `pantry` : ce que la session a pris au placard, aliment par aliment, et le nombre d'aliments qui ne se comptent pas. `cooked_on` : aujourd'hui par défaut, trois jours en arrière au plus (`422 cuit_le_invalide`). `409 pesee_requise` (avec `recipe_ids`) tant qu'un plat sans poids n'est pas pesé ; `409 session_etat_incompatible` (avec `state`) hors du rangement ; `404 session_introuvable` hors du foyer.
          */
         get: operations["get_cooking_storage_preview"];
         put?: never;
@@ -2166,7 +2166,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même `key` rend les mêmes `portion_ids`. `409 session_deja_rangee` (avec `stored`, ce qui est rangé et par qui) quand un autre « Tout ranger » l'a rangée : rien de celui-ci ne se range. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même `key` rend les mêmes `portion_ids`. `409 session_deja_rangee` (avec `stored`, ce qui est rangé et par qui) quand un autre « Tout ranger » l'a rangée : rien de celui-ci ne se range. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 congeler_trop_tard` quand `placements` met au congélateur un plat cuit il y a plus de deux jours ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -6565,7 +6565,7 @@ export interface components {
             nature: "hands" | "watch" | "alone";
             /**
              * Not Before
-             * @description La fin du dernier minuteur en cours dont elle dépend ; nul sans minuteur.
+             * @description Au plus tôt, la fin de ce qu'elle attend sans le cuisinier : un minuteur en cours, ou une étape qui se fera seule derrière un minuteur, comptée sur toute sa durée ; nul sans minuteur.
              */
             not_before: string | null;
             /**
@@ -15778,10 +15778,10 @@ export interface components {
             due_on: string;
             /**
              * Freezable
-             * @description « Congèle-les » n'est offert que hors `no` ; `check` : à vérifier sur la recette.
+             * @description « Congèle-les » n'est offert que pour `yes` et `check` (à vérifier sur la recette) ; `no` : la recette ne se congèle pas, ou la part est sortie du congélateur ; `too_late` : cuite il y a plus de deux jours, trop tard pour la congeler.
              * @enum {string}
              */
-            freezable: "yes" | "check" | "no";
+            freezable: "yes" | "check" | "no" | "too_late";
         };
         /** Poste */
         Poste: {
@@ -17089,7 +17089,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /**
          * QuantityAnswer
@@ -19097,7 +19097,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /** SessionOuverte */
         SessionOuverte: {
@@ -19664,7 +19664,7 @@ export interface components {
             taken: components["schemas"]["Quantity-Output"][] | null;
             /**
              * To Buy
-             * @description Ce qui reste à acheter, en g, cl puis pièces ; vide : rien.
+             * @description Ce qui reste à acheter, en g, cl, pièces puis contenants ; vide : rien.
              */
             to_buy: components["schemas"]["Quantity-Output"][];
             /**
@@ -20451,6 +20451,11 @@ export interface components {
              * @description Un jour du calendrier AAAA-MM-JJ, au sens de Europe/Paris.
              */
             cooked_on: string;
+            /**
+             * Freezer Offered
+             * @description Faux quand la cuisson date de plus de deux jours : trop tard pour congeler, tout va au frigo.
+             */
+            freezer_offered: boolean;
             pantry: components["schemas"]["PantryCard"];
             /**
              * Placements
@@ -20724,7 +20729,7 @@ export interface components {
         TakenChange: {
             /**
              * Taken
-             * @description Ce que la personne a pris, tel qu'elle l'avait sous les yeux : une ou deux quantités d'unités distinctes (« Courgettes 300 g + 2 »), au plus 100 000 g, 10 000 cl, 1 000 pièces ; vide pour une ligne qui ne dit pas combien acheter. Pour une ligne `partly`, le reste `to_buy`.
+             * @description Ce que la personne a pris, tel qu'elle l'avait sous les yeux : une ou deux quantités d'unités distinctes (« Courgettes 300 g + 2 »), au plus 100 000 g, 10 000 cl, 1 000 pièces ou contenants ; vide pour une ligne qui ne dit pas combien acheter. Pour une ligne `partly`, le reste `to_buy`.
              */
             taken: components["schemas"]["TakenQuantity"][];
         };
@@ -20755,7 +20760,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /** TaskSetting */
         TaskSetting: {

@@ -133,7 +133,7 @@ test.describe('le point du 1er', () => {
     await expect(transferRow(lea, 'Sam')).toHaveText(exactly('SSam691 €Reçu le 30'))
 
     await page.reload()
-    await expect(bubble(page)).toHaveText(exactly('Novembre est rangé ! Le virement de janvier sera prêt le 29.'))
+    await expect(bubble(page)).toHaveText(exactly('Novembre est rangé ! Les 60 € sont déduits du virement de janvier.'))
     await page.getByRole('link', { name: 'Retour au budget' }).click()
     await expect(transferRow(page, 'Ton virement')).toHaveText(exactly('STon virement691 €Reçu le 30'))
     await expect(topBlock(page)).toContainText(spaced('60 € à déduire.'))

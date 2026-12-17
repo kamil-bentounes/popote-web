@@ -1529,6 +1529,52 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(sent).toEqual([])
   })
 
+  it('ce qu’on écrit dans une ligne ouverte ne se jette pas sans le demander : « Continuer d’écrire » le garde, « Jeter » ouvre l’autre ligne', async () => {
+    fakeApi(GRATIN)
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(within(ticket()).getByRole('button', { name: 'Ajouter une étape' }))
+    await user.type(field('L’étape'), 'Parsemer de persil.')
+    await user.click(stepButton('Enfourne'))
+    expect(editor()).toHaveAccessibleName('Ajouter une étape')
+    const question = within(editor()).getByRole('group', { name: 'Pas encore enregistré. Je jette ce que tu as écrit\u202f?' })
+    expect(within(question).getByRole('button', { name: 'Continuer d’écrire' })).toHaveFocus()
+
+    await user.click(within(question).getByRole('button', { name: 'Continuer d’écrire' }))
+    expect(within(editor()).queryByRole('group', { name: /^Pas encore enregistré/ })).toBeNull()
+    expect(field('L’étape')).toHaveFocus()
+    expect(field('L’étape')).toHaveValue('Parsemer de persil.')
+
+    await user.click(lineButton('de l’huile'))
+    await user.click(within(editor()).getByRole('button', { name: 'Jeter' }))
+    expect(editor()).toHaveAccessibleName('Corriger «\u00a0de l’huile\u00a0»')
+    expect(field('La ligne')).toHaveFocus()
+
+    await user.click(stepButton('Enfourne'))
+    expect(editor()).toHaveAccessibleName('Corriger l’étape 2')
+    expect(sent).toEqual([])
+  })
+
+  it('déplacer une étape pendant qu’une ligne écrite est ouverte le demande aussi ; « Jeter » la déplace', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3, steps: [GRATIN.steps[1]!, GRATIN.steps[0]!, GRATIN.steps[2]!] })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(within(ticket()).getByRole('button', { name: 'Ajouter une étape' }))
+    await user.type(field('L’étape'), 'Parsemer de persil.')
+    within(steps()).getByRole('button', { name: 'Déplacer l’étape 1' }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(sent).toEqual([])
+    expect(field('L’étape')).toHaveValue('Parsemer de persil.')
+
+    await user.click(within(editor()).getByRole('button', { name: 'Jeter' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect((sent[0]!.body as typeof AS_SENT).steps).toEqual([ENFOURNE, COUPE, REPOSE])
+  })
+
   it('une étape se corrige : le geste, la durée, la nature, l’appareil et sa température', async () => {
     fakeApi(GRATIN, { ...GRATIN, version: 3 })
     const sent = edits()
@@ -1586,6 +1632,33 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
       appliance_type: 'plaques',
       temperature_c: null,
     })
+  })
+
+  it('une étape se dit sur chaque appareil du catalogue : au micro-ondes, sans température (verif-monde-cuisine, 17/12)', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(stepButton('Enfourne'))
+    const appliances = within(within(editor()).getByRole('group', { name: 'L’appareil' })).getAllByRole('radio')
+    expect(appliances.map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'Aucun',
+      'Four',
+      'Plaques',
+      'Micro-ondes',
+      'Autocuiseur',
+      'Robot cuiseur',
+      'Blender',
+      'Batteur',
+      'Friteuse à air',
+    ])
+    await user.click(within(editor()).getByRole('radio', { name: 'Micro-ondes' }))
+    expect(within(editor()).queryByRole('textbox', { name: 'Température en °C (facultatif)' })).toBeNull()
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect((sent[0]!.body as typeof AS_SENT).steps[1]).toEqual({ ...ENFOURNE, appliance_type: 'micro_ondes', temperature_c: null })
   })
 
   it('« Ajouter une étape » et « Retirer » une étape', async () => {

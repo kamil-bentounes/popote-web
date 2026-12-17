@@ -1,5 +1,6 @@
 import type { Quantity } from '../api/ressources/shopping'
 import { formatQuantity } from '../recipes/format'
+import { elides } from '../textes/today'
 
 /** « 60 g », « 50 cl », « 1,5 l », « 3 » : des pièces n'ont pas d'unité écrite, et un litre ou plus se lit en litres, comme sur la brique. */
 function writtenQuantity({ amount, unit }: Quantity) {
@@ -24,6 +25,6 @@ export const lowerFirst = (name: string) => name.charAt(0).toLocaleLowerCase('fr
 /** « d’oignons », « d’herbes », « de riz », « de haricots » : le nom de la ligne, en minuscule, après « de ». */
 export function ofName(name: string): string {
   const lower = lowerFirst(name)
-  const elided = /^[aeiouyàâéèêëîïôöûüœh]/.test(lower) && !ASPIRATED_H.test(lower)
+  const elided = (elides(lower) || lower.startsWith('h')) && !ASPIRATED_H.test(lower)
   return elided ? `d’${lower}` : `de ${lower}`
 }

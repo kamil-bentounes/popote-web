@@ -56,9 +56,9 @@ export function alarmAnswer(timer: KitchenTimer): string {
  * réseau, aucun prénom n'est gardé ni lu : « l’autre cuisinier » (§ 19). Sans majuscule : une phrase qui commence par lui la met.
  */
 export function cookName(cook: OtherCook, foyer: Foyer | undefined) {
-  if (foyer === undefined) return cook.display_name ?? texts.otherCook
+  if (foyer === undefined) return cook.name ?? texts.otherCook
   const member = foyer.members.find((each) => each.id === cook.person_id)
-  return member === undefined ? (cook.display_name ?? texts.someone) : memberName(member)
+  return member === undefined ? (cook.name ?? texts.someone) : memberName(member)
 }
 
 /** La première chose que la prochaine étape attend : un minuteur qui tourne ou sonne, l'étape d'un autre cuisinier, ou rien de dit. */

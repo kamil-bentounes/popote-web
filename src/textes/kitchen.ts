@@ -62,6 +62,8 @@ export const kitchen = {
   /** L'appareil et sa température : « Four · 180 °C ». */
   appliance: (name: string, temperature: string | null) => (temperature === null ? name : `${name} · ${temperature}`),
   duration: (duration: string) => `≈ ${duration}`,
+  /** Proposé : sans réseau, une carte d'avance qui attend une cuisson ; l'heure, au plus tôt, que l'API a donnée (§ 19). */
+  notBefore: (time: string) => `Pas avant ${time}`,
   /** Proposé : une étape de recette sans texte (la recette n'en écrit pas). */
   untitledStep: 'Une étape sans texte',
   /** La région `status` : ce qu'un lecteur d'écran entend quand la carte change. */

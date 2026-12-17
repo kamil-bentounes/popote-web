@@ -146,8 +146,9 @@ test('à 1440 px, le nom d’un seul mot trop long pour sa colonne ne se coupe q
 test('au clavier, un produit, au frigo comme sur les planches du placard, porte le trait d’encre de 4 px d’une carte de plat', async ({ page }, info) => {
   test.skip(info.project.name !== 'pc', 'sur PC, les trois coins sont ouverts : le focus au clavier s’y mesure')
   await page.goto('/frigo')
-  for (const [nom, identifiant] of [['Épinards, au frigo', 'e1'], ['Pâtes, au placard', 'e7']] as const) {
-    expect((await anneauAuClavier(page.locator(`[data-product-id="${identifiant}"]`))).trait, nom).toBe(TRAIT_D_ENCRE)
+  for (const [lieu, produit] of [['Frigo', 'Épinards 800 g'], ['Placard', 'Pâtes 500 g']] as const) {
+    const etiquette = page.getByRole('region', { name: lieu }).getByRole('button', { name: produit })
+    expect((await anneauAuClavier(etiquette)).trait, `${produit}, ${lieu}`).toBe(TRAIT_D_ENCRE)
   }
 })
 
