@@ -779,7 +779,7 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
     await user.click(button(texts.placement.placeThem(10))!)
 
     await screen.findByRole('button', { name: texts.placement.fits })
-    expect(spoken(dayRegion('mer. 18'))).toContain('mercredi 18, soir : curry, pour Léa, à sortir mardi soir, proposé')
+    expect(spoken(dayRegion('mer. 18'))).toContain('mercredi 18, soir : curry, pour Léa, proposé')
     expect(button(texts.onlyMe)).toBeNull()
 
     await user.click(button(texts.placement.change)!)

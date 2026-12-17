@@ -348,7 +348,7 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
 
     expect(word).toHaveValue(tooLong)
     expect(word).toHaveAttribute('aria-invalid', 'true')
-    expect(within(sheet).getByRole('alert')).toHaveTextContent(texts.meal.wordTooLong)
+    expect(within(sheet).getByRole('alert').textContent).toBe(texts.meal.wordTooLong)
     expect(within(sheet).getByRole('button', { name: texts.meal.confirm })).toBeDisabled()
     await user.keyboard('{Enter}')
     expect(api.sent).toEqual([])
