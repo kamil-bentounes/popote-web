@@ -175,7 +175,7 @@ test('32. Sam et Léa touchent « Jeté » ensemble : une seule part est jetée,
   await expect(bubble(page)).toHaveText('Merci ! Frigo propre.')
   await lea.page.getByRole('button', { name: 'Jeté' }).click()
 
-  await expect(bubble(lea.page)).toHaveText('3 parts au frais. Rien à jeter !')
+  await expect(bubble(lea.page)).toHaveText('3 parts en réserve. Rien à jeter !')
   await expect(lea.page.getByRole('button', { name: 'Annuler le jet' })).toHaveCount(0)
   expect(world.writesTo('/me/chore-resolutions').map((sent) => sent.body)).toEqual([
     { kind: 'discard', portion_ids: expired, confirmed_not_eaten: false },

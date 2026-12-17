@@ -11,6 +11,9 @@ export const Route = createFileRoute('/_connecte/semaine')({
   loader: ({ context }) => {
     void context.queryClient.prefetchQuery(weekOptions)
   },
+  // Une fois l'écran monté, c'est lui qui tient la semaine à jour : rester sur elle (un panneau, la feuille d'un repas et le retour
+  // arrière qui la ferme) ne la relit pas en plein changement.
+  shouldReload: ({ cause }) => cause === 'enter',
   component: WeekRoute,
   head: () => ({ meta: [{ title: navigation.titreSemaine }] }),
   errorComponent: ErreurRoute,

@@ -344,6 +344,11 @@ export const week = {
    */
   say: {
     /**
+     * Proposé : à la place de « Je le dis » (« Autre chose » d'une part prévue) quand Popote se repose et que la saisie n'offrirait ni
+     * habitude ni plat du frigo, rien qui se note sans elle.
+     */
+    resting: { strong: 'Je me repose.', after: ' Le reste se notera à mon retour.' } satisfies Phrase,
+    /**
      * Proposé, sur le modèle d'« Autre chose ? » (« **Chili :** 480 kcal et 28 g de protéines. Je le note pour ce soir ? ») : « environ »
      * quand les valeurs sont estimées ; sans valeurs (`null`), ce que Popote ne sait pas plutôt que 0 kcal (« Aujourd'hui » § 5.4).
      */
@@ -413,12 +418,13 @@ export const week = {
     removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
     /**
      * `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). `out` : la part
-     * venait du congélateur ; elle revient sortie, jamais au congélateur, et se mange jusqu'au jour qu'il porte (§ 6.1).
+     * venait du congélateur ; elle revient sortie, jamais au congélateur, et se mange jusqu'au jour qu'il porte (§ 6.1), dit comme au
+     * Frigo : « à manger demain ».
      */
     restored: (label: string, taken: string | null, out: { offset: number; weekday: string } | null): Phrase => {
       const freed = taken === null ? '' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`
       if (out === null) return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: freed || ' La part revient où elle était.' }
-      const until = out.offset < 0 ? '' : out.offset === 0 ? ', à manger aujourd’hui' : `, à manger d’ici ${dayWord(out.offset, out.weekday)}`
+      const until = out.offset < 0 ? '' : `, à manger ${out.offset > 1 ? 'd’ici ' : ''}${dayWord(out.offset, out.weekday)}`
       return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: `${freed} ${taken === null ? 'La part' : 'Elle'} reste sortie${until}.` }
     },
     /** Proposé : le « rien » retiré ; « Retiré : rien. » se lirait « rien n'a été retiré ». */
@@ -536,8 +542,6 @@ export const week = {
     otherThing: 'Autre chose',
     /** Proposé : ouvre la saisie d'« Aujourd'hui » visée sur ce repas. */
     sayIt: 'Je le dis',
-    /** Proposé : à la place de « Je le dis » quand Popote se repose et qu'aucune habitude ne se note sans elle. */
-    resting: { strong: 'Je me repose.', after: ' Le reste se notera à mon retour.' } satisfies Phrase,
     thaw: 'à décongeler',
     /** Proposé. */
     loading: 'Je regarde le frigo…',

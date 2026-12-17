@@ -73,8 +73,8 @@ function CancelLink({ label, held = false, onClick, ref }: { label: string; held
 
 type Action = { label: string; variant: ButtonVariant; act: () => void } | { label: string; held: true }
 
-function action(state: Today, eaten: Eaten, onDessert: () => void, onOther: () => void): Action | undefined {
-  const dessert = { label: texts.mealRow.dessert, variant: 'jaune', act: onDessert } as const
+function action(state: Today, eaten: Eaten, onDessert: (() => void) | null, onOther: () => void): Action | undefined {
+  const dessert = onDessert === null ? undefined : ({ label: texts.mealRow.dessert, variant: 'jaune', act: onDessert } as const)
   switch (eaten.step?.name) {
     case 'sending':
     case 'checking':
@@ -135,7 +135,8 @@ export function MealRowView({
   state: Today | undefined
   eaten: Eaten
   onStampArrive: (picture: HTMLElement) => void
-  onDessert: () => void
+  /** Ouvre « + Dessert » ; `null` quand sa feuille n'aurait rien à proposer. */
+  onDessert: (() => void) | null
   /** Ouvre « Qu'as-tu mangé ? ». */
   onOther: () => void
   actionRef: RefObject<HTMLButtonElement | null>

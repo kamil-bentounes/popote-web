@@ -18,6 +18,7 @@ import { week as texts } from '../../textes/week'
 import { isUsable, usualLines, valuesOf } from '../../today/dessert'
 import { stockDishOf, type StockValues } from '../../today/other'
 import { Bubble, Dots, PopoteSheet } from '../../today/PopoteSheet'
+import { dishesEatableOn } from '../../today/useNothingToSay'
 import { Button } from '../../ui/Button'
 import { focusOnMount } from '../../ui/focusOnMount'
 import { WriteLine } from './WriteLine'
@@ -131,7 +132,7 @@ export function SaySheet({
   const dishes = useQuery({
     ...fridgeOptions(null),
     enabled: open && offersDishes,
-    select: (fridge) => fridge.places.fridge.dishes.filter((dish) => dish.portions > 0 && !(dish.cooked_on !== null && dish.cooked_on > day)).slice(0, SHORTCUTS),
+    select: (fridge) => dishesEatableOn(fridge, day).slice(0, SHORTCUTS),
   })
   const habits = useQuery({ ...habitsOptions, enabled: open, select: (all) => all.filter(isUsable).slice(0, SHORTCUTS) })
   const foods = useQuery({ ...foodsOptions, enabled: chosen?.kind === 'habit' })

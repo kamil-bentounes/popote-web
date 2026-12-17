@@ -26,7 +26,7 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
-import { formatWeekdayIn, offsetFrom } from '../days'
+import { formatWeekdayIn, offsetFrom, shiftDay } from '../days'
 import { momentIn } from '../meal/phrases'
 
 /** Une ligne qu'on peut changer : notée par une saisie, donc avec sa version. */
@@ -126,7 +126,9 @@ export function useDayWrites({
       const [lost] = result.lostMeals
       if (portion === null) settle(texts.day.removed(write.line.label))
       else {
-        const out = portion.taken_out ? { offset: offsetFrom(today, portion.due_on), weekday: formatWeekdayIn(today, portion.due_on) } : null
+        // `due_on` est le jour où la part passe « à jeter » : elle se mange jusqu'à la veille, comme le dit le Frigo.
+        const lastDay = shiftDay(portion.due_on, -1)
+        const out = portion.taken_out ? { offset: offsetFrom(today, lastDay), weekday: formatWeekdayIn(today, lastDay) } : null
         settle(texts.day.restored(write.line.label, lost === undefined ? null : momentIn(today, lost.day, lost.meal), out))
       }
       await reread(daysKey, fridgeKey, ...(portion === null ? [] : [dishKey(portion.dish_id)]))
