@@ -115,6 +115,16 @@ describe('« Fait » sans réseau (§ 19)', () => {
     await waitFor(() => expect(screen.queryByText('En attente.')).not.toBeInTheDocument())
   })
 
+  it('la carte d’avance qui attend une cuisson dit son heure : sortir le gâteau, pas avant la fin de la cuisson', async () => {
+    const { user } = open({ ahead: [{ ...card('c2', { text: 'Sors le gâteau.' }), not_before: '2026-11-14T20:45:00Z' }] })
+    await heading('Émince 3 oignons.')
+    offline()
+    await user.click(done())
+
+    await heading('Sors le gâteau.')
+    expect(screen.getByText('Pas avant 21 h 45')).toBeInTheDocument()
+  })
+
   it('l’anneau compte chaque « Fait » sans réseau, sans attendre l’API', async () => {
     const { user } = open()
     await heading('Émince 3 oignons.')

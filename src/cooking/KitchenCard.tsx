@@ -13,6 +13,7 @@ import { classes } from '../ui/classes'
 import { Horloge } from '../ui/icones'
 import { gestureOf, titleIn } from './kitchenPhrases'
 import { namedOrAll } from './kitchenVoice'
+import { formatTime } from './phrases'
 
 type SessionRecipe = CookingSession['recipes'][number]
 
@@ -35,12 +36,14 @@ interface KitchenCardProps {
  * La carte de l'étape (§ 11.1) : à qui elle est, l'appareil, le geste en très gros, ses recettes et sa durée. Toucher la carte la
  * retourne : le texte entier de l'étape (le recto peut le couper) et, aux parts de la session, les lignes que l'étape demande, que
  * la carte porte (gardées sans réseau). Une recette dont l'étape n'est liée à aucune ligne (les recettes héritées) montre celles de
- * sa fiche que le texte de l'étape nomme, ou toutes quand il n'en nomme aucune.
+ * sa fiche que le texte de l'étape nomme, ou toutes quand il n'en nomme aucune. Une carte d'avance qui attend une cuisson dit l'heure,
+ * au plus tôt, que l'API lui a donnée : sans réseau, « Fait » la montre avant que le minuteur ait sonné.
  */
 export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardProps) {
   const [flipped, setFlipped] = useState(false)
   const titleOf = titleIn(recipes)
   const gesture = gestureOf(card)
+  const notBefore = 'not_before' in card ? card.not_before : null
   const appliance =
     card.appliance === null
       ? null
@@ -58,6 +61,7 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
       >
         {gesture}
       </h2>
+      {notBefore !== null && <p className="titre text-repere">{texts.notBefore(formatTime(notBefore))}</p>}
       {flipped ? (
         <div className="flex flex-col gap-3">
           {card.recipe_ids.map((recipeId) => {
