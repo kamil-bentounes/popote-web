@@ -584,7 +584,7 @@ plat suivant ensuite. Les textes sont ceux de l'accueil (« Aujourd'hui », § 4
 | 2 | Des parts sont à sortir (§ 4.6) | Sors 2 parts de curry pour demain midi. | Je les sors |
 | 3 | Une part prévue attend de savoir ce qu'elle devient (§ 4.4) | **Et ta part de lasagnes ?** Tu as mangé autre chose. | Au frigo ; Au congélateur (éteint avec sa raison s'il n'est pas permis) ; À la poubelle |
 | 4 | Une part du frigo est à manger aujourd'hui et n'est prévue nulle part | **1 part de gratin** à manger aujourd'hui. | Je la mange ce soir |
-| 5 | Rien | **22 parts au frais.** Rien à jeter ! | |
+| 5 | Rien | **22 parts en réserve.** Rien à jeter ! (le nombre de la porte, congélateur compris : « au frais » se lirait « au frigo ») | |
 
 - Les priorités 1 et 2 sont les choses à faire de l'accueil : régler l'une ici la règle là-bas. La priorité 1
   couvre ici toute part à jeter, au frigo comme au congélateur (l'accueil reprendra cette extension).

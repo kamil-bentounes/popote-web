@@ -385,12 +385,13 @@ export const fridge = {
     /** Proposé : les parts ont changé entre la lecture et l'appui. */
     changed: { strong: 'Ça a changé.', after: ' Rien n’est fait.' } satisfies Phrase,
     /**
-     * « Une part au frais. », « Aucune part au frais. » et « Le frigo est vide. » sont proposés. La porte ne compte que les parts :
-     * sans part, le frigo n'est vide que si son étagère des produits l'est aussi.
+     * Le compte de la porte, frigo et congélateur ensemble : « en réserve », que « au frais » ferait lire « au frigo ». « Une part en
+     * réserve. », « Aucune part en réserve. » et « Le frigo est vide. » sont proposés. La porte ne compte que les parts : sans part, le
+     * frigo n'est vide que si son étagère des produits l'est aussi.
      */
     allFresh: (count: number, hasProducts: boolean, nothingToTakeOut: boolean): Phrase => {
-      if (count === 0) return { strong: hasProducts ? 'Aucune part au frais.' : 'Le frigo est vide.', after: nothingToTakeOut ? ' Rien à sortir.' : '' }
-      return { strong: count === 1 ? 'Une part au frais.' : `${count} parts au frais.`, after: nothingToTakeOut ? ' Rien à sortir.' : ' Rien à jeter\u202f!' }
+      if (count === 0) return { strong: hasProducts ? 'Aucune part en réserve.' : 'Le frigo est vide.', after: nothingToTakeOut ? ' Rien à sortir.' : '' }
+      return { strong: count === 1 ? 'Une part en réserve.' : `${count} parts en réserve.`, after: nothingToTakeOut ? ' Rien à sortir.' : ' Rien à jeter\u202f!' }
     },
   },
 } as const
