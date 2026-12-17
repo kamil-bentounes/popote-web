@@ -1,11 +1,12 @@
-import type { Ref } from 'react'
+import { useId, type Ref } from 'react'
 import { classes } from '../../ui/classes'
 
 /**
  * Un choix parmi quelques-uns (la périodicité, le mois, la règle du partage, le thème) : des boutons radio, dessinés comme des
  * pastilles, en une ligne, en colonnes (`columns`, les mois) ou sur plusieurs lignes (`wrap`, des noms longs). La légende se cache
  * (`hiddenLegend`) quand la carte dit déjà la question : un lecteur d'écran l'entend quand même. `ref` tient le bouton par où le
- * focus entre dans le groupe : celui choisi, sinon le premier.
+ * focus entre dans le groupe : celui choisi, sinon le premier. Une erreur décrit les boutons et marque celui-là : un envoi refusé y
+ * porte le focus (`useFocusFirstInvalid`).
  */
 export function Choices<Value extends string | number>({
   legend,
@@ -31,6 +32,7 @@ export function Choices<Value extends string | number>({
   ref?: Ref<HTMLInputElement>
 }) {
   const entry = options.some((option) => option.value === value) ? value : options[0]?.value
+  const errorId = useId()
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className={hiddenLegend ? 'sr-seul' : 'mb-1 text-libelle font-extrabold'}>{legend}</legend>
@@ -43,13 +45,23 @@ export function Choices<Value extends string | number>({
               option.value === value ? 'bg-jaune' : 'bg-papier',
             )}
           >
-            <input ref={option.value === entry ? ref : undefined} type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-seul" />
+            <input
+              ref={option.value === entry ? ref : undefined}
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => onChange(option.value)}
+              aria-describedby={error ? errorId : undefined}
+              data-invalid={error && option.value === entry ? true : undefined}
+              className="sr-seul"
+            />
             {option.text}
           </label>
         ))}
       </div>
       {error && (
-        <p role="alert" className="text-note text-erreur">
+        <p id={errorId} role="alert" className="text-note text-erreur">
           {error}
         </p>
       )}

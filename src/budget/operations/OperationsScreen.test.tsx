@@ -1216,6 +1216,17 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     await user.clear(within(block).getByRole('textbox', { name: 'Combien\u202f?' }))
     await user.click(within(block).getByRole('button', { name: 'Valider' }))
     expect(within(block).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Un nom, d’abord.', 'Un montant de 0,01 à 99 999 €.', 'Le thème, d’abord.'])
+    expect(document.activeElement).toBe(name)
+    expect(api.sent).toEqual([])
+
+    // Le focus va au premier champ encore en erreur, ici un choix : son premier bouton, décrit par l'erreur.
+    await user.type(name, 'Pharmacie')
+    await user.type(within(block).getByRole('textbox', { name: 'Combien\u202f?' }), '18')
+    await user.click(within(block).getByRole('button', { name: 'Valider' }))
+    const themes = within(block).getByRole('group', { name: 'Quel thème\u202f?' })
+    const firstTheme = within(themes).getAllByRole('radio')[0]
+    expect(document.activeElement).toBe(firstTheme)
+    expect(firstTheme).toHaveAccessibleDescription('Le thème, d’abord.')
     expect(api.sent).toEqual([])
   })
 
@@ -1404,6 +1415,8 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
 
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
     expect(within(choice).getByRole('alert').textContent).toBe('La charge, d’abord.')
+    expect(document.activeElement).toBe(within(choice).getByRole('radio', { name: 'Courses' }))
+    expect(within(choice).getByRole('radio', { name: 'Courses' })).toHaveAccessibleDescription('La charge, d’abord.')
     expect(advances(api)).toEqual([])
 
     await user.click(within(choice).getByRole('radio', { name: 'Électricité' }))
@@ -1428,6 +1441,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     await user.type(amount, '50')
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
     expect(within(row('CB CARREFOUR MARKET')).getByText('Un montant de 0,01 à 41 €.')).toBeTruthy()
+    expect(document.activeElement).toBe(amount)
     expect(advances(api)).toEqual([])
 
     await user.clear(amount)

@@ -13,6 +13,7 @@ import { budgetSetup } from '../../textes/budget-setup'
 import { operations } from '../../textes/budget-operations'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
+import { useFocusFirstInvalid } from '../../ui/useFocusFirstInvalid'
 import { useWrite } from '../advances/useWrite'
 import { formatAmount } from '../amount'
 import { Choices } from '../setup/Choices'
@@ -67,6 +68,7 @@ function OpenSuggestion({
   const [errors, setErrors] = useState({ name: false, amount: false, due: false, theme: false })
   const [existing, setExisting] = useState<Charge | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
   // Le focus va au nom quand « Modifier » ouvre la saisie, jamais quand elle s'ouvre seule avec l'écran.
   const focusName = useRef(false)
   useEffect(() => {
@@ -108,7 +110,10 @@ function OpenSuggestion({
     const dueMonth = period === 'month' ? null : due
     const next = { name: trimmed === '', amount: amount === null, due: period !== 'month' && dueMonth === null, theme: theme === null }
     setErrors(next)
-    if (trimmed === '' || amount === null || next.due || theme === null) return setEditing(true)
+    if (trimmed === '' || amount === null || next.due || theme === null) {
+      setEditing(true)
+      return refused()
+    }
     setExisting(null)
     validation.start({ name: trimmed, amount: { amount_cents: amount, currency: 'EUR' }, period, theme, ...(dueMonth === null ? {} : { due_month: dueMonth }) })
   }
@@ -136,7 +141,7 @@ function OpenSuggestion({
       <p id={`${id}-ask`} className="text-note">
         <StrongPhrase phrase={texts.ask(suggestion.suggested_name, formatAmount(cents))} />
       </p>{' '}
-      <form noValidate onSubmit={validate} className="flex flex-col gap-2">
+      <form ref={form} noValidate onSubmit={validate} className="flex flex-col gap-2">
         {editing ? (
           <>
             <Field
