@@ -6,6 +6,8 @@ import { formatWeekdayIn, offsetFrom } from '../days'
 import { inEatingOrder } from './plan'
 import type { PlacementStep } from './usePlacement'
 
+const dayIn = (today: string, day: string) => texts.dayWord(offsetFrom(today, day), formatWeekdayIn(today, day))
+
 /** « Vos dîners jusqu'à jeudi. Le frigo d'abord, le congélateur ensuite. Ça te va ? » */
 export function recapPhrase(proposal: PlacementProposal, { today, people }: Week): Phrase {
   const placed = inEatingOrder(proposal)
@@ -16,7 +18,7 @@ export function recapPhrase(proposal: PlacementProposal, { today, people }: Week
   return texts.placement.recap(
     meals.size === 2 ? 'both' : meals.has('lunch') ? 'lunch' : 'dinner',
     people.length <= 1,
-    texts.dayWord(offsetFrom(today, last), formatWeekdayIn(today, last)),
+    dayIn(today, last),
     fromFridge && fromFreezer,
   )
 }
@@ -84,8 +86,10 @@ export function placementPhrase(step: PlacementStep, week: Week): Phrase | null 
     }
     case 'empty': {
       if (step.proposal.left_free.length === 0) return { strong: texts.placement.nothing }
-      const { horizon } = step.proposal
-      return { strong: texts.placement.noRoom(texts.dayWord(offsetFrom(week.today, horizon), formatWeekdayIn(week.today, horizon))) }
+      if (lastingFree(step.proposal).length > 0) return { strong: texts.placement.noRoom(dayIn(week.today, step.proposal.horizon)) }
+      // Toutes tournent avant l'horizon : aucun repas vide avant la date de la dernière, sinon elle y serait.
+      const latest = step.proposal.wont_last.reduce((last, { due_on }) => (due_on > last ? due_on : last), week.today)
+      return { strong: texts.placement.noRoomBefore(dayIn(week.today, latest)) }
     }
     case 'done':
       return texts.placement.done(firstToTakeOut(step.proposal))

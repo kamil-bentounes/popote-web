@@ -257,7 +257,7 @@ test.describe('sans banque branchée', () => {
     await expect(mine).toHaveText(exactly('STon virement691 €À verser'))
 
     await page.getByRole('button', { name: 'C’est fait' }).click()
-    await expect(mine).toHaveText(exactly('STon virement691 €Annoncé'))
+    await expect(mine).toHaveText(exactly('STon virement691 €Versé'))
     // 691 € annoncés, moins les 581 € déjà notés dans les postes et les 80 € gardés pour la copropriété.
     await expect(top).toHaveText(exactly('Pour finir novembre30 €Soit 1 € par jour. Sur le compte : 110 €, dont 80 € gardés pour « Copropriété ».'))
     // Aucune banque : ni « Lu », ni « Actualiser ».

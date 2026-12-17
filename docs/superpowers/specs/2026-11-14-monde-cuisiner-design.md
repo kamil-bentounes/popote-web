@@ -584,7 +584,7 @@ Glisser une ligne vers la gauche : « Pas trouvé ». Popote : « **Pas d'épina
 
 | Choix | Ce qui se passe |
 |---|---|
-| Remplacer | Popote propose un aliment voisin qui tient dans la recette, avec sa quantité, et qui respecte les allergies enregistrées (§ 4.7) : « **Des épinards surgelés**, 800 g : ça marche pareil. » et « D'accord » ; la ligne change de nom et de rayon, la recette de la session note le remplacement. Sans voisin sûr : « Je n'ai pas de remplaçant sûr. » et les deux autres choix. |
+| Remplacer | Popote propose un aliment voisin qui tient dans la recette, avec sa quantité, et qui respecte les allergies enregistrées (§ 4.7) : « **Des épinards surgelés**, 800 g : ça marche pareil. » et « D'accord ». Le remplaçant prend tout ce que la recette demande, pas seulement ce que la ligne achetait : ce que le placard a de l'aliment manquant y reste, et Popote le dit (« C'est pour tout ce qu'il en faut : ce que tu en as déjà (3) reste au placard. ») ; la ligne change de nom et de rayon, la recette de la session note le remplacement. Sans voisin sûr : « Je n'ai pas de remplaçant sûr. » et les deux autres choix. |
 | Je repasserai | la ligne reste à prendre, marquée « à reprendre » ; la session ne devient pas prête |
 | On fait sans | pour un ingrédient qui compte : « **Sans épinards, pas de lasagnes.** Je les enlève du menu ? » ; pour un ingrédient mineur (sans quantité, ou sous 5 % du poids du plat) : la ligne s'en va et la recette le note |
 

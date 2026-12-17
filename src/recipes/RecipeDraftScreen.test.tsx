@@ -600,6 +600,34 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer }]))
   })
 
+  it.each<[DraftQuestion, string]>([
+    [
+      { id: 'q', kind: 'confirm_food', ingredient_id: 'i3', choices: [{ id: 'f1', name: 'chèvre frais' }] },
+      'Chercher un aliment',
+    ],
+    [
+      { id: 'q', kind: 'container_weight', ingredient_id: 'i2', container: 'can', food: { id: 'a2', name: 'crème' }, choices: [400] },
+      'Combien de grammes\u202f?',
+    ],
+    [{ id: 'q', kind: 'quantity', ingredient_id: 'i5', choices: [] }, 'Quelle quantité\u202f?'],
+  ])('%#. « Autre » porte le focus dans le champ qu’il ouvre (%o)', async (asked, label) => {
+    fakeApi({ ...GRATIN, questions: [asked] })
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(pill('Autre'))
+
+    expect(within(question()).getByRole(label === 'Chercher un aliment' ? 'searchbox' : 'textbox', { name: label })).toHaveFocus()
+  })
+
+  it('un champ ouvert d’emblée ne prend pas le focus : rien ne l’a demandé', async () => {
+    fakeApi({ ...GRATIN, questions: [{ id: 'q', kind: 'confirm_food', ingredient_id: 'i3', choices: [] }] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(within(question()).getByRole('searchbox', { name: 'Chercher un aliment' })).not.toHaveFocus()
+  })
+
   it('un aliment à confirmer sans aucun choix ne demande pas « lequel de ces aliments » : il fait chercher, et celui qu’on touche répond', async () => {
     fakeApi({ ...GRATIN, questions: [{ id: 'q', kind: 'confirm_food', ingredient_id: 'i3', choices: [] }] }, DONE)
     const sent = answers()
@@ -1332,6 +1360,7 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
 
     await user.click(lineButton('du fromage'))
     await user.click(within(editor()).getByRole('button', { name: 'Changer l’aliment' }))
+    expect(within(editor()).getByRole('searchbox', { name: 'Chercher un aliment' })).toHaveFocus()
     await user.type(within(editor()).getByRole('searchbox', { name: 'Chercher un aliment' }), 'chèvre{Enter}')
     await user.click(await within(editor()).findByRole('button', { name: 'chèvre frais' }))
     expect(sent).toEqual([])

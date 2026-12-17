@@ -6215,7 +6215,7 @@ export interface components {
             incurred_on: string;
             /**
              * Kind
-             * @description `expense` : une dépense à la main, sur des postes seulement ; `advance` : au moins une charge fixe.
+             * @description `expense` : une dépense dite à la main, sur des postes seulement ; `advance` : au moins une charge fixe, ou une opération du perso rangée « pour le foyer ».
              * @enum {string}
              */
             kind: "expense" | "advance";
@@ -12236,7 +12236,7 @@ export interface components {
              * @enum {string}
              */
             removed: "line" | "entry";
-            /** @description La part mangée qui revient au frigo, à son état d'avant ; nulle sinon. */
+            /** @description La part mangée qui revient au frigo, à son état d'avant (sortie si elle venait du congélateur) ; nulle sinon. */
             restored_portion: components["schemas"]["RestoredPortion"] | null;
         };
         /** LineResult */
@@ -14700,7 +14700,7 @@ export interface components {
         PasPrevu: {
             /** Count */
             count: number;
-            /** @description Les opérations validées « Pas prévu », avoirs déduits. */
+            /** @description Les opérations validées « Pas prévu », avoirs déduits : positif, dépensé ; négatif, plus reçu que dépensé. */
             total: components["schemas"]["Montant"];
         };
         /** PastilleDuCatalogue */
@@ -18478,10 +18478,21 @@ export interface components {
              */
             dish_id: string;
             /**
+             * Due On
+             * Format: date
+             * @description Le dernier jour où elle se mange.
+             */
+            due_on: string;
+            /**
              * Portion Id
              * Format: uuid
              */
             portion_id: string;
+            /**
+             * Taken Out
+             * @description Elle est sortie (décongelée, au frigo) : une part du congélateur ne revient jamais au congélateur.
+             */
+            taken_out: boolean;
             /** Version */
             version: number;
         };

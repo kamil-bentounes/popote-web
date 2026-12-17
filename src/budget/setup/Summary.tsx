@@ -87,7 +87,7 @@ export function SummaryCheck({ setup, writes, onChange }: { setup: Setup; writes
     <>
       <Ticket setup={setup} focus />
       <div className="flex gap-2.5">
-        <Button variant="blanc" onClick={onChange}>
+        <Button variant="blanc" className="w-auto shrink-0" onClick={onChange}>
           {texts.summary.change}
         </Button>
         <Button pause={!anyShared} onClick={() => send(writes, { kind: 'step', step: 'share', theme: null, key: nouvelleCle() }, true)}>

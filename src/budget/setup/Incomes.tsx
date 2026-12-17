@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useId, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
 import type { Seat, Setup } from '../../api/ressources/budget-setup'
 import { budgetSetup as texts } from '../../textes/budget-setup'
@@ -25,6 +25,7 @@ export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }
   const me = setup.places.find((place) => place.is_me)
   const other = setup.places.find((place) => !place.is_me)
   const taken = setup.places.map((place) => place.color_slot)
+  const handOff = useFocusHandOff()
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
       <h2 id={headingId} className="sr-seul">
@@ -33,7 +34,11 @@ export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }
       <Block className="p-0">
         <ul className="grid grid-cols-2 divide-x-[3px] divide-encre">
           {me && <IncomeField seat={me} taken={taken} writes={writes} />}
-          {other?.display_name ? <IncomeField seat={other} taken={taken} writes={writes} /> : <OtherName writes={writes} />}
+          {other?.display_name ? (
+            <IncomeField seat={other} taken={taken} writes={writes} inputRef={handOff.arrive} />
+          ) : (
+            <OtherName writes={writes} onKeyDown={handOff.keyDown} onBlur={handOff.blur} />
+          )}
         </ul>
       </Block>
       <WriteLine writes={writes} failure={writes.failureOf(STEP)} pending={writes.pending} />
@@ -41,7 +46,39 @@ export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }
   )
 }
 
-function IncomeField({ seat, taken, writes }: { seat: Seat; taken: readonly (number | null)[]; writes: DraftWrites }) {
+/**
+ * Tab hors du prénom de l'autre : son revenu, le champ suivant, n'existe qu'une fois la place nommée par l'API. Il prend alors le
+ * focus (§ 18), sauf si la personne l'a porté ailleurs entre-temps.
+ */
+function useFocusHandOff() {
+  const tabbing = useRef(false)
+  // Là où Tab a porté le focus en quittant le prénom ; `null` : rien à passer.
+  const landing = useRef<Element | null>(null)
+  const keyDown = useCallback((event: KeyboardEvent) => {
+    tabbing.current = event.key === 'Tab' && !event.shiftKey
+  }, [])
+  const blur = useCallback((event: FocusEvent) => {
+    landing.current = tabbing.current ? (event.relatedTarget ?? document.body) : null
+    tabbing.current = false
+  }, [])
+  const arrive = useCallback((input: HTMLInputElement | null) => {
+    if (input !== null && landing.current !== null && document.activeElement === landing.current) input.focus()
+    landing.current = null
+  }, [])
+  return { keyDown, blur, arrive }
+}
+
+function IncomeField({
+  seat,
+  taken,
+  writes,
+  inputRef,
+}: {
+  seat: Seat
+  taken: readonly (number | null)[]
+  writes: DraftWrites
+  inputRef?: (input: HTMLInputElement | null) => void
+}) {
   const name = seat.display_name
   const saved = seat.income?.amount_cents ?? null
   // `null` : le champ montre le revenu du brouillon. Sinon, ce que la personne tape, gardé tant qu'il n'est pas noté.
@@ -75,6 +112,7 @@ function IncomeField({ seat, taken, writes }: { seat: Seat; taken: readonly (num
       line={<WriteLine writes={writes} failure={failure} />}
     >
       <Field
+        ref={inputRef}
         label={name === null ? texts.incomes.youEarn : texts.incomes.earns(name)}
         autoComplete="off"
         inputMode="decimal"
@@ -91,7 +129,7 @@ function IncomeField({ seat, taken, writes }: { seat: Seat; taken: readonly (num
 }
 
 /** La place de l'autre, à nommer : il n'a pas encore rejoint le foyer, ou sa place est restée vide après un départ. */
-function OtherName({ writes }: { writes: DraftWrites }) {
+function OtherName({ writes, onKeyDown, onBlur }: { writes: DraftWrites; onKeyDown: (event: KeyboardEvent) => void; onBlur: (event: FocusEvent) => void }) {
   const [typed, setTyped] = useState('')
   const [invalid, setInvalid] = useState(false)
   const save = (confirm: boolean) => {
@@ -110,7 +148,11 @@ function OtherName({ writes }: { writes: DraftWrites }) {
         autoComplete="off"
         value={typed}
         onChange={(event) => setTyped(event.target.value)}
-        onBlur={() => save(false)}
+        onKeyDown={onKeyDown}
+        onBlur={(event) => {
+          onBlur(event)
+          save(false)
+        }}
         erreur={invalid || failure?.status === 'invalid' ? texts.incomes.otherNameInvalid : undefined}
       />
     </Column>
