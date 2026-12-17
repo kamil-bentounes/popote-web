@@ -190,7 +190,9 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       ['avec un caractère invisible', 'Chez\u200Bnous'],
       ['avec un caractère de contrôle', 'Chez\u0007nous'],
       ['avec une demi-paire seule', 'Chez\uD800nous'],
-    ])('un nom %s est refusé avant tout envoi', async (_cas, texte) => {
+      ['avec un liant hors d’un emoji', 'Chez\u200Dnous'],
+      ['avec un liant après une lettre', 'Marc\u200D'],
+    ])('un nom %s est refusé avant tout envoi, et le focus revient au champ', async (_cas, texte) => {
       const { envois } = api()
       const user = userEvent.setup()
       monte()
@@ -200,6 +202,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await user.click(bouton(textes.save))
       expect(screen.getByRole('alert')).toHaveTextContent(textes.invalidName)
       expect(champ()).toHaveAttribute('aria-invalid', 'true')
+      expect(champ()).toHaveFocus()
       expect(envois).toEqual([])
     })
 
@@ -208,6 +211,8 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       ['de 40 caractères', 'é'.repeat(40)],
       ['de 40 caractères composés, une fois réunis', 'e\u0301'.repeat(40)],
       ['de 40 emoji', '🏠'.repeat(40)],
+      ['avec des emojis composés', 'La cantine \u{1F469}\u200D\u{1F373} \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F3F3}\uFE0F\u200D\u{1F308}'],
+      ['avec un emoji composé à la peau choisie', '\u{1F9D1}\u{1F3FD}\u200D\u{1F373} \u{1F43B}\u200D\u2744\uFE0F'],
     ])('un nom %s est accepté', async (_cas, texte) => {
       const { envois, note } = api()
       serveur.use(
@@ -235,6 +240,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await renomme(user, 'Chez nous')
       expect(await screen.findByRole('alert')).toHaveTextContent(textes.invalidName)
       expect(champ()).toHaveValue('Chez nous')
+      expect(champ()).toHaveFocus()
     })
 
     it('deux renommages en même temps : « Le nom vient de changer. », le nom de l’autre est montré, le suivant part sur la nouvelle version', async () => {
