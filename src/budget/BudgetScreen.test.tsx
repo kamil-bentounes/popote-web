@@ -184,6 +184,7 @@ describe('l’écran Budget', () => {
       }),
     )
     expect(plain(topBlock().textContent)).toBe('Pour finir novembre299 €Soit 16 € par jour.')
+    expect(bubbleText()).toBe('299 € pour finir novembre. Dis-moi tes dépenses pour le foyer.')
     expect(screen.queryByText(/^Lu /)).toBeNull()
     expect(screen.queryByRole('button', { name: /Actualiser/ })).toBeNull()
   })
@@ -221,6 +222,30 @@ describe('l’écran Budget', () => {
     )
     expect(plain(topBlock().textContent)).toBe('Le budget commence le 1er décembreD’ici là, je range vos opérations.Lu à 21 h')
     expect(screen.queryByRole('region', { name: 'Les virements' })).toBeNull()
+  })
+
+  it('avant le début, sans banque : rien ne promet de ranger des opérations, les dépenses se disent à Popote', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        bank: { ...base.bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+        to_finish: { ...base.to_finish!, mode: 'not_started', state: 'ok', starts_on: '2026-12-01', amount: null, per_day: null, balance: null, read_at: null, read_state: 'none' },
+        tile: { state: 'not_started', starts_on: '2026-12-01' },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe('Le budget commence le 1er décembreD’ici là, dites-moi vos dépenses pour le foyer.')
+    expect(bubbleText()).toBe('Dis-moi tes dépenses pour le foyer : je tiens les comptes.')
+  })
+
+  it('sans banque, un manque : la bulle le dit sans « Tout est rangé »', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        bank: { ...base.bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+        to_finish: { ...base.to_finish!, state: 'negative', amount: euros(-4_200), per_day: null, read_at: null, read_state: 'none', balance: null, balance_kind: null },
+      }),
+    )
+    expect(bubbleText()).toBe('Il manque 42 € pour finir novembre. Dis-moi tes dépenses pour le foyer.')
   })
 
   it('avant le début, le jour de préparation : les premiers virements et le rattrapage qu’ils comprennent', async () => {
