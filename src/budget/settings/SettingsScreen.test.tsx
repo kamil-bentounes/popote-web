@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CurrentProposal, ProposedChange } from '../../api/ressources/budget-proposals'
@@ -747,6 +747,8 @@ describe('Le reste du mois', () => {
     await user.click(await within(leftover()).findByRole('button', { name: 'Le reste du mois' }))
     await user.click(within(choices()).getByRole('radio', { name: answer }))
   }
+  // Le reste du budget se relit derrière une écriture, et peut traîner (au banc, des secondes) : la ligne n'attend que le reste du mois.
+  const restOfBudgetHangs = () => serveur.use(http.get(`${API}/budget/proposals/current`, () => delay('infinite')))
 
   it('dit la règle du foyer : la question chaque mois, ou ce qui se fait toujours', async () => {
     for (const [rule, said] of [
@@ -782,6 +784,15 @@ describe('Le reste du mois', () => {
     await verifieAxe(container)
   })
 
+  it('« Proposer » rend le focus à la ligne dès que le reste du mois est relu, sans attendre le reste du budget', async () => {
+    const { user } = await opens()
+    await choose(user, 'Le garder en coussin')
+    restOfBudgetHangs()
+    await user.click(within(leftover()).getByRole('button', { name: 'Proposer' }))
+    await waitFor(() => expect(settingText('Le reste du mois')).toContain('C’est proposé à Léa.'))
+    await waitFor(() => expect(leftover()).toHaveFocus())
+  })
+
   it('n’envoie qu’une fois sur un double appui', async () => {
     const { api, user } = await opens()
     await choose(user, 'Le déduire')
@@ -810,6 +821,15 @@ describe('Le reste du mois', () => {
     expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${RULE_PROPOSAL}/withdrawals`, ifMatch: null, key: KEY, body: null }])
     expect(settingText('Le reste du mois')).not.toContain('C’est proposé')
     expect(leftover()).toHaveFocus()
+  })
+
+  it('« Retirer ma proposition » rend le focus à la ligne dès que le reste du mois est relu, sans attendre le reste du budget', async () => {
+    const { user } = await opens({ leftover: currentLeftover({ rule_proposal: mine }) })
+    await waitFor(() => expect(settingText('Le reste du mois')).toContain('C’est proposé à Léa.'))
+    restOfBudgetHangs()
+    await user.click(within(leftover()).getByRole('button', { name: 'Retirer ma proposition' }))
+    expect(await within(leftover()).findByRole('button', { name: 'Le reste du mois' })).toBeInTheDocument()
+    await waitFor(() => expect(leftover()).toHaveFocus())
   })
 
   it('le « non » de Léa à ma proposition : la ligne le dit, et la règle se change à nouveau', async () => {

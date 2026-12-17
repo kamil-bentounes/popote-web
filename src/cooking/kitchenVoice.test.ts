@@ -71,6 +71,7 @@ describe('la ligne d’ingrédient demandée', () => {
     line(2, '40 cl de lait de coco', { name: 'Lait de coco ou crème de coco', everyday_name: 'lait de coco' }),
     line(3, 'sel', null),
     line(4, '1 bœuf', { name: 'Bœuf, steak haché 15% MG, cru', everyday_name: 'bœuf haché' }),
+    { ...line(5, '100 g de Laguiole AOP', null), unit: 'g' },
   ]
 
   it.each([
@@ -79,6 +80,7 @@ describe('la ligne d’ingrédient demandée', () => {
     ['sel', 3],
     ['boeuf', 4],
     ['boeuf hache', 4],
+    ['laguiole', 5],
   ])('« %s »', (food, rank) => {
     expect(lineFor(food, lines)?.rank).toBe(rank)
   })
@@ -91,7 +93,12 @@ describe('la ligne d’ingrédient demandée', () => {
 })
 
 describe('linesNamedIn', () => {
-  const line = (rank: number, text: string, everyday_name: string | null) => ({ rank, text, food: everyday_name === null ? null : { everyday_name } })
+  const line = (rank: number, text: string, everyday_name: string | null, unit: string | null = null) => ({
+    rank,
+    text,
+    unit,
+    food: everyday_name === null ? null : { everyday_name },
+  })
   const lines = [
     line(1, '200 g de riz', 'riz'),
     line(2, '40 cl de lait de coco', 'lait de coco'),
@@ -116,5 +123,18 @@ describe('linesNamedIn', () => {
 
   it('un bout de mot ne nomme pas une ligne', () => {
     expect(ranks('Saler et poivrer, puis servir en riant.')).toEqual([])
+  })
+
+  it('une ligne sans aliment reconnu se nomme par son texte, sans sa quantité ni son unité', () => {
+    const cheese = [
+      line(1, '800 g de pommes de terre', 'pomme de terre, crue', 'g'),
+      line(2, '100 g Laguiole AOP', null, 'g'),
+      line(3, '2 c. à soupe d’huile de noix', null, 'c. à soupe'),
+      line(4, '3 gousses d’ail', 'ail, cru'),
+    ]
+    const named = (text: string) => linesNamedIn(text, cheese).map(({ rank }) => rank)
+
+    expect(named('Coupez le laguiole AOP en fines lamelles.')).toEqual([2])
+    expect(named('Arrosez d’huile de noix.')).toEqual([3])
   })
 })

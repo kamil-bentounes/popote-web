@@ -105,9 +105,9 @@ export function KitchenScreen() {
   if (finishing && kitchen.forced_finish === null) setFinishing(false)
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
-  // Le retour pendant la pause se dit dans la pause : la bulle ne le redit pas.
+  // L'arrivée pendant la pause se dit dans la pause : la bulle ne la redit pas.
   const { notice } = gestures
-  const backInPause = notice?.kind === 'back_in_pause'
+  const arrivalInPause = notice?.kind === 'back_in_pause' ? notice.arrival : null
 
   return (
     <div className={`flex flex-col gap-5 ${TALK_BAR_CLEARANCE}`}>
@@ -128,7 +128,11 @@ export function KitchenScreen() {
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. Sous l'en-tête,
           comme sur « Aujourd'hui », et collée en haut quand on défile : sous « Pendant ce temps », un téléphone ne la montrait pas. */}
-      <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'bulle-collee text-texte'}>
+      <Bubble
+        announce
+        aria-label={texts.popote}
+        className={notice === null || arrivalInPause !== null ? 'sr-seul' : 'bulle-collee text-texte'}
+      >
         {notice !== null && notice.kind !== 'back_in_pause' && (
           <NoticeSaid notice={notice} finishAt={kitchen.finish_at} replanning={kitchen.replanning} nameOf={nameOf} titleOf={titleOf} />
         )}
@@ -157,7 +161,7 @@ export function KitchenScreen() {
               serverNow={kitchen.server_now}
               readAt={read.readAt}
               busy={gestures.busy}
-              back={backInPause}
+              arrival={arrivalInPause}
               onResume={gestures.resume}
               onStop={() => setStopping(true)}
             />
@@ -413,6 +417,8 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
   const gestureRef = useRef<HTMLHeadingElement>(null)
   const nothingRef = useRef<HTMLParagraphElement>(null)
   const focused = useRef<KitchenFocus | null>(null)
+  // Le focus donné à « Rien pour toi » attend la carte : quand elle arrive, ce `<p>` part et le focus tombait sur `body`.
+  const focusAwaitsCard = useRef(false)
   // La carte vue à l'ouverture de « Un souci » : c'est elle qui a le souci, même si la carte change entre-temps. Elle reste le temps que
   // la feuille se ferme, pour ne pas changer sous le doigt.
   const [troubled, setTroubled] = useState<{ card: TroubledCard; open: boolean } | null>(null)
@@ -429,8 +435,14 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
     if (focus === null || focus === focused.current || focus.cookId !== cookId || (focus.leaving !== undefined && focus.leaving === shown))
       return
     focused.current = focus
+    focusAwaitsCard.current = gestureRef.current === null
     ;(gestureRef.current ?? nothingRef.current)?.focus()
   }, [focus, cookId, shown])
+  useEffect(() => {
+    if (shown === undefined || !focusAwaitsCard.current) return
+    focusAwaitsCard.current = false
+    if (focusLost()) gestureRef.current?.focus()
+  }, [shown])
 
   return (
     <>
@@ -675,7 +687,7 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
     case 'gone':
       return texts.notices.gone
     case 'back':
-      return texts.notices.back
+      return texts.notices.back[notice.arrival]
     case 'nobody_left':
       return texts.notices.nobodyLeft
     case 'outage':

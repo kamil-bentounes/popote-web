@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { reessaie } from '../../api/reprises'
@@ -27,6 +27,8 @@ interface SettingsWrite<Send> {
   landed: (send: Send) => Promise<boolean>
   /** Seule une écriture à clé d'idempotence se rejoue d'elle-même : rejouer un `If-Match` déjà avancé serait refusé. */
   replayable: boolean
+  /** La lecture qui montre l'écriture : relue, elle suffit pour la dire finie ; sans elle, `onFinished` attend tout le budget relu. */
+  shownIn?: QueryKey
   /** L'écriture est finie : notée, ou refusée pour de bon. */
   onFinished?: () => void
 }
@@ -36,7 +38,7 @@ interface SettingsWrite<Send> {
  * budget est relu ensuite (`['budget']` : l'état, le plan, la proposition), et c'est lui qui dit ce qui a changé. Sans réponse, la
  * relecture dit si l'écriture est passée.
  */
-export function useSettingsWrite<Send>({ scope, write, landed, replayable, onFinished }: SettingsWrite<Send>) {
+export function useSettingsWrite<Send>({ scope, write, landed, replayable, shownIn, onFinished }: SettingsWrite<Send>) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [failure, setFailure] = useState<WriteFailure<Send> | null>(null)
@@ -45,10 +47,18 @@ export function useSettingsWrite<Send>({ scope, write, landed, replayable, onFin
 
   const reread = () => queryClient.invalidateQueries({ queryKey: ['budget'] }).catch(() => undefined)
 
+  // Une lecture lente ailleurs dans le budget ne retient pas la fin : la relecture de la ligne emporte déjà le bouton touché, et
+  // `onFinished` dit où va le focus.
+  const rereadThenFinish = async () => {
+    const everything = reread()
+    await (shownIn === undefined ? everything : queryClient.refetchQueries({ queryKey: shownIn }, { cancelRefetch: false }).catch(() => undefined))
+    onFinished?.()
+    await everything
+  }
+
   const finish = async () => {
     setFailure(null)
-    await reread()
-    onFinished?.()
+    await rereadThenFinish()
   }
 
   const check = async (send: Send) => {
@@ -76,8 +86,7 @@ export function useSettingsWrite<Send>({ scope, write, landed, replayable, onFin
       const final = error instanceof StaleDraft || (error instanceof ErreurApi && FINAL.has(error.status))
       setFailure({ status: final ? 'final' : 'refused', send })
       if (!final) return
-      await reread()
-      onFinished?.()
+      await rereadThenFinish()
     },
   })
 

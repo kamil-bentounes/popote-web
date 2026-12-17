@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Route } from '@playwright/test'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { AUJOURDHUI } from './aides/aujourdhui.ts'
+import { FRIGO as FRIGO_DE_SAM } from './aides/frigo.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -12,16 +13,16 @@ const RIEN_DE_PREVU = {
   worlds: { ...AUJOURDHUI.worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'new_session', highlight: true, suggested_day: '2026-11-15' } },
 }
 
-// Un autre plat du frigo, que « Qu’as-tu mangé ? » propose.
-const CHILI = {
-  dish: { dish_id: '00000000-0000-4000-8000-0000000000c2', short_name: 'chili', image_id: null },
-  place: 'fridge',
-  portions: 2,
-  urgency: { code: 'days_left', days: 2 },
-  portion_id: '00000000-0000-4000-8000-0000000000d2',
-  due_on: '2026-11-15',
-  take_out_on: null,
-  still_frozen: false,
+// Le frigo, que « Qu’as-tu mangé ? » lit pour ses raccourcis : les lasagnes prévues, et un autre plat, le chili.
+const FRIGO = {
+  ...FRIGO_DE_SAM,
+  places: {
+    ...FRIGO_DE_SAM.places,
+    fridge: {
+      dishes: FRIGO_DE_SAM.places.fridge.dishes.filter(({ short_name }) => short_name === 'lasagnes' || short_name === 'chili'),
+      products: [],
+    },
+  },
 }
 
 test.use({ serviceWorkers: 'block' })
@@ -34,7 +35,7 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     if (chemin === '/api/v1/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
     if (chemin === '/api/v1/recipes/recent') return route.fulfill({ json: { items: [] } })
     if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
-    if (chemin === '/api/v1/meal-choices') return route.fulfill({ json: { choices: [CHILI] } })
+    if (chemin === '/api/v1/me/fridge') return route.fulfill({ json: FRIGO })
     const ecriture = chemin.startsWith('/api/v1/me/meal-entries') || chemin.startsWith('/api/v1/me/chore-resolutions')
     if (ecriture && route.request().method() === 'POST' && ecrit) return ecrit(route)
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })

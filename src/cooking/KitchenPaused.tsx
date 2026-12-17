@@ -7,6 +7,7 @@ import { kitchen } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { LONG_PAUSE_MS } from './phrases'
+import type { Arrival } from './useKitchenGestures'
 import { useServerClock } from './useServerClock'
 
 const texts = kitchen.paused
@@ -17,8 +18,8 @@ interface KitchenPausedProps {
   serverNow: string
   readAt: number
   busy: boolean
-  /** « Je suis là ! » vient d'être noté : la pause le dit, en haut de l'écran, à la place de sa phrase. */
-  back: boolean
+  /** « Je suis là ! » vient d'être noté : la pause dit l'arrivée, ou le retour, en haut de l'écran, à la place de sa phrase. */
+  arrival: Arrival | null
   onResume: () => void
   onStop: () => void
 }
@@ -28,7 +29,7 @@ interface KitchenPausedProps {
  * sonnent. L'écran ne dit pas depuis quand : c'est la bulle du monde (`/cooking/state`) qui le sait, tant que la pause est ce qu'elle dit.
  * « Reprendre » et « Arrêter la session » demandent le réseau : sans lui, ils ne sont pas offerts.
  */
-export function KitchenPaused({ id, serverNow, readAt, busy, back, onResume, onStop }: KitchenPausedProps) {
+export function KitchenPaused({ id, serverNow, readAt, busy, arrival, onResume, onStop }: KitchenPausedProps) {
   const online = useEnLigne()
   const since = useQuery({
     ...cookingStateOptions,
@@ -41,13 +42,13 @@ export function KitchenPaused({ id, serverNow, readAt, busy, back, onResume, onS
   useEffect(() => said.current?.focus(), [])
   // « Je suis là ! » s'en va avec l'arrivée : le focus va au retour plutôt qu'au début de la page.
   useEffect(() => {
-    if (back) said.current?.focus()
-  }, [back])
+    if (arrival !== null) said.current?.focus()
+  }, [arrival])
 
   return (
     <section aria-label={texts.label} className="flex flex-col gap-3">
       <Bubble ref={said} tabIndex={-1} className="text-texte">
-        <StrongPhrase phrase={back ? texts.back : long ? texts.long : texts.said} />
+        <StrongPhrase phrase={arrival !== null ? texts.back[arrival] : long ? texts.long : texts.said} />
       </Bubble>
       {online && (
         <div className="flex flex-wrap gap-2.5">

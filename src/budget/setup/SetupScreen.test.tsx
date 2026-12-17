@@ -288,6 +288,19 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
       expect(plain((income('Sam') as HTMLInputElement).value)).toBe('2 600 €')
     })
 
+    it('« Réessayer » toujours sans réseau : le focus attend sur la ligne, qui redit « Pas sûr… » et rend « Réessayer »', async () => {
+      const { api, user } = await opens()
+      silent(api)
+      await user.type(income('Sam'), '2600{Enter}')
+      await waitFor(() => expect(writeLine('Sam')).toBe('Pas sûr que ce soit noté.'))
+      const writes = api.sent.length
+      await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+      await waitFor(() => expect(api.sent.length).toBeGreaterThan(writes))
+      await waitFor(() => expect(writeLine('Sam')).toBe('Pas sûr que ce soit noté.'))
+      // La ligne d'écriture : la phrase et son bouton.
+      expect(screen.getByRole('button', { name: 'Réessayer' }).parentElement).toHaveFocus()
+    })
+
     it('la relecture échoue aussi : « Vérifier » relit sans rien écrire', async () => {
       const { api, user } = await opens()
       silent(api)

@@ -683,6 +683,22 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     expect(api.resumptions).toEqual([])
   })
 
+  it('en pause, laissée hors de l’équipage, « Je suis là ! » : la pause dit l’arrivée, pas un retour', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ my_cook_id: null, session_state: 'paused' }) },
+      onArrival: (_, change) => {
+        change('me', { my_cook_id: MY_COOK })
+        return HttpResponse.json({ cook_id: MY_COOK, present: true, outcome: 'applied', state: 'paused' })
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Je suis là\u202f!' }))
+
+    const pause = within(screen.getByRole('region', { name: 'La pause' }))
+    const entered = (await pause.findByText('Te voilà !', { selector: 'strong' })).closest('[tabindex]')
+    expect(entered).toHaveTextContent('Te voilà ! On reprend quand tu veux.')
+    expect(entered).toHaveFocus()
+  })
+
   it('en cuisine, « Je suis là ! » n’est pas offert', async () => {
     open({ screens: { me: kitchen({ current: card('c1') }) } })
     await gesture('Émince 3 oignons.')
@@ -698,8 +714,24 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     await user.click(button('Je suis là\u202f!'))
 
     expect(await gesture('Émince 3 oignons.')).toBeInTheDocument()
+    // Jamais entrée en cuisine : elle arrive, elle ne revient pas.
+    await waitFor(() => expect(said()).toBe('Te voilà ! Je refais le plan avec toi. Fin vers 12 h 30.'))
     expect(api.arrivals).toEqual([{ idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
+  })
+
+  it('arrivé sans étape réservée, « Rien pour toi » a le focus ; la carte du plan refait le reprend en arrivant', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ ...away, others: [lea] }) },
+      onArrival: (_, change) => change('me', { my_cook_id: MY_COOK, my_absent_cook_id: null }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Je suis là\u202f!' }))
+    await waitFor(() => expect(screen.getByText('Rien pour toi pour l’instant.', { selector: 'strong' }).closest('p')).toHaveFocus())
+
+    api.change('me', { current: card('c1') })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    expect(await gesture('Émince 3 oignons.')).toHaveFocus()
   })
 
   it('une cuisine de quatre cuisiniers le dit, sans promettre qu’un nouvel essai passera', async () => {
