@@ -16,7 +16,6 @@ import { CatchUpSheet } from '../catch-up/CatchUpSheet'
 import { catchUpName, type CatchUpMeal } from '../catch-up/useCatchUp'
 import { formatLongDay } from '../days'
 import { EatMore } from '../eat-more/EatMore'
-import { awaitsNote } from '../entries'
 import { momentIn, restIn } from '../meal/phrases'
 import { SaySheet } from '../meal/SaySheet'
 import { WriteLine } from '../meal/WriteLine'
@@ -432,7 +431,7 @@ function MealAction({ meal, read, name, writable, actions }: { meal: Meal; read:
       </Link>
     ) : null
   }
-  if (!writable || !awaitsNote(slot)) return null
+  if (!writable || !slot.needs_noting) return null
   return (
     <Button variant="jaune" size="petit" onClick={() => actions.catchUp({ day: read.day, meal })}>
       {slot.state === 'away' ? texts.day.sayAway(name) : texts.day.noteMeal}

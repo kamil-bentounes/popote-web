@@ -50,7 +50,7 @@ type DotState = Parameters<typeof texts.dot>[1]
  * « Je ne sais plus » (§ 4.4) retire le repas du rattrapage sans le noter : l'API ne le dit plus à noter, mais il reste « pas noté »
  * (elle efface `skipped` dès que la case est notée).
  */
-export const awaitsNote = (slot: MealSlot) => slot.needs_noting || slot.skipped
+const awaitsNote = (slot: MealSlot) => slot.needs_noting || slot.skipped
 
 /**
  * Le point d'un repas sur le bandeau (§ 5) : plein dès qu'un membre montré a un repas prévu ou noté. « Pas là » n'est pas un repas
