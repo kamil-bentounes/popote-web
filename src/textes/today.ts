@@ -44,6 +44,15 @@ const waitingForNetwork = { strong: 'Part dès que le réseau revient.', after: 
 const didNotWork = { strong: 'Oups, ça n’a pas marché.', after: ' Réessaie.' } satisfies Phrase
 const undone = { strong: 'C’est annulé.' } satisfies Phrase
 
+/**
+ * Une part mangée puis annulée qui ne retrouve pas son repas prévu (§ 6.1, § 10) : elle revient au frigo, jamais au congélateur, même
+ * sortie le jour même. `moments` : ces repas, « demain soir ».
+ */
+export const backInTheFridge = (count: number) =>
+  `${single(count) ? 'Je la remets' : 'Je les remets'} au frigo\u202f: une part sortie ne retourne pas au congélateur.`
+export const noLongerPlanned = (count: number, moments: string) =>
+  `${single(count) ? 'Elle n’est plus prévue' : 'Elles ne sont plus prévues'} ${moments}.`
+
 export const today = {
   /** § 12 : le titre de l'écran, masqué à l'œil. */
   heading: 'Aujourd’hui',
@@ -117,18 +126,10 @@ export const today = {
     close: 'Fermer',
     /**
      * § 10 de la spec Semaine : chaque part annulée retrouve le repas où elle était prévue, sauf s'il a été pris entre-temps ou si,
-     * sortie du congélateur, elle ne tient plus jusque-là (§ 6.1) ; elle revient alors libre, et la bulle le dit sans en donner la
-     * raison, que l'API ne dit pas (proposé). `moments` : ces repas, « demain soir », chacun une fois.
+     * sortie du congélateur, elle ne tient plus jusque-là ; la bulle le dit. `moments` : ces repas, chacun une fois.
      */
     cancelled: (freed: number, moments: readonly string[]): Phrase =>
-      freed === 0
-        ? undone
-        : {
-            ...undone,
-            after: ` ${single(freed) ? 'Une part revient libre' : `${number.format(freed)} parts reviennent libres`}\u202f: ${
-              single(freed) ? 'elle n’est plus prévue' : 'elles ne sont plus prévues'
-            } ${list.format(moments)}.`,
-          },
+      freed === 0 ? undone : { ...undone, after: ` ${backInTheFridge(freed)} ${noLongerPlanned(freed, list.format(moments))}` },
     /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
     notCancelled: didNotWork,
     proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué\u202f!', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),

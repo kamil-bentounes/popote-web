@@ -1,7 +1,7 @@
 // Les phrases de l'écran Semaine (spec du monde Semaine et Frigo, § 4.4, § 5 et § 16), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { inSentence, ofDish, pluralOf } from './today'
+import { backInTheFridge, inSentence, noLongerPlanned, ofDish, pluralOf } from './today'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -409,10 +409,10 @@ export const week = {
     },
     /** Proposé : ce que dit l'écran d'une ligne retirée ; « Retiré » d'abord, qui ne s'accorde avec aucun nom. */
     removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
-    /** `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). */
-    restored: (label: string, taken: string | null): Phrase => ({
+    /** `lost` : le repas où la part était prévue et qu'elle ne retrouve pas (pris entre-temps, ou plus loin qu'elle ne tient) (§ 10). */
+    restored: (label: string, lost: string | null): Phrase => ({
       strong: `Retiré\u202f: ${inSentence(label)}.`,
-      after: taken === null ? ' La part revient où elle était.' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`,
+      after: lost === null ? ' La part revient où elle était.' : ` ${backInTheFridge(1)} ${noLongerPlanned(1, lost)}`,
     }),
     /** Proposé : le « rien » retiré ; « Retiré : rien. » se lirait « rien n'a été retiré ». */
     nothingRemoved: (meal: Meal): Phrase => ({ strong: `Le ${MEAL[meal]} n’est plus noté.` }),

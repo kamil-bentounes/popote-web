@@ -665,7 +665,7 @@ describe('La feuille d’une ligne', () => {
     expect(estCleIdempotence(sent.key)).toBe(true)
   })
 
-  it('« Retirer » une part dont le repas prévu a été pris entre-temps : elle revient libre, et l’écran le dit (§ 10)', async () => {
+  it('« Retirer » une part qui ne retrouve pas son repas prévu (pris entre-temps, ou plus loin que, sortie du congélateur, elle ne tient) : elle revient au frigo, libre, et l’écran le dit (§ 6.1, § 10)', async () => {
     const lost = { ...restored(false), lost_meals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }] }
     dayApi({ days: { [SAM]: [dayRead(), withoutLunch] }, remove: () => HttpResponse.json(lost) })
     const { user } = await opens()
@@ -674,7 +674,7 @@ describe('La feuille d’une ligne', () => {
     await tap(user, sheet, texts.day.line.remove)
 
     const said = await screen.findByText(plain(texts.day.restored('lasagnes', null).strong))
-    expect(plain(said.closest('p')?.textContent ?? null)).toBe('Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre.')
+    expect(plain(said.closest('p')?.textContent ?? null)).toBe('Retiré : lasagnes. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue jeudi soir.')
   })
 
   it('ce que Popote a dit d’une écriture reste au jour où elle a eu lieu : « Léa » l’efface', async () => {
