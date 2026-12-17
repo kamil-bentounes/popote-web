@@ -5,6 +5,7 @@ import { fridge } from '../../textes/fridge'
 import { week as texts } from '../../textes/week'
 import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
 import { Button } from '../../ui/Button'
+import { classes } from '../../ui/classes'
 import { replacementOf } from '../taken/replacement'
 import type { PartTaken } from '../taken/usePartTaken'
 import { proposalNotes, type ProposalNote } from './phrases'
@@ -65,8 +66,14 @@ function Note({ note }: { note: ProposalNote }) {
 /** « Congèle-les » : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9) ; rien ne s'écrit d'ici. */
 function FreezeLink({ dishId, count, toCheck, size }: { dishId: string; count: number; toCheck: boolean; size: 'normal' | 'petit' }) {
   return (
-    <Link to="/frigo/plat/$dishId" params={{ dishId }} state={{ freezeFree: true }} className={size === 'petit' ? 'bouton bouton--blanc bouton--petit' : 'bouton bouton--blanc'}>
-      {texts.placement.freezeThem(count)}
+    <Link
+      to="/frigo/plat/$dishId"
+      params={{ dishId }}
+      state={{ freezeFree: true }}
+      className={classes('bouton bouton--blanc flex-wrap gap-y-0', size === 'petit' && 'bouton--petit')}
+    >
+      {/* Sur un demi-bouton, « à vérifier » passe dessous : le verbe ne se coupe pas à son trait d'union. */}
+      <span className="whitespace-nowrap">{texts.placement.freezeThem(count)}</span>
       {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
       {toCheck && (
         <>
