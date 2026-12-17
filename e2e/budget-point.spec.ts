@@ -230,7 +230,7 @@ test('un manque : « Prendre sur le coussin » se décide, puis le point se vali
   await expect(bulle(page)).toContainText('Novembre a coûté 48 € de plus.')
   await page.getByRole('button', { name: 'Prendre sur le coussin' }).click()
   await page.getByRole('button', { name: 'C’est noté' }).click()
-  await expect(bulle(page)).toContainText('Novembre est rangé !')
+  await expect(bulle(page)).toHaveText('Novembre est rangé ! Les 48 € ont été pris sur le coussin.')
   await enRepos(page)
   await sansViolation(page)
 

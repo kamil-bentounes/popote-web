@@ -158,7 +158,8 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
               : { ...open, version: open.version + 1, state: 'to_decide', proposal_id: null, proposer: null, last_refusal: { choice: 'cushion', by: SAM_PERSON } },
         }
       } else if (api.point && decision && decision.proposal_id === params.id) {
-        api.point = { ...api.point, version: api.point.version + 1, decision: { ...decision, proposal_state: answer === 'accept' ? 'accepted' : 'refused' } }
+        api.point = { ...api.point, version: api.point.version + 1, decision: { ...decision, proposal_state: answer === 'accept' ? 'accepted' : 'refused', effective_month: answer === 'accept' ? '2027-01' : null },
+        }
       }
       return HttpResponse.json({ state: answer === 'accept' ? 'accepted' : 'refused' }, { status: 201 })
     }),
@@ -358,7 +359,7 @@ describe('le point du mois', () => {
       expect(choicePhrase()).toBe('Sur le coussin. Aucun virement ne change.')
       expect(plain(bottom().textContent)).toBe('C’est noté')
       await user.click(bottom())
-      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Le virement de janvier sera prêt le 29.'))
+      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Les 48 € ont été pris sur le coussin.'))
       expect(api.sent).toEqual([
         { method: 'PUT', path: '/budget/reviews/2026-11/decision', ifMatch: '"v3"', key: KEY, body: { choice: 'cover_from_cushion' } },
         { method: 'POST', path: '/budget/reviews/2026-11/validations', ifMatch: '"v4"', key: KEY, body: null },
@@ -433,8 +434,19 @@ describe('le point du mois', () => {
         }),
       })
       await user.click(screen.getByRole('button', { name: 'D’accord' }))
-      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Le virement de janvier sera prêt le 29.'))
+      await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Les 48 € de plus s’ajoutent au virement de janvier.'))
       expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${PROPOSAL_ID}/answers`, ifMatch: null, key: KEY, body: { answer: 'accept' } }])
+    })
+
+    it('rouvert, le mois réglé sur le coussin le rappelle, même décidé par Léa', async () => {
+      await opens({
+        point: shortfallReview({
+          state: 'done',
+          version: 5,
+          decision: { amount: euros(4_800), choice: 'cover_from_cushion', decided_by: LEA_PERSON, proposal_id: null, proposal_state: null, effective_month: null },
+        }),
+      })
+      expect(bubbleText()).toBe('Novembre est rangé ! Les 48 € ont été pris sur le coussin.')
     })
   })
 
