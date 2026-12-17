@@ -10,7 +10,7 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 |---|---|---|---|
 | `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test` (sur une PR ordinaire, les tests liés aux fichiers changés), build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
 | `secrets` | oui | oui | gitleaks |
-| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation, et pour l'iPhone sur toute PR ordinaire |
+| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation, et, pour le PC et l'iPhone, sur toute PR ordinaire |
 | `banc` | sauté | oui | réussit si les quatre parts ont réussi |
 | `contrat-amont` | sauté | oui | rupture du contrat de `popote-api` (`docs/contrat.md`) ; avertissement sur une PR, rouge sur `main` |
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
@@ -112,7 +112,10 @@ lance `scripts/selection-du-banc.mjs` sur `git diff HEAD^1 HEAD` (la PR fusionn�
 
 - **Vitest** : `vitest run --changed HEAD^1`, les tests qui importent un fichier changé, même de loin (le graphe des modules de Vite),
   et les tests changés eux-mêmes ; s'il n'y en a aucun, l'étape réussit (`--passWithNoTests`).
-- **Banc** : le téléphone et le PC (Chromium) jouent en entier ; les deux parts de l'iPhone (WebKit) réussissent sans rien jouer.
+- **Banc** : le téléphone (Chromium) joue en entier ; les parts du PC (Chromium) et de l'iPhone (WebKit) réussissent sans rien jouer
+  (17/12/2026 : le PC rejoint l'iPhone, décision de Kamil du 16/12/2026). Les trois projets jouent les mêmes fichiers d'essais, à
+  des tailles d'écran et des moteurs différents : une PR ordinaire voit ce qu'elle casse sous la taille d'un téléphone, le PC et
+  l'iPhone se jouent avant `main`, sur le train.
 - **Suite complète**, dans le doute : un changement sous `.github/`, `contrat/`, de `package.json`, du fichier de verrouillage, de
   `vite.config.ts` (la configuration de Vitest), de `playwright.config.ts`, d'un `tsconfig*.json`, de `src/test/setup.ts` ou du script
   de choix lui-même.
@@ -131,8 +134,21 @@ PR fusionnée seule, hors train, n'a joué que sa sélection ; le run de `main` 
 | les autres (sans `deploie-essai`, sur `main` seulement) | 0,8 | 1,0 |
 | run (avant : somme des médianes) | **58,3** | **32,9** |
 
-Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris. Ce qui reste
-d'une PR ordinaire, c'est surtout le banc sous Chromium (25 minutes-jobs), que la décision garde.
+Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris.
+
+**Le téléphone seul** (17/12/2026). Même mesure, même fichier changé (PR d'essai #999, empilée sur #998, un commentaire dans
+`src/shopping/details.ts`) : seule la part du téléphone joue ; celles du PC et de l'iPhone réussissent après « Choisir ».
+
+| Minutes-jobs, PR ordinaire prête | Avant (#962, PC et téléphone) | Après (#999, téléphone seul) |
+|---|---|---|
+| `front` | 6,6 | 6,5 |
+| parts du banc (téléphone, PC, iPhone 1/2, iPhone 2/2) | 12,3 ; 12,8 ; 0,1 ; 0,1 | 14,6 ; 0,3 ; 0,2 ; 0,1 |
+| les autres | 1,0 | 0,7 |
+| run | **32,9** | **22,4** |
+
+Par rapport à l'origine (58,3 avant le choix des essais liés) : de 58,3 à 22,4 minutes-jobs, ÷2,6. La durée de la part du téléphone
+varie d'un runner à l'autre (12,3 min en médiane, 14,6 min ici) : sur un seul run, l'écart se mêle au bruit. Ce qui reste d'une PR
+ordinaire est le banc sous Chromium au format téléphone (14 minutes-jobs), que la décision garde.
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 

@@ -85,10 +85,24 @@ describe('TalkBar', () => {
     expect(microphone()).toHaveFocus()
   })
 
-  it('Popote au repos, vue par le mode vocal : le micro s’éteint, et le focus revient à la barre', async () => {
+  it('Popote au repos dès l’arrivée : le micro de la barre est éteint sans qu’aucun écran n’ait lu la limite', async () => {
     resting()
+    renderBar()
+    await waitFor(() => expect(microphone()).toBeDisabled())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('Popote qui se met au repos, vue par le mode vocal : le micro s’éteint, et le focus revient à la barre', async () => {
+    let reads = 0
+    server.use(
+      http.get(`${API}/assistant/limite`, () => {
+        reads += 1
+        return HttpResponse.json(reads === 1 ? AVAILABLE : { ...AVAILABLE, available: false, mode: 'rest' })
+      }),
+    )
     const user = userEvent.setup()
     renderBar()
+    await waitFor(() => expect(reads).toBe(1))
     await user.click(microphone())
     const voice = await screen.findByRole('dialog', { name: texts.voice.name })
     await within(voice).findByText(texts.popote.resting.title)

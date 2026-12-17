@@ -357,18 +357,22 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(button('Une part de plus')).toBeDisabled()
   })
 
-  it('une recette pour plus de vingt parts se montre telle qu’écrite, mais ne propose au menu que vingt parts ; − part de vingt', async () => {
+  // La fiche dit ce qui part au menu : la recette écrite pour trente parts n'est jamais montrée telle quelle.
+  it('une recette pour plus de vingt parts s’ouvre aux vingt parts qu’un menu prend, et dit pour combien elle est écrite ; − part de vingt', async () => {
     const { reads } = fakeApi({ ...BASQUAISE, recipe_servings: 30, servings: 30 })
-    const { user } = await opens()
-    expect(read(summary()[2]!)).toBe('pour 30 parts')
+    const { user, routeur } = await opens()
+    expect(read(summary()[2]!)).toBe('pour 20 parts')
+    expect(reads).toEqual([null, '20'])
+    expect(routeur.state.location.search).toEqual({ servings: 20 })
+    expect(routeur.history.length).toBe(1)
     expect(button('Ajouter\u202f: 20 parts')).toBeInTheDocument()
-    expect(screen.getByText('Un menu en prend 20 au plus.')).toBeInTheDocument()
+    expect(screen.getByText('Écrite pour 30 parts\u202f; un menu en prend 20 au plus.', { normalizer: (text) => text })).toBeInTheDocument()
     expect(button('Une part de plus')).toBeDisabled()
 
     await user.click(button('Une part de moins'))
-    await waitFor(() => expect(reads).toEqual([null, '19']))
+    await waitFor(() => expect(reads).toEqual([null, '20', '19']))
     expect(await screen.findByRole('button', { name: 'Ajouter\u202f: 19 parts' })).toBeInTheDocument()
-    expect(screen.queryByText('Un menu en prend 20 au plus.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/un menu en prend 20 au plus/)).not.toBeInTheDocument()
   })
 
   it('une adresse avec des parts, pour une recette qui n’en écrit plus, montre la fiche telle qu’elle est', async () => {

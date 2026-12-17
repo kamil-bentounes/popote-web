@@ -57,6 +57,8 @@ tient alors à la relecture.
 - **Les tests se jouent sur un téléphone** (390 px, `src/test/setup.ts`) : la fenêtre de 1024 px de happy-dom serait déjà celle du PC.
   Un écran qui change de structure sur PC (`useWideScreen`) se teste en appelant `setViewport(DESKTOP)` (`src/test/viewport.ts`)
   avant de le monter ; une simple mise en page `min-[900px]:` se mesure dans Chromium, au projet `pc` du banc.
+- **Chaque serveur de test (`setupServer`) sert Popote disponible** (`GET /assistant/limite`, `src/test/setup.ts`), après ses propres
+  réponses : la barre de la coque lit la limite sous chaque écran. Un test de Popote au repos sert la sienne.
 - **Aucune donnée personnelle** dans les fixtures, le banc, les captures : prénom d'exemple « Léa », adresses `@exemple.fr`.
 - **Pas de barrel `index.ts`** : on importe par chemin (relecture).
 - **TypeScript strict** (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`) : garde en place, les tests sont compilés par

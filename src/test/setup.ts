@@ -2,13 +2,34 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import type { Window as HappyDomWindow } from 'happy-dom'
 import { MotionGlobalConfig } from 'motion/react'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
+import type { components } from '../api/schema'
 import { PHONE, setViewport } from './viewport'
 
 // happy-dom ouvre une fenêtre de 1024 px, déjà celle du PC (`min-width: 900px`) : les tests jouent le téléphone, cible première des
 // specs, et un test du PC élargit la fenêtre le temps d'un test. Les fichiers en environnement `node` n'ont pas de fenêtre.
 const hasWindow = typeof window !== 'undefined'
 if (hasWindow) setViewport(PHONE)
+
+// La barre de la coque lit la limite de Popote sous chaque écran (`usePopoteResting`) : chaque serveur de test la sert « disponible »
+// après ses propres réponses, qui l'emportent. Un test de Popote au repos sert la sienne.
+vi.mock('msw/node', async (importOriginal) => {
+  const msw = await importOriginal<typeof import('msw/node')>()
+  const { http, HttpResponse } = await import('msw')
+  const available: components['schemas']['AssistantLimit'] = {
+    available: true,
+    mode: 'normal',
+    cause: null,
+    back_at: null,
+    remaining_day_pct: null,
+    remaining_month_pct: null,
+    day_back_at: null,
+    month_back_at: null,
+    warn_below_pct: null,
+  }
+  const popoteAvailable = http.get('*/api/v1/assistant/limite', () => HttpResponse.json(available))
+  return { ...msw, setupServer: (...handlers: Parameters<typeof msw.setupServer>) => msw.setupServer(...handlers, popoteAvailable) }
+})
 
 // Vitest n'expose pas `afterEach` globalement : Testing Library ne nettoie donc pas seul le document.
 afterEach(() => {
