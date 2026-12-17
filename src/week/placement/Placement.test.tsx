@@ -526,12 +526,76 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     expect(button('Congèle-les')).toBeNull()
   })
 
-  it('rien à placer : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
+  it('les parts qui ne tiendront pas se disent une fois : « Il reste » ne compte que les autres, les sorties d’abord', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          left_free: [
+            { dish: DISHES.lasagnes, state: 'taken_out', count: 1 },
+            { dish: DISHES.lasagnes, state: 'fridge', count: 3 },
+            { dish: DISHES.gratin, state: 'fridge', count: 2 },
+            { dish: DISHES.chili, state: 'freezer', count: 12 },
+          ],
+          wont_last: [
+            { dish: DISHES.lasagnes, count: 2, due_on: day(2), freezable: 'yes' },
+            { dish: DISHES.gratin, count: 2, due_on: day(3), freezable: 'yes' },
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(notes()).toEqual([
+      'Il reste 2 parts de lasagnes au frigo.',
+      'Il reste 12 parts de chili au congélateur.',
+      '2 parts de lasagnes ne tiendront pas.',
+      '2 parts de gratin ne tiendront pas.',
+    ])
+  })
+
+  it('aucun repas vide pour les parts : Popote le dit, sans prétendre remplir les soirs de l’autre', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          state: 'nothing_to_place',
+          assignments: [],
+          defaults_for: [{ person_id: LEA, first_name: 'Léa' }],
+          left_free: [{ dish: DISHES.gratin, state: 'fridge', count: 2 }],
+          wont_last: [{ dish: DISHES.gratin, count: 2, due_on: day(3), freezable: 'yes' }],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
+    expect(notes()).toEqual(['2 parts de gratin ne tiendront pas.'])
+  })
+
+  it('les soirs remplis par défaut ne se disent que pour un membre qui reçoit une part', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          assignments: [assignment(0, 'lasagnes'), assignment(1, 'gratin')],
+          defaults_for: [{ person_id: LEA, first_name: 'Léa' }],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à demain. Ça te va ?'))
+    expect(notes()).toEqual([])
+  })
+
+  it('aucun repas vide pour des parts libres : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
     const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], left_free: [{ dish: DISHES.chili, state: 'freezer', count: 12 }] })] })
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem)!)
 
-    await waitFor(() => expect(bubbleText()).toBe(texts.placement.nothing))
+    await waitFor(() => expect(bubbleText()).toBe('Je ne trouve aucun repas vide d’ici samedi.'))
     expect(notes()).toEqual(['Il reste 12 parts de chili au congélateur.'])
     expect(button(texts.placement.fits)).toBeNull()
     await user.click(button(texts.placement.understood)!)

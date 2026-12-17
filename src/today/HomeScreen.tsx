@@ -32,6 +32,7 @@ import { OtherSheet } from './OtherSheet'
 import { useChore } from './useChore'
 import { useChoreFocus } from './useChoreFocus'
 import { useEaten, type Eaten, type EatenStep } from './useEaten'
+import { usePopoteResting } from './usePopoteView'
 import { WorldsView } from './Worlds'
 
 // Le soleil n'a que deux teintes : la couleur 1 garde le jaune, la 2 prend le rose (captures 08 et 34), les suivantes alternent. L'avatar,
@@ -117,6 +118,7 @@ export function HomeScreen() {
   const second = isSecondColor(state)
   const eaten = useEaten(state)
   const chores = useChore()
+  const resting = usePopoteResting()
   const column = useRef<HTMLDivElement>(null)
   const action = useRef<HTMLButtonElement>(null)
   const cancelLink = useRef<HTMLButtonElement>(null)
@@ -159,7 +161,7 @@ export function HomeScreen() {
       ? offerPhrase(state.journey)
       : eatenSpeaks
         ? bubblePhrase(state, eaten)
-        : (gesturePhrase(gesture, state.day) ?? choreSaid(state, chores, arrived) ?? greetingPhrase(state)))
+        : (gesturePhrase(gesture, state.day) ?? choreSaid(state, chores, arrived, resting) ?? greetingPhrase(state)))
 
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const celebrate = (picture: HTMLElement) => {

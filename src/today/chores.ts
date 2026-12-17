@@ -47,17 +47,20 @@ export function resolvedPhrase(chore: ResolvableChore, count: number, today: str
   return chore.kind === 'discard' ? texts.chore.discarded : texts.chore.takenOut(count, whenFor(chore.for, today))
 }
 
-/** L'invitation à cuisiner : seulement quand la tuile Cuisiner est mise en avant, c'est-à-dire plus rien de prévu et aucune session. */
-export function invitationPhrase(kitchen: Today['worlds']['kitchen'], today: string): Phrase | null {
+/**
+ * L'invitation à cuisiner : seulement quand la tuile Cuisiner est mise en avant, c'est-à-dire plus rien de prévu et aucune session.
+ * `resting` : Popote se repose, on ne peut plus le lui dire.
+ */
+export function invitationPhrase(kitchen: Today['worlds']['kitchen'], today: string, resting: boolean): Phrase | null {
   if (kitchen.state !== 'new_session' || !kitchen.highlight) return null
-  return texts.chore.invitation(cookingDayIn(kitchen.suggested_day, today))
+  return texts.chore.invitation(cookingDayIn(kitchen.suggested_day, today), resting)
 }
 
 /**
  * Ce que dit la bulle quand la chose à faire a la parole : l'écriture en cours, sinon la chose que montre P1, sinon l'invitation à
- * cuisiner ; `null` laisse la salutation. `arrived` : la salutation a eu ses 1,5 s.
+ * cuisiner ; `null` laisse la salutation. `arrived` : la salutation a eu ses 1,5 s ; `resting` : Popote se repose.
  */
-export function choreSaid(state: Today, chores: Chores, arrived: boolean): Phrase | null {
+export function choreSaid(state: Today, chores: Chores, arrived: boolean, resting: boolean): Phrase | null {
   const { step, chore: touched } = chores
   if (step !== null && touched !== null) {
     switch (step.name) {
@@ -82,7 +85,7 @@ export function choreSaid(state: Today, chores: Chores, arrived: boolean): Phras
     }
   }
   if (!arrived) return null
-  return state.chore === null ? invitationPhrase(state.worlds.kitchen, state.day) : chorePhrase(state.chore, state.day)
+  return state.chore === null ? invitationPhrase(state.worlds.kitchen, state.day, resting) : chorePhrase(state.chore, state.day)
 }
 
 export const choreMood = (step: ChoreStep | null): EtatMarmite =>
