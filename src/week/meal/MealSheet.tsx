@@ -100,7 +100,7 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   return (
     <Panel change={change}>
       <p className="bloc flex min-h-14 flex-col justify-center px-4 py-2">
-        <span className="font-extrabold">{entry.text}</span>
+        <span className="font-extrabold wrap-break-word hyphens-auto">{entry.text}</span>
         {entry.details.length > 0 && <span className="text-note text-gris">{entry.details.join(' · ')}</span>}
       </p>
       {choosesFor && (
