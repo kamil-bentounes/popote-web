@@ -3,7 +3,7 @@ import { CLE_DU_VERDICT, verdictDuLienOptions } from '../api/ressources/lien-d-i
 import { jetonDInvitation, retiensLeJeton } from '../entrer/jeton-d-invitation'
 import { PageInvitation } from '../entrer/PageInvitation'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { sessionOuverte } from '../etats/session-vue'
+import { moiDeLaSession } from '../etats/session-vue'
 import { navigation } from '../textes/navigation'
 
 /**
@@ -21,14 +21,14 @@ export const Route = createFileRoute('/invitation')({
   },
   loader: async ({ context }) => {
     const jeton = jetonDInvitation()
-    const [verdict, avecUnCompte] = await Promise.all([
+    const [verdict, moi] = await Promise.all([
       jeton === undefined ? ({ issue: 'morte' } as const) : context.queryClient.ensureQueryData(verdictDuLienOptions(jeton)),
-      sessionOuverte(context.queryClient),
+      moiDeLaSession(context.queryClient),
     ])
-    // Une session ouverte devant un lien mort (le retour depuis la bienvenue, l'adresse tapée) n'a plus rien à faire ici : elle rentre
-    // dans l'appli. Devant un lien valable, c'est un compte qui rejoint avec le sien.
-    if (avecUnCompte && verdict.issue === 'morte') throw redirect({ to: '/', replace: true })
-    return { verdict, avecUnCompte }
+    // Un membre d'un foyer devant un lien mort (le retour depuis la bienvenue, l'adresse tapée) n'a plus rien à faire ici : il rentre
+    // dans l'appli. Sans foyer, l'invitation reste son chemin vers un foyer, et le lien mort se dit.
+    if (moi?.household && verdict.issue === 'morte') throw redirect({ to: '/', replace: true })
+    return { verdict, avecUnCompte: moi !== null }
   },
   component: PageDeLInvitation,
   head: () => ({ meta: [{ title: navigation.titreRejoindre }] }),

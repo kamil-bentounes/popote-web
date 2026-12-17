@@ -487,6 +487,15 @@ describe('une session ouverte sur cet appareil', () => {
     expect(routeur.state.location.href).toBe('/')
   })
 
+  it('un compte sans foyer devant un lien mort : il le lit, l’invitation est son chemin vers un foyer', async () => {
+    const releve = apiDuLien()
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json({ ...LEA, household: null })))
+    const { routeur } = monte('/invitation')
+    expect(await screen.findByRole('heading', { name: textes.lienMortTitre, level: 1 })).toBeInTheDocument()
+    expect(routeur.state.location.href).toBe('/invitation')
+    expect(releve.inspections).toEqual([])
+  })
+
   it('fermée depuis (401) : le lien mort se dit, comme sans session', async () => {
     serveur.use(http.get(`${API}/me`, () => refuse(401, 'session_fermee')))
     monte('/invitation')

@@ -3,6 +3,7 @@ import { lit, litVide } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import { optionsEcriture } from '../reprises'
+import type { components } from '../schema'
 
 /**
  * La personne connectée. Une ressource = un fichier : ses clés, ses options et ses hooks sont ici, et la clé est précise
@@ -11,6 +12,8 @@ import { optionsEcriture } from '../reprises'
  * rappeler l'API une `moi` déjà en cache, périmée ou non, jusqu'à sa collecte (5 minutes après la dernière lecture) : seule
  * une 401 vue par ailleurs, ou la déconnexion, doit vider cette clé (F21, parcours « Entrer »).
  */
+export type Moi = components['schemas']['Moi']
+
 export const moiOptions = queryOptions({
   queryKey: ['moi'],
   queryFn: ({ signal }) => lit(client.GET('/api/v1/me', { signal })),

@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { sessionOuverte } from '../etats/session-vue'
+import { moiDeLaSession } from '../etats/session-vue'
 import { Porte } from '../entrer/Porte'
 import { navigation } from '../textes/navigation'
 
@@ -10,7 +10,7 @@ export const Route = createFileRoute('/entrer/')({
   // allait. Tout échec de la relecture montre la porte : on y entre sans l'API. Une API endormie fait attendre, comme devant la garde
   // des écrans, et l'écran de réveil le dit.
   beforeLoad: async ({ context, search }) => {
-    if (await sessionOuverte(context.queryClient)) throw redirect({ href: search.retour ?? '/', replace: true })
+    if ((await moiDeLaSession(context.queryClient)) !== null) throw redirect({ href: search.retour ?? '/', replace: true })
   },
   component: PorteDeLaRoute,
   head: () => ({ meta: [{ title: navigation.titrePorte }] }),
