@@ -1141,7 +1141,7 @@ export interface paths {
         get?: never;
         /**
          * Décider du manque : « Verser plus » ou « Prendre sur le coussin »
-         * @description `cover_from_cushion` : seulement si le coussin couvre le manque (`409 coussin_insuffisant`) ; aucun virement ne change, le coussin se tire à la validation. `pay_more` : ouvre une proposition que l'autre accepte ou refuse (`/budget/proposals/{id}/answers`) ; acceptée, la part de chacun s'ajoute au premier virement pas encore préparé ; d'ici là rien ne bouge (`409 proposition_en_cours` si une autre proposition attend). Changer de décision ferme la hausse proposée ; une hausse déjà dans un virement préparé ne change plus (`409 decision_engagee`). `409 pas_de_manque`, `409 point_valide`. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Redemander la décision en place ne change rien.
+         * @description `cover_from_cushion` : seulement si le coussin couvre le manque (`409 coussin_insuffisant`) ; aucun virement ne change, le coussin se tire à la validation. `pay_more` : ouvre une proposition que l'autre accepte ou refuse (`/budget/proposals/{id}/answers`) ; acceptée, la part de chacun s'ajoute au premier virement pas encore préparé ; d'ici là rien ne bouge (`409 proposition_en_cours` si une autre proposition attend). Changer de décision ferme la hausse proposée ; une hausse déjà dans un virement préparé ne change plus (`409 decision_engagee`). `409 pas_de_manque`, `409 point_valide` ; un virement du mois pas arrivé : `409 virement_manquant`, le point attend. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Redemander la décision en place ne change rien.
          */
         put: operations["update_budget_review_decision"];
         post?: never;
@@ -1162,7 +1162,7 @@ export interface paths {
         put?: never;
         /**
          * Valider le point
-         * @description Par l'un des deux, sans attendre l'accord sur « Verser plus ». La décision se fige, jamais les montants, avec la date des chiffres ; « Prendre sur le coussin » le tire alors, une fois (`409 coussin_insuffisant` s'il a baissé depuis). Une décision prise sur d'autres chiffres se reprend d'abord (`409 decision_perimee`) ; un manque disparu la fait tomber. Un point sans décision se valide : le manque reste affiché. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Rejouée sur un point validé : `200`.
+         * @description Par l'un des deux, sans attendre l'accord sur « Verser plus ». La décision se fige, jamais les montants, avec la date des chiffres ; « Prendre sur le coussin » le tire alors, une fois (`409 coussin_insuffisant` s'il a baissé depuis). Une décision prise sur d'autres chiffres se reprend d'abord (`409 decision_perimee`) ; un manque disparu la fait tomber. Un point sans décision se valide : le manque reste affiché. Tant qu'un virement du mois n'est pas arrivé, le point attend (`409 virement_manquant`) : son reste ne compte que l'argent arrivé. `If-Match: "v<version>"` ; version périmée : `412` avec le point à jour. Rejouée sur un point validé : `200`.
          */
         post: operations["create_budget_review_validation"];
         delete?: never;
@@ -1466,7 +1466,7 @@ export interface paths {
         put?: never;
         /**
          * « Le four est libre »
-         * @description Rend à la cuisine un appareil pris (`POST …/appliance-outages`) : le plan peut de nouveau l'utiliser, et se refait. Un appareil déjà là rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas, ou éteint au plan ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         * @description Rend à la cuisine un appareil pris (`POST …/appliance-outages`) : le plan peut de nouveau l'utiliser, et se refait ; une étape qui se fait seule et n'attendait plus que lui part, avec son minuteur. Un appareil déjà là rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas, ou éteint au plan ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_appliance_return"];
         delete?: never;
@@ -2697,7 +2697,7 @@ export interface paths {
         get?: never;
         /**
          * Choisir la couleur d'un membre du foyer
-         * @description Chaque membre choisit la sienne ou celle de l'autre, de 1 à 6, sans `If-Match`. Une couleur déjà à l'autre : `409 couleur_prise` avec la grille du foyer dans `colors`, rien n'est écrit (pas d'échange). Reprendre la même couleur ne change rien. Un identifiant inconnu et celui d'un autre foyer rendent le même `404 membre_introuvable`. Rend la grille et le correctif des réglages.
+         * @description Chaque membre choisit la sienne ou celle de l'autre, de 1 à 6, sans `If-Match`. Une couleur déjà à l'autre : `409 couleur_prise` avec la grille du foyer dans `colors`, rien n'est écrit (pas d'échange). Avec `expected_color_slot`, la couleur lue : si elle a changé depuis, `409 couleur_changee` avec la grille, rien n'est écrit. Reprendre la même couleur ne change rien, même lue avant. Un identifiant inconnu et celui d'un autre foyer rendent le même `404 membre_introuvable`. Rend la grille et le correctif des réglages.
          */
         put: operations["set_household_member_color"];
         post?: never;
@@ -2818,7 +2818,7 @@ export interface paths {
         put?: never;
         /**
          * Lire un lien d'invitation
-         * @description Dit si le lien est valide, les deux prénoms et si l'invité devra taper un code (`needs_mail_code`) ; note la première ouverture. Jamais d'adresse. Un jeton inconnu ou mal formé rend le même `404`. Un lien échu depuis moins de sept jours rend `410 invitation_expiree` avec `host_first_name`. Sans `Idempotency-Key` (route publique).
+         * @description Dit si le lien est valide, les deux prénoms, la couleur de l'hôte et si l'invité devra taper un code (`needs_mail_code`) ; note la première ouverture. Jamais d'adresse. Un jeton inconnu ou mal formé rend le même `404`. Un lien échu depuis moins de sept jours rend `410 invitation_expiree` avec `host_first_name`. Sans `Idempotency-Key` (route publique).
          */
         post: operations["inspect_invitation"];
         delete?: never;
@@ -7579,10 +7579,17 @@ export interface components {
              * @description La couleur, de 1 à 6.
              */
             color_slot: number;
+            /**
+             * Expected Color Slot
+             * @description La couleur du membre que l'écran a lue : si elle a changé depuis, rien n'est écrit.
+             */
+            expected_color_slot?: number | null;
         };
         /**
          * ColorTaken
-         * @description Le `409 couleur_prise` : l'autre membre a cette couleur ; la grille du foyer est dans `colors`.
+         * @description Le `409` d'une couleur, avec la grille du foyer dans `colors`.
+         *
+         *     `couleur_prise` : l'autre membre l'a ; `couleur_changee` : la couleur lue a changé depuis.
          */
         ColorTaken: {
             /**
@@ -9260,6 +9267,11 @@ export interface components {
              */
             checks: components["schemas"]["CheckCode"][];
             /**
+             * Hands Minutes
+             * @description Une étape sans toi : les gestes écrits avant son attente (`minutes`). Nulle sans gestes.
+             */
+            hands_minutes: number | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -9746,6 +9758,11 @@ export interface components {
              */
             double_payments: components["schemas"]["DoublePaiement"][];
             fixed: components["schemas"]["ChargesFixes"];
+            /**
+             * Late Transfers
+             * @description Les virements des mois passés pas arrivés (`late`, `partly_received` et, avec la banque, `announced` ; sans banque, l'annonce tient lieu de reçu), du plus ancien mois au plus récent, le mien d'abord : ils restent dus et ne s'ajoutent pas au virement suivant.
+             */
+            late_transfers: components["schemas"]["Virement"][];
             leftover: components["schemas"]["Reste"];
             /**
              * Month
@@ -11617,6 +11634,11 @@ export interface components {
              * @description Échéance du lien.
              */
             expires_at: string;
+            /**
+             * Host Color Slot
+             * @description La couleur de qui invite, de 1 à 6 ; `null` sans hôte (compte effacé).
+             */
+            host_color_slot: number | null;
             /**
              * Host First Name
              * @description Le prénom de qui invite, ou `null`.
@@ -14248,6 +14270,11 @@ export interface components {
              */
             display_name: string | null;
             /**
+             * Name
+             * @description Le prénom d'un cuisinier sans compte, pour tout le foyer ; nul pour un membre.
+             */
+            name: string | null;
+            /**
              * Person Id
              * @description Le membre ; nul pour un cuisinier sans compte.
              */
@@ -15467,6 +15494,11 @@ export interface components {
             fixed: components["schemas"]["ChargesFixesDuPoint"];
             leftover: components["schemas"]["Montant"];
             /**
+             * Missing Transfers
+             * @description Les virements du mois pas arrivés (sans banque : ni arrivés ni annoncés), le mien d'abord. Tant qu'il en manque un, le point attend : il ne se décide ni ne se valide (`409 virement_manquant`).
+             */
+            missing_transfers: components["schemas"]["VirementQuiManque"][];
+            /**
              * Month
              * @description Un mois civil, `YYYY-MM`.
              */
@@ -15758,10 +15790,17 @@ export interface components {
              * Format: uuid
              */
             charge_id: string;
+            /**
+             * Due Month
+             * @description Le mois de la prochaine échéance d'un poste qui ne tombe pas chaque mois ; nul sinon.
+             */
+            due_month: string | null;
             /** Label */
             label: string;
             over_by: components["schemas"]["Montant"] | null;
+            /** @description L'enveloppe : la mensualité ; pour un poste qui ne tombe pas chaque mois, ce que le joint a réuni pour lui depuis l'échéance d'avant, et son montant entier le mois de l'échéance. */
             planned: components["schemas"]["Montant"];
+            /** @description Ce mois-ci ; pour un poste qui ne tombe pas chaque mois, depuis l'échéance d'avant. */
             spent: components["schemas"]["Montant"];
         };
         /** PosteDuPoint */
@@ -15771,6 +15810,11 @@ export interface components {
              * Format: uuid
              */
             charge_id: string;
+            /**
+             * Due Month
+             * @description Pour un poste qui ne tombe pas chaque mois, sa prochaine échéance. Avant ce mois-là, sa mensualité est mise de côté (prévu et dépensé valent la mensualité) ; ce mois-là, le prévu est le montant entier et le dépensé tout ce qui en est sorti depuis l'échéance d'avant. Nul sinon.
+             */
+            due_month: string | null;
             /** @description Dépensé moins prévu : positif, le poste a dépassé. */
             gap: components["schemas"]["Montant"];
             /** Label */
@@ -17045,7 +17089,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /**
          * QuantityAnswer
@@ -17824,6 +17868,11 @@ export interface components {
             /** Appliance Type */
             appliance_type: ("four" | "plaques") | null;
             /**
+             * Hands Minutes
+             * @description Une étape sans toi : les gestes faits avant son attente (`minutes`), à l'échelle des parts choisies. Nulle sans gestes.
+             */
+            hands_minutes: number | null;
+            /**
              * Learned From
              * @description Durée apprise par le foyer (`time_origin = learned`) : le nombre de mesures retenues.
              */
@@ -17852,7 +17901,7 @@ export interface components {
         RecipeTimes: {
             /**
              * For You
-             * @description Tes gestes et ce qui est à surveiller, en minutes.
+             * @description Tes gestes et ce qui est à surveiller, gestes d'une étape sans toi compris, en minutes.
              */
             for_you: number | null;
             /**
@@ -17907,6 +17956,12 @@ export interface components {
              * @enum {string}
              */
             choice: "take" | "cushion" | "deduct";
+            /**
+             * Id
+             * Format: uuid
+             * @description La proposition refusée : celle que la bulle de son auteur désigne (`proposal_refused`) tant qu'il ne l'a pas lue.
+             */
+            id: string;
         };
         /** ReglageDemande */
         ReglageDemande: {
@@ -19042,7 +19097,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /** SessionOuverte */
         SessionOuverte: {
@@ -19609,7 +19664,7 @@ export interface components {
             taken: components["schemas"]["Quantity-Output"][] | null;
             /**
              * To Buy
-             * @description Ce qui reste à acheter, en g, cl puis pièces ; vide : rien.
+             * @description Ce qui reste à acheter, en g, cl, pièces puis contenants ; vide : rien.
              */
             to_buy: components["schemas"]["Quantity-Output"][];
             /**
@@ -20669,7 +20724,7 @@ export interface components {
         TakenChange: {
             /**
              * Taken
-             * @description Ce que la personne a pris, tel qu'elle l'avait sous les yeux : une ou deux quantités d'unités distinctes (« Courgettes 300 g + 2 »), au plus 100 000 g, 10 000 cl, 1 000 pièces ; vide pour une ligne qui ne dit pas combien acheter. Pour une ligne `partly`, le reste `to_buy`.
+             * @description Ce que la personne a pris, tel qu'elle l'avait sous les yeux : une ou deux quantités d'unités distinctes (« Courgettes 300 g + 2 »), au plus 100 000 g, 10 000 cl, 1 000 pièces ou contenants ; vide pour une ligne qui ne dit pas combien acheter. Pour une ligne `partly`, le reste `to_buy`.
              */
             taken: components["schemas"]["TakenQuantity"][];
         };
@@ -20700,7 +20755,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "g" | "cl" | "piece";
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
         };
         /** TaskSetting */
         TaskSetting: {
@@ -21648,6 +21703,12 @@ export interface components {
              * Format: uuid
              */
             seat_id: string;
+        };
+        /** VirementQuiManque */
+        VirementQuiManque: {
+            /** @description Ce qui manque du virement : son montant moins ce qui en est reçu. */
+            amount: components["schemas"]["Montant"];
+            person: components["schemas"]["PersonneNommee"];
         };
         /** VirementRange */
         VirementRange: {
@@ -44635,7 +44696,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description La couleur est à l'autre membre (`colors`). */
+            /** @description La couleur est à l'autre membre, ou a changé depuis sa lecture (`colors`). */
             409: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
