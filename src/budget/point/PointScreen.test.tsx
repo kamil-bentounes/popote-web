@@ -393,6 +393,24 @@ describe('le point du mois', () => {
       expect(screen.queryByRole('button', { name: /Choisis|C’est noté/ })).toBeNull()
     })
 
+    it('Léa a validé le point entre-temps (409) : la ligne dit qu’elle a rangé novembre, et le focus va à la bulle relue', async () => {
+      const { api, user } = await opens({ point: shortfallReview() })
+      api.point = shortfallReview({
+        state: 'done',
+        version: 5,
+        validated_at: '2026-12-01T08:00:00Z',
+        validated_by: LEA_PERSON,
+        decision: { amount: euros(4_800), choice: 'cover_from_cushion', decided_by: LEA_PERSON, proposal_id: null, proposal_state: null },
+      })
+      await user.click(choice('Verser plus'))
+      await user.click(bottom())
+      await waitFor(() => expect(writeLine()).toBe('Léa a déjà rangé novembre.'))
+      expect(bubbleText()).toMatch(/^Novembre est rangé !/)
+      expect(document.activeElement).toBe(bubbleRegion())
+      expect(api.sent).toHaveLength(1)
+      expect(choices()).toBeNull()
+    })
+
     it('Sam lit le refus de Léa pour « Verser plus »', async () => {
       await opens({
         point: shortfallReview({

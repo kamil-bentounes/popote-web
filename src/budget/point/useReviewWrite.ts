@@ -7,6 +7,9 @@ import { budgetOptions } from '../../api/ressources/budget'
 import { fetchFreshLeftover, leftoverOptions, postLeftoverProposal, type CurrentLeftover, type LeftoverAnswer, type LeftoverQuestion } from '../../api/ressources/budget-leftover'
 import { fetchFreshReview, postValidation, putDecision, reviewOptions, type MonthReview, type ShortfallChoice } from '../../api/ressources/budget-point'
 import { useEnLigne } from '../../etats/reseau'
+import { point as texts } from '../../textes/budget-point'
+import { formatMonth } from '../calendar'
+import { nameOf } from '../phrases'
 import { isWaiting } from './phrases'
 
 /**
@@ -23,8 +26,10 @@ type ReviewSend =
   | { kind: 'propose'; question: Pick<LeftoverQuestion, 'id' | 'version'>; answer: LeftoverAnswer; key: CleIdempotence }
 
 export interface ReviewWriteFailure {
-  status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'final'
+  status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'final' | 'taken'
   send: ReviewSend
+  /** `taken` : qui a validé le point avant cet envoi. */
+  said?: string
 }
 
 // `412` : le point ou la question a changé depuis sa lecture (l'autre a décidé, proposé, validé) ; ils sont relus, rien n'est noté.
@@ -37,7 +42,8 @@ const settled = (review: MonthReview, leftover: CurrentLeftover | undefined) =>
 /**
  * Le bouton du bas du point (spec du monde Budget, § 10). Rien n'est montré avant l'API : le point ou le reste qu'elle rend
  * remplace celui de l'écran, puis l'état du budget est relu (ses virements ne changent qu'avec l'accord de l'autre, et c'est l'API
- * qui le dit). `onDone` reçoit vrai quand le mois est rangé, sans rien qui attende.
+ * qui le dit). `onDone` reçoit vrai quand le mois est rangé, sans rien qui attende ; faux aussi quand un autre geste l'a validé
+ * avant cet envoi : rien n'est noté, il n'y a rien à fêter.
  */
 export function useReviewWrite(onDone: (monthSettled: boolean) => void) {
   const queryClient = useQueryClient()
@@ -63,6 +69,17 @@ export function useReviewWrite(onDone: (monthSettled: boolean) => void) {
     setFailure(null)
     rereadBudget()
     onDone(false)
+  }
+
+  /** Un refus final peut venir d'un point validé entre-temps, par l'autre ou ailleurs : la ligne dit par qui, la bulle relue le montre. */
+  const validatedMeanwhile = async (send: Extract<ReviewSend, { kind: 'validate' }>) => {
+    const review = await fetchFreshReview(queryClient, send.review.month).catch(() => undefined)
+    if (review?.state !== 'done' || review.validated_by === null) return false
+    const month = formatMonth(review.month)
+    setFailure({ status: 'taken', send, said: review.validated_by.is_me ? texts.settledByMe(month) : texts.settledBy(nameOf(review.validated_by), month) })
+    rereadBudget()
+    onDone(false)
+    return true
   }
 
   /** Sans réponse de l'API : la relecture dit si l'envoi est passé. Une proposition de l'autre, entre-temps, ne compte pas. */
@@ -97,6 +114,7 @@ export function useReviewWrite(onDone: (monthSettled: boolean) => void) {
     onError: async (error, send) => {
       if (error instanceof ErreurReseau) return check(send)
       const final = error instanceof ErreurApi && FINAL.has(error.status)
+      if (final && send.kind === 'validate' && (await validatedMeanwhile(send))) return
       setFailure({ status: final ? 'final' : 'refused', send })
       if (final) await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     },
