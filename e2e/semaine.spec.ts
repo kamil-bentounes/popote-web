@@ -18,23 +18,30 @@ async function tropPetits(page: Page) {
 }
 
 
-/** Les mots des cartes de repas coupés d'une ligne à l'autre : chaque mot doit tenir sur une seule ligne. */
-const motsCoupes = (page: Page) =>
+/**
+ * Les mots des cartes de repas coupés d'une ligne à l'autre, chacun avec la césure de son élément (`auto` : le navigateur ne dit pas où il pose
+ * un trait d'union, un mot coupé là où elle est permise l'a reçu).
+ */
+const coupures = (page: Page) =>
   page.getByRole('region', { name: 'Les repas' }).evaluate((liste) => {
-    const coupes: string[] = []
+    const coupes: { mot: string; cesure: string }[] = []
     const marcheur = document.createTreeWalker(liste, NodeFilter.SHOW_TEXT)
     for (let noeud = marcheur.nextNode(); noeud !== null; noeud = marcheur.nextNode()) {
-      if (noeud.parentElement?.closest('[aria-hidden="true"]') === null) continue
+      const parent = noeud.parentElement
+      if (parent === null || parent.closest('[aria-hidden="true"]') === null) continue
       for (const mot of (noeud.textContent ?? '').matchAll(/\S+/g)) {
         const etendue = document.createRange()
         etendue.setStart(noeud, mot.index)
         etendue.setEnd(noeud, mot.index + mot[0].length)
         const lignes = new Set([...etendue.getClientRects()].filter((boite) => boite.width > 0).map((boite) => Math.round(boite.top)))
-        if (lignes.size > 1) coupes.push(mot[0])
+        if (lignes.size > 1) coupes.push({ mot: mot[0], cesure: getComputedStyle(parent).hyphens })
       }
     }
     return coupes
   })
+
+/** Les mots des cartes de repas coupés d'une ligne à l'autre : chaque mot doit tenir sur une seule ligne. */
+const motsCoupes = async (page: Page) => (await coupures(page)).map(({ mot }) => mot)
 
 test.use({ serviceWorkers: 'block' })
 
@@ -46,7 +53,7 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
   test.skip(testInfo.project.name === 'pc', 'sur PC, la grille montre les sept jours, sans bandeau (§ 12) : voir semaine-pc.spec.ts')
   await page.goto('/semaine')
   await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Ce soir : Lasagnes.' })).toHaveText('Ce soir : Lasagnes. Et mardi midi, tu manges où ?')
+  await expect(page.getByRole('status').filter({ hasText: 'Ce soir : lasagnes.' })).toHaveText('Ce soir : lasagnes. Et mardi midi, tu manges où ?')
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 
@@ -112,6 +119,28 @@ for (const largeur of [320, 390, 1440]) {
     await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 
     expect(await motsCoupes(page)).toEqual([])
+  })
+}
+
+for (const largeur of [320, 390]) {
+  test(`à ${largeur} px, un mot plus large que sa carte ne s’y coupe qu’avec un trait d’union ; un mot qui tient sur une ligne y passe entier`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'pc', 'le trait d’union du PC se mesure dans semaine-pc.spec.ts')
+    const noms = JSON.stringify(SEMAINE).replaceAll('"Gratin"', '"Anticonstitutionnellementpoêléedelégumes"').replaceAll('"Curry"', '"Gratin dauphinois"')
+    await page.route('**/api/v1/me/week', (route) => route.fulfill({ json: JSON.parse(noms) as typeof SEMAINE }))
+    await page.setViewportSize({ width: largeur, height: 844 })
+    await page.goto('/semaine')
+    await expect(page.getByRole('region', { name: 'Les repas' })).toContainText('dauphinois')
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+
+    const coupes = await coupures(page)
+    expect(coupes.map(({ mot }) => mot)).toContain('Anticonstitutionnellementpoêléedelégumes')
+    expect(coupes.filter(({ cesure }) => cesure !== 'auto')).toEqual([])
+    // À 390 px, « dauphinois » tient sur une ligne de sa carte : il y passe entier plutôt que d'être coupé au bout de « Gratin ».
+    if (largeur === 390) expect(coupes.map(({ mot }) => mot)).not.toContain('dauphinois')
+    await expectNoHorizontalScroll(page)
   })
 }
 
