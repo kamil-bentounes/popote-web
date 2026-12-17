@@ -103,6 +103,10 @@ export function bubblePhrase(view: PointView): Phrase {
     if (question.choice === 'deduct') return texts.bubble.rule.deduct(month, amount, formatMonth(question.effective_month ?? question.deduct_month))
     return texts.bubble.rule[question.choice](month, amount)
   }
+  if (decision?.choice === 'cover_from_cushion') return texts.bubble.covered(month, formatAmount(decision.amount.amount_cents))
+  if (decision?.proposal_state === 'accepted' && decision.effective_month !== null) {
+    return texts.bubble.paidMore(month, formatAmount(decision.amount.amount_cents), formatMonth(decision.effective_month))
+  }
   // « Toujours pareil » au coussin : le reste y est allé à la validation, sans question à lire.
   if (question === null && view.rule === 'cushion' && review.leftover.amount_cents > 0) return texts.bubble.rule.cushion(month, formatAmount(review.leftover.amount_cents))
   return texts.bubble.done(month, formatMonth(nextMonth(view.nextPrepareOn.slice(0, 7))), dayOfMonth(view.nextPrepareOn))

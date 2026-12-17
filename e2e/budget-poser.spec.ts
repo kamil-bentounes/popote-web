@@ -167,7 +167,7 @@ test('« Autre » au clavier : les flèches font bouger les deux curseurs liés,
   await expect(theirs).toHaveValue('47')
   expect(await mine.evaluate((curseur) => curseur.matches(':focus-visible'))).toBe(true)
   expect(await textesSousLAnneau(mine)).toEqual([])
-  await expect(theirs).toHaveAttribute('aria-valuetext', '47 %')
+  await expect(theirs).toHaveAttribute('aria-valuetext', '47\u202f%')
   await expect(carte.getByText('Je calcule…')).toBeVisible()
   const confirm = carte.getByRole('button', { name: 'C’est bon' })
   await confirm.focus()

@@ -88,7 +88,7 @@ export const budgetSettings = {
     name: 'Partage',
     /** « Selon les revenus : Sam 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
     summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule}\u202f: ${parts.join(', ')}`),
-    part: (name: string, percent: number) => `${name} ${percent} %`,
+    part: (name: string, percent: number) => `${name} ${percent}\u202f%`,
     // Hors spec : sa propre place sans prénom.
     you: 'toi',
     failed: 'Je n’arrive pas à relire les parts.',

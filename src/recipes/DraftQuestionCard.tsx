@@ -105,7 +105,10 @@ function shape(
             label: formatQuantity(quantity, unit),
             answer: { kind: 'quantity', quantity, unit } as const,
           })),
-          { label: texts.notCounted, answer: { kind: 'not_counted' } },
+          {
+            label: question.choices.some(({ unit }) => unit === 'g') ? texts.notCountedWeighed : texts.notCounted,
+            answer: { kind: 'not_counted' },
+          },
         ],
         other: 'quantity',
       }

@@ -37,6 +37,7 @@ export function line(name: string, overrides: Partial<ShoppingLine> = {}): Shopp
     name,
     state: 'to_buy',
     to_buy: [quantity(300)],
+    needed: [quantity(300)],
     taken: null,
     at_home: [],
     at_home_unknown: false,
@@ -99,10 +100,10 @@ const summed = (taken: Quantity[], rest: Quantity[]) =>
  * retire pas : `remove_recipe` nomme ses recettes, au menu de la session `menu`. Seul un article ajouté à la main se remet à chaque
  * fois (`409 pas_a_la_main`). « Remplacer » propose le remplaçant de `proposals` (sous `allergiesKnown`), que « D'accord » met dans
  * son rayon ; « Je repasserai » marque la ligne « à reprendre » ; « On fait sans » retire la ligne, sauf un ingrédient de `matters`, qui
- * compte : `remove_recipe`. « Non, j'en ai » passe une ligne de recette dans « Déjà chez toi ». « J'ai fini » règle les lignes qui
- * nomment la session dans `needs`, sauf une session de `cooking` (`409`) ; un ingrédient de `matters`, ou pour `keep_them` une ligne
- * prise en partie, la retient (`blocking`). Les sessions de `ready` sont celles qu'un geste rend prêtes. `hold` retient les réponses
- * des écritures. `Cache-Control: no-store`, comme l'API : sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
+ * compte : `remove_recipe` ; « Non, je le fais sans » la retire quand même. « Non, j'en ai » passe une ligne de recette dans « Déjà
+ * chez toi ». « J'ai fini » règle les lignes qui nomment la session dans `needs`, sauf une session de `cooking` (`409`) ; un
+ * ingrédient de `matters`, ou pour `keep_them` une ligne prise en partie, la retient (`blocking`). Les sessions de `ready` sont celles
+ * qu'un geste rend prêtes. `hold` retient les réponses des écritures. `Cache-Control: no-store`, comme l'API : sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
  */
 export function fakeShopping(
   server: SetupServer,
@@ -259,7 +260,10 @@ export function fakeShopping(
         replace(key, (each) => ({ ...each, state: 'to_resume', version: each.version + 1 }), false)
         return answer('resume_later')
       }
-      if (matters.includes(key)) return answer('remove_recipe', { recipes: found.for.recipes.map(({ recipe_id, title }) => ({ session_id: menu, recipe_id, title })) })
+      if (choice === 'without' && matters.includes(key)) {
+        return answer('remove_recipe', { recipes: found.for.recipes.map(({ recipe_id, title }) => ({ session_id: menu, recipe_id, title })) })
+      }
+      if (choice === 'without_anyway' && found.for.recipes.length === 0) return problem(409, 'pas_une_recette', { shopping_list: list })
       list = without(key)
       return answer('removed', { ready_sessions: ready })
     }),

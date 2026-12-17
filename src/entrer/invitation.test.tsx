@@ -6,8 +6,10 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { suitLaSession } from '../etats/session-expiree'
 import { oublieLaSession, retiensLaSession } from '../etats/session-vue'
 import { creeRouteur } from '../router'
+import { compte } from '../textes/compte'
 import { entrer } from '../textes/entrer'
 import { erreurs } from '../textes/erreurs'
 import { invitation as textes } from '../textes/invitation'
@@ -500,6 +502,20 @@ describe('une session ouverte sur cet appareil', () => {
     serveur.use(http.get(`${API}/me`, () => refuse(401, 'session_fermee')))
     monte('/invitation')
     expect(await screen.findByRole('heading', { name: textes.lienMortTitre, level: 1 })).toBeInTheDocument()
+  })
+
+  it('ouvert dans une page dont la session a été fermée depuis (retirée du foyer) : l’invitation s’ouvre, sans renvoyer à « Entrer »', async () => {
+    let fermee = false
+    apiDuLien()
+    serveur.use(http.get(`${API}/me`, () => (fermee ? refuse(401, 'session_fermee') : HttpResponse.json({ ...LEA, household: null }))))
+    const { queryClient, routeur, history } = monte('/sans-foyer')
+    onTestFinished(suitLaSession({ queryClient, routeur }))
+    await screen.findByRole('heading', { name: compte.tuNAsPasDeFoyer, level: 1 })
+
+    fermee = true
+    history.push(`/invitation#${JETON}`)
+    await screen.findByRole('heading', { name: textes.salut('Léa'), level: 1 })
+    expect(routeur.state.location.href).toBe('/invitation')
   })
 
   it('un compte sans foyer (parti, ou retiré) ouvre un lien valable : il peut rejoindre, avec la note de la spec telle quelle', async () => {

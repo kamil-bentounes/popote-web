@@ -77,7 +77,7 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
   })
 
   it('garde le dos de la carte, ligne par ligne, sans un champ que l’API ajouterait', async () => {
-    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'oignon, cru' } }
+    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } }
     const widened = { ...line, food: { ...line.food, kcal: 40 }, stock: 2 }
     const { given_at: _givenAt, ...ahead } = card('c2', { ingredients: [widened] })
     const screen = screenOf({ current: card('c1', { ingredients: [widened] }), ahead: [{ ...ahead, not_before: null }] })
@@ -105,6 +105,23 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     expect(found?.kitchen.undoable_dones).toEqual([])
     await keepKitchen(found!)
     expect((await keptKitchenOf('s1'))?.kitchen.undoable_dones).toEqual([])
+  })
+
+  it('une cuisine gardée par une version d’avant les noms de tous les jours dit ses aliments sans les précisions de la table', async () => {
+    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'Oignon' } }
+    const { everyday_name: _everydayName, ...food } = line.food
+    const before = { ...line, food }
+    const { given_at: _givenAt, ...ahead } = card('c2')
+    const screen = screenOf({ current: card('c1'), ahead: [{ ...ahead, not_before: null }] })
+    await keepKitchen(keptKitchen('s1'))
+    await putAsBefore({
+      ...keptKitchen('s1'),
+      kitchen: { ...screen, current: { ...screen.current, ingredients: [before] }, ahead: [{ ...screen.ahead[0], ingredients: [before] }] },
+    })
+
+    const found = await keptKitchenOf('s1')
+    expect(found?.kitchen.current?.ingredients).toEqual([line])
+    expect(found?.kitchen.ahead[0]?.ingredients).toEqual([line])
   })
 
   it('de deux comptes qui gardent la même session, rend la plus récente', async () => {

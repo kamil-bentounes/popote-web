@@ -1,9 +1,14 @@
 import type { Quantity } from '../api/ressources/shopping'
 import { formatQuantity } from '../recipes/format'
 
-/** « 300 g + 2 » (spec, § 9.1) : ce qui ne s'additionne pas s'écrit sur la même ligne ; des pièces n'ont pas d'unité écrite. */
-export const writtenQuantities = (quantities: Quantity[]) =>
-  quantities.map(({ amount, unit }) => formatQuantity(amount, unit === 'piece' ? null : unit)).join(' + ')
+/** « 60 g », « 50 cl », « 1,5 l », « 3 » : des pièces n'ont pas d'unité écrite, et un litre ou plus se lit en litres, comme sur la brique. */
+function writtenQuantity({ amount, unit }: Quantity) {
+  if (unit === 'piece') return formatQuantity(amount, null)
+  return unit === 'cl' && amount >= 100 ? formatQuantity(amount / 100, 'l') : formatQuantity(amount, unit)
+}
+
+/** « 300 g + 2 » (spec, § 9.1) : ce qui ne s'additionne pas s'écrit sur la même ligne. */
+export const writtenQuantities = (quantities: Quantity[]) => quantities.map(writtenQuantity).join(' + ')
 
 const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 
