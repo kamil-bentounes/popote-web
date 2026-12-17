@@ -26,6 +26,12 @@ export interface Said {
 
 const unavailable: Said = { strong: 'Je n’ai pas réussi à lire.', after: ' Réessaie dans un instant.' }
 
+// Au repos, « Coller un texte » est fermé : Popote ne renvoie qu'à ce qui reste ouvert.
+const linkRefused = (resting: boolean): Said => ({
+  strong: 'Je ne peux pas lire cette adresse.',
+  after: resting ? ' Tu peux l’écrire toi-même.' : ' Colle plutôt le texte.',
+})
+
 /** Un `429` qui dit combien attendre, comme la lecture d'une étiquette dans « Aujourd'hui ». */
 export const tooFast = (wait: string): Said => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` })
 
@@ -91,10 +97,13 @@ export const addRecipe = {
     title: 'Un lien',
     label: 'L’adresse de la page',
     read: 'Lire',
-    refused: 'Je ne peux pas lire cette adresse. Colle plutôt le texte.',
+    refused: (resting: boolean) => {
+      const { strong, after } = linkRefused(resting)
+      return strong + after
+    },
   },
   // Pourquoi une lecture n'a pas abouti, selon la raison que l'API en donne.
-  failure: (reason: DraftFailure, source: DraftSource): Said => {
+  failure: (reason: DraftFailure, source: DraftSource, resting: boolean): Said => {
     switch (reason) {
       case 'illegible':
         // Proposé, hors photo.
@@ -106,7 +115,7 @@ export const addRecipe = {
         // Proposé : les mots de l'API.
         return { strong: 'C’est trop long pour un brouillon.', after: ' Coupe la recette en deux.' }
       case 'link_refused':
-        return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
+        return linkRefused(resting)
       case 'quota_exhausted':
         return { strong: 'Plus de lecture ce mois-ci\u202f:', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       // Proposé, pour un lien : une page qui publie sa recette se lit sans modèle ; seule une page qui ne la publie pas l'attend.

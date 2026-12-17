@@ -23,23 +23,24 @@ export const ineligibleText = (reason?: IneligibleReason | null) => (reason ? IN
 
 /**
  * Les repas que des parts quittent, chacun une fois, dans l'ordre de la semaine, et pour qui : « de mardi soir et du jeudi midi de
- * Léa ». Un membre sans prénom n'est pas nommé.
+ * Léa ». Hier, aujourd'hui et demain se disent comme les jetons des parts (« de ce soir »). Un membre sans prénom n'est pas nommé.
  */
 export function mealsLeft(meals: readonly (Meal & { person_id: string })[], today: string, members: readonly MembreDuFoyer[]): string {
-  const moments = new Map<string, { moment: string; persons: Set<string> }>()
+  const moments = new Map<string, { moment: string; relative: boolean; persons: Set<string> }>()
   for (const { day, meal, person_id } of meals) {
     // Le jour, puis le midi avant le soir.
     const key = `${day} ${meal === 'lunch' ? 0 : 1}`
-    const said = moments.get(key) ?? { moment: texts.mealOn(formatWeekdayIn(today, day), meal), persons: new Set<string>() }
+    const offset = offsetFrom(today, day)
+    const said = moments.get(key) ?? { moment: week.moment(offset, formatWeekdayIn(today, day), meal), relative: Math.abs(offset) <= 1, persons: new Set<string>() }
     said.persons.add(person_id)
     moments.set(key, said)
   }
   const me = members.find((member) => member.is_me)?.id
   const nameOf = (id: string) => members.find((member) => member.id === id)?.first_name ?? null
   return mealList.format(
-    [...moments].sort(([left], [right]) => left.localeCompare(right)).map(([, { moment, persons }]) => {
+    [...moments].sort(([left], [right]) => left.localeCompare(right)).map(([, { moment, relative, persons }]) => {
       const others = [...persons].filter((id) => id !== me).flatMap((id) => nameOf(id) ?? [])
-      return texts.gestures.fromMeal(moment, others, me !== undefined && persons.has(me))
+      return texts.gestures.fromMeal(moment, relative, others, me !== undefined && persons.has(me))
     }),
   )
 }
@@ -94,7 +95,8 @@ export type DishTag = { kind: 'discard' | 'take_out'; text: string }
 /** Les étiquettes d'une carte de plat : les parts à jeter d'abord, puis celles à sortir et le soir où les sortir. */
 export function dishTags(dish: FridgeDish, today: string): DishTag[] {
   const tags: DishTag[] = []
-  if (dish.to_discard > 0) tags.push({ kind: 'discard', text: texts.card.toDiscard(dish.to_discard) })
+  // Un plat qui n'a plus que des parts à jeter le dit par son compte (`texts.card.allToDiscard`).
+  if (dish.to_discard > 0 && dish.portions > 0) tags.push({ kind: 'discard', text: texts.card.toDiscard(dish.to_discard) })
   if (dish.take_out !== null) tags.push({ kind: 'take_out', text: texts.card.toTakeOut(dish.take_out.count, eveningOf(today, dish.take_out.day)) })
   return tags
 }

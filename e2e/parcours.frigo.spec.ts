@@ -108,7 +108,7 @@ test('12. congeler deux parts prévues lundi soir : la fiche le demande avant, �
   await expect(fiche.getByRole('button', { pressed: true })).toHaveCount(2)
   await fiche.getByRole('button', { name: 'Congeler 2 parts' }).click()
 
-  await expect(fiche.getByText('Je les retire de votre lundi soir ?')).toBeFocused()
+  await expect(fiche.getByText('Je les retire de votre repas de demain soir ?')).toBeFocused()
   expect(world.writesTo(/freezings$/), 'rien n’est écrit avant la réponse').toEqual([])
   await accessible(page)
   const versions = parts(planned, world)
@@ -130,7 +130,7 @@ test('12. « Non, je les ressortirai » congèle sans vider lundi soir', async (
   const fiche = sheet(page, 'Lasagnes de Sam')
   await howMany(fiche, 'Congeler', 1)
   await fiche.getByRole('button', { name: 'Congeler 1 part' }).click()
-  await expect(fiche.getByText('Je la retire de lundi soir ?')).toBeVisible()
+  await expect(fiche.getByText('Je la retire de demain soir ?')).toBeVisible()
   await fiche.getByRole('button', { name: 'Non, je la ressortirai' }).click()
 
   await expect(said(fiche)).toHaveText('Une part au congélateur. Bonne avant le 13 février.')
