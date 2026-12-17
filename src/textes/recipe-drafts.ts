@@ -429,6 +429,8 @@ export const draftQuestions = {
   choices: 'Les réponses',
   other: 'Autre',
   notCounted: 'Un filet (pas compté)',
+  /** À côté de grammes : « un filet » de lentilles ne veut rien dire. */
+  notCountedWeighed: 'Pas compté',
   keepStep: 'Je la garde telle quelle',
   answer: 'Répondre',
   servingsLabel: 'Combien de parts\u202f?',

@@ -65,7 +65,7 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
         {texts.card(title, containers)}
       </h2>
       <p>{shares.length > 0 ? [...shares, ...labels].join(' · ') : texts.toWeigh}</p>
-      {recipe.values_unknown && <p>{texts.valuesUnknown}</p>}
+      {recipe.values_unknown && <p>{recipe.split === null ? texts.valuesUnknown : texts.valuesUnknownSplit}</p>}
       {diagnosis !== null && (
         <div className="flex flex-wrap items-center gap-2.5">
           <p>

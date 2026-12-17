@@ -660,7 +660,11 @@ serveur, la fenêtre est de **10 secondes**, mesurées à l'horloge du serveur d
 l'appareil. L'annulation se demande **par l'identifiant de l'écriture** et se rejoue sans effet de plus. Elle rend
 à chaque part **son état et ses liens d'avant** (§ 4.2) : sa date, et le repas où elle était prévue **si ce repas
 est encore libre** ; sinon la part revient libre, et l'écran le dit. Au-delà de la fenêtre, le geste est définitif.
-Défaire « Je les sors » remet la part au congélateur : c'est défaire un geste, pas recongeler.
+Défaire « Je les sors » dans sa fenêtre remet la part au congélateur : c'est défaire un geste, pas recongeler. Une part
+sortie puis mangée (en plus, § 6.1) dont on annule le repas revient en revanche au frigo, sortie avec sa date de sortie,
+jamais au congélateur : la sécurité des aliments passe avant. Le repas où elle était prévue, plus loin que sa date, reste
+vide, et l'écran le dit : « Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n'est plus
+prévue samedi soir. »
 
 ### 10.1 « Je les sors »
 
