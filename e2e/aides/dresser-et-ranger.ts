@@ -144,6 +144,7 @@ export function dressingAndStoring(
         version: dressing.version,
         cooked_on: '2026-11-14',
         to_eat_before: { fridge: '2026-11-17', freezer: '2027-02-11' },
+        freezer_offered: true,
         placements: placements(),
         warnings: [],
         pantry: {
