@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { EntryCancellation, MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
-import { API, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
+import { API, bubble, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « Mangé » et « Annuler », de l'appui à la réponse (spec, § 5, § 5.1 et § 5.2 ; plan, H4) : sur le vrai arbre de routes, contre une
@@ -206,6 +206,22 @@ describe('« Mangé »', () => {
     expect(sent!.key).toMatch(/^".{1,255}"$/)
     expect(rowButton('+ Dessert')).toBe(button)
     expect(document.activeElement).toBe(button)
+  })
+
+  it('Popote au repos et aucune habitude : « + Dessert » n’ouvrirait qu’un champ éteint, la ligne ne l’offre pas et le focus va à la bulle', async () => {
+    server.use(
+      http.get(`${API}/assistant/limite`, () =>
+        HttpResponse.json({ available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z', remaining_day_pct: 0, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 }),
+      ),
+      http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    )
+    const { user } = await opens(before())
+
+    await user.click(eat())
+    await noted()
+
+    await waitFor(() => expect(within(row()).queryByRole('button', { name: '+ Dessert' })).toBeNull())
+    expect(document.activeElement).toBe(bubble())
   })
 
   it('pose le tampon, fête, monte les jauges, retire une part au Frigo et allonge la série (captures 10 et 11)', async () => {

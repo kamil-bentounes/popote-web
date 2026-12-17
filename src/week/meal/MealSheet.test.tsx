@@ -1,5 +1,5 @@
 import { focusManager, onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -129,6 +129,27 @@ describe('Changer un repas : la feuille (§ 5.2)', () => {
     for (const name of [texts.meal.otherDish, texts.meal.otherThing, texts.meal.away, texts.meal.clear]) expect(within(sheet).getByRole('button', { name })).toBeVisible()
     expect(forWhom(sheet)).toBeVisible()
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('le retour arrière du navigateur ferme la feuille et laisse sur la semaine ; fermée autrement, elle ne laisse pas de retour à faire', async () => {
+    mealApi({ before: tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: gratin }) })
+    const { user, router } = await opens()
+    const row = 'mardi 17, soir\u202f: gratin, pour Sam et Léa'
+
+    await openMeal(user, row)
+    act(() => router.history.back())
+    await closed()
+    expect(router.state.location.pathname).toBe('/semaine')
+    expect(screen.getByRole('button', { name: row })).toHaveFocus()
+
+    fireEvent(await openMeal(user, row), new Event('cancel', { cancelable: true }))
+    await closed()
+    await waitFor(() => expect(router.history.canGoBack()).toBe(false))
+    expect(router.state.location.pathname).toBe('/semaine')
+
+    await tap(user, await openMeal(user, row), texts.meal.clear)
+    await closed()
+    await waitFor(() => expect(router.history.canGoBack()).toBe(false))
   })
 
   it('« Vider » n’est offert qu’à un repas prévu ou « pas là » ; « Pour qui ? » ni seul au foyer, ni sur le repas vide d’un seul', async () => {

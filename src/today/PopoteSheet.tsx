@@ -167,8 +167,9 @@ export function BarShortcuts({ view: { resting, thread, exchange, send } }: { vi
   )
 }
 
+// Un raccourci est souvent le nom d'un plat : d'un seul long mot, il se coupe avec un trait d'union plutôt que de sortir de la feuille.
 function Shortcuts({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap gap-2">{children}</div>
+  return <div className="flex flex-wrap gap-2 wrap-anywhere hyphens-auto">{children}</div>
 }
 
 // `onGo` : le bloc emmène vers un écran ; `onModify` : il rend le champ, pour redire ce qu'il a compris.

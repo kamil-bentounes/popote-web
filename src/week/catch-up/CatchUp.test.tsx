@@ -460,6 +460,34 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     await waitFor(() => expect(saying).toHaveTextContent(said))
   })
 
+  it.each([
+    ['rien de prévu', texts.catchUp.sayIt, nothingPlanned({ day: day(-3), meal: 'lunch' })],
+    ['une part prévue', texts.catchUp.otherThing, card({ day: day(-3) })],
+  ])('Popote au repos, sans habitude ni plat du frigo cuit avant ce repas (%s) : « %s » ne mènerait qu’à un champ éteint, la carte dit qu’elle se repose', async (_, say, meal) => {
+    catchUpApi({ cards: [meal] })
+    sayApi(serveur)
+    serveur.use(http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })))
+    const { sheet } = await opens()
+    await question(sheet)
+
+    expect(await within(sheet).findByText(plain(texts.say.resting.strong))).toBeVisible()
+    expect(within(sheet).queryByRole('button', { name: say })).toBeNull()
+    expect(within(sheet).getByRole('button', { name: texts.catchUp.nothing })).toBeVisible()
+    expect(within(sheet).getByRole('button', { name: texts.catchUp.forgot })).toBeVisible()
+  })
+
+  it('Popote au repos, sans habitude mais avec un plat du frigo cuit avant ce repas : « Je le dis » reste et le propose', async () => {
+    catchUpApi({ cards: [nothingPlanned({ day: day(-1), meal: 'lunch' })] })
+    sayApi(serveur)
+    serveur.use(http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })))
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    expect(await within(saying).findByRole('button', { name: 'Chili' })).toBeVisible()
+  })
+
   it('Popote au repos, « Rattraper pour Léa » : une habitude se note à ses quantités habituelles, sur le repas de Léa, sans sort choisi pour sa part', async () => {
     const api = catchUpApi({ cards: [card()] })
     const entries = sayApi(serveur)

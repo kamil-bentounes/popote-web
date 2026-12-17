@@ -3,6 +3,7 @@ import type { Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
+import { useNothingToSay } from '../../today/useNothingToSay'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { formatWeekdayIn } from '../days'
@@ -128,10 +129,14 @@ function questionOf(card: CatchUpCard, when: string, name: string | null): Phras
   }
 }
 
-/** La carte et ses réponses : « Oui, mangé » pour une part prévue, ce qu'on a mangé à la place, « Rien », « Je ne sais plus ». */
+/**
+ * La carte et ses réponses : « Oui, mangé » pour une part prévue, ce qu'on a mangé à la place, « Rien », « Je ne sais plus ». Ce qu'on a
+ * mangé à la place ne s'offre pas quand sa saisie n'aurait rien à proposer sans Popote : la carte dit qu'elle se repose.
+ */
 function Question({ week, catchUp, card }: { week: Week; catchUp: CatchUpState; card: CatchUpCard }) {
   const { busy } = catchUp
   const planned = card.kind === 'planned_portion' && card.dish !== null
+  const nothingToSay = useNothingToSay(card.day)
   return (
     <>
       <StepHeading id={cardId(card)}>
@@ -143,9 +148,11 @@ function Question({ week, catchUp, card }: { week: Week; catchUp: CatchUpState; 
             {texts.catchUp.eaten}
           </Button>
         )}
-        <Button variant="blanc" busy={busy} onClick={singleTap(catchUp.otherThing)}>
-          {planned ? texts.catchUp.otherThing : texts.catchUp.sayIt}
-        </Button>
+        {!nothingToSay && (
+          <Button variant="blanc" busy={busy} onClick={singleTap(catchUp.otherThing)}>
+            {planned ? texts.catchUp.otherThing : texts.catchUp.sayIt}
+          </Button>
+        )}
         <Button variant="blanc" busy={busy} onClick={singleTap(catchUp.nothing)}>
           {texts.catchUp.nothing}
         </Button>
@@ -153,6 +160,11 @@ function Question({ week, catchUp, card }: { week: Week; catchUp: CatchUpState; 
           {texts.catchUp.forgot}
         </Button>
       </div>
+      {nothingToSay && (
+        <p>
+          <StrongPhrase phrase={texts.say.resting} />
+        </p>
+      )}
       {catchUp.me && (
         <button type="button" className="lien self-start" disabled={busy} onClick={singleTap(catchUp.skipDay)}>
           {texts.catchUp.skipDay}

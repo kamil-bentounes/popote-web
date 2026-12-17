@@ -84,14 +84,14 @@ describe('l’écran Frigo : la bulle et la porte (§ 8)', () => {
 
   it('la porte et la bulle disent le même nombre de parts', async () => {
     await shows(fridgeView({ door: door({ portions: 25, dishes: 4 }) }))
-    expect(bubbleText()).toBe('25 parts au frais. Rien à jeter !')
+    expect(bubbleText()).toBe('25 parts en réserve. Rien à jeter !')
     expect(plain(screen.getByText(/^Sur la porte/).textContent)).toBe('Sur la porte : 25 parts, 4 plats')
   })
 
   it('arrivé par le rappel « À sortir », l’écran le dit à l’API, et la bulle répond « Rien à sortir. »', async () => {
     const { arrivals } = await shows(fridgeView({ bubble: { kind: 'nothing_to_take_out' } }), '/frigo?depuis=rappel-a-sortir')
     expect(arrivals).toEqual(['take_out_reminder'])
-    expect(bubbleText()).toBe('22 parts au frais. Rien à sortir.')
+    expect(bubbleText()).toBe('22 parts en réserve. Rien à sortir.')
   })
 
   it('arrivé autrement, l’écran ne dit rien de son arrivée', async () => {
@@ -198,7 +198,7 @@ describe('l’écran Frigo : avant la réponse et en panne (§ 16)', () => {
     expect(screen.queryByText(/Vide|Rien au/)).toBeNull()
     expect(document.querySelectorAll('.squelette').length).toBeGreaterThan(0)
     release()
-    await waitFor(() => expect(bubbleText()).toBe('22 parts au frais. Rien à jeter !'))
+    await waitFor(() => expect(bubbleText()).toBe('22 parts en réserve. Rien à jeter !'))
   })
 
   it('une lecture en échec ne se montre jamais comme un frigo vide : « Réessayer » relit', async () => {
@@ -215,7 +215,7 @@ describe('l’écran Frigo : avant la réponse et en panne (§ 16)', () => {
     const retry = await screen.findByRole('button', { name: etats.reessayer })
     expect(screen.queryByText(/Vide|Rien au/)).toBeNull()
     await userEvent.click(retry)
-    await waitFor(() => expect(bubbleText()).toBe('22 parts au frais. Rien à jeter !'))
+    await waitFor(() => expect(bubbleText()).toBe('22 parts en réserve. Rien à jeter !'))
     expect(reads).toBe(2)
   })
 
@@ -358,7 +358,7 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
       expect(screen.getByRole('button', { name: 'Annuler le jet' })).toBeInTheDocument()
       act(() => void vi.advanceTimersByTime(1_100))
       expect(screen.queryByRole('button', { name: 'Annuler le jet' })).toBeNull()
-      await says('21 parts au frais. Rien à jeter !')
+      await says('21 parts en réserve. Rien à jeter !')
     } finally {
       vi.useRealTimers()
     }
@@ -411,7 +411,7 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
 
     await user.click(within(sheet).getByRole('button', { name: weekTexts.catchUp.eaten }))
 
-    await says('21 parts au frais. Rien à jeter !')
+    await says('21 parts en réserve. Rien à jeter !')
     expect(posts).toEqual([
       {
         path: 'answer',
@@ -493,7 +493,7 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
 
     await press('Non')
 
-    await says('21 parts au frais. Rien à jeter !')
+    await says('21 parts en réserve. Rien à jeter !')
     expect(posts).toHaveLength(1)
   })
 

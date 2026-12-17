@@ -14,8 +14,9 @@
   /* Bloc : toute surface qui porte du contenu */
   .bloc { background: var(--color-papier); border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bloc); box-shadow: var(--shadow-dur); }
 
-  /* Bouton : il s'enfonce de 6 px quand on appuie, son ombre s'écrase */
-  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 60px; padding: 0 20px;
+  /* Bouton : il s'enfonce de 6 px quand on appuie, son ombre s'écrase. écart au système : un jeu vertical, pour qu'un libellé sur deux
+     lignes ne touche pas les traits du bouton (le petit aussi). */
+  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 60px; padding: 8px 20px;
     border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bouton); background: var(--color-menthe); color: var(--color-encre);
     font-family: var(--font-titre); font-size: var(--text-bouton); font-weight: 600; cursor: pointer;
     box-shadow: var(--shadow-dur), var(--inset-shadow-reflet); transition: transform var(--duree-appui), box-shadow var(--duree-appui); }
@@ -36,7 +37,7 @@
   .bouton--jaune { background: var(--color-jaune); }     /* envoyer, valider une proposition de Popote */
   .bouton--blanc { background: var(--color-papier); }    /* action secondaire */
   .bouton--danger { background: var(--color-tomate-fonce); color: var(--color-papier); }
-  .bouton--petit { width: auto; min-height: 46px; padding: 0 15px; border-radius: var(--radius-petit); font-size: var(--text-texte); box-shadow: var(--shadow-dur-petit); }
+  .bouton--petit { width: auto; min-height: 46px; padding: 6px 15px; border-radius: var(--radius-petit); font-size: var(--text-texte); box-shadow: var(--shadow-dur-petit); }
   .bouton[aria-busy="true"] { pointer-events: none; }
   .bouton[aria-busy="true"]::after { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 3.5px solid var(--color-encre); border-right-color: transparent; animation: tourne 0.7s linear infinite; }
   .lien { background: none; border: 0; padding: 0 6px; min-height: var(--cible); font: inherit; font-weight: 800; color: var(--color-encre); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -94,8 +95,9 @@
   .cases-message[data-etat="faux"] { color: var(--color-erreur); }
   .cases-message .icone { display: inline-block; margin-right: 6px; vertical-align: -2px; }
 
-  /* Bulle : ce que dit la marmite. écart au système : elle coupe un mot sans espace (un nom long), qui la ferait déborder de l'écran. */
-  .bulle { position: relative; display: inline-block; overflow-wrap: anywhere; padding: 11px 14px; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bouton); background: var(--color-papier); box-shadow: var(--shadow-dur-petit); }
+  /* Bulle : ce que dit la marmite. écart au système : elle coupe un mot sans espace (un nom long), qui la ferait déborder de l'écran,
+     avec un trait d'union comme les cartes. */
+  .bulle { position: relative; display: inline-block; overflow-wrap: anywhere; hyphens: auto; padding: 11px 14px; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bouton); background: var(--color-papier); box-shadow: var(--shadow-dur-petit); }
   .bulle::before { content: ""; position: absolute; left: -13px; top: 22px; width: 20px; height: 20px; background: var(--color-papier);
     border-left: var(--trait) solid var(--color-encre); border-bottom: var(--trait) solid var(--color-encre); transform: rotate(45deg); }
 

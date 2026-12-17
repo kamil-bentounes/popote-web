@@ -100,6 +100,7 @@ export function Ticket({ add }: { add: AddSheetState }) {
           )}
         </div>
       )}
+      {add.written !== null && <p className="wrap-anywhere">{texts.ticket.written(add.written)}</p>}
       {add.truncated && (
         <p>
           <StrongPhrase phrase={texts.ticket.truncated} />

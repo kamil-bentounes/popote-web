@@ -335,6 +335,9 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript):
         return route.fulfill({ json: { items: [], next_cursor: null } })
       case 'GET /api/v1/me/goals':
         return route.fulfill({ json: goals })
+      // Popote au repos, l'accueil regarde s'il reste une habitude à noter sans elle (« + Dessert ») : aucune ici.
+      case 'GET /api/v1/me/habits':
+        return route.fulfill({ json: { items: [] } })
       case 'POST /api/v1/me/goal-changes': {
         const { energy_kcal, protein_g, effective_from } = request.postDataJSON() as Schemas['GoalChange']
         setGoals({ energy_kcal, protein_g, effective_from })

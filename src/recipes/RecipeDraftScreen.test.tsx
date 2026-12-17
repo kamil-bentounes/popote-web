@@ -1328,6 +1328,59 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(line).toMatchObject({ quantity: parseFloat(quantity.replace(',', '.')), unit })
   })
 
+  it.each([
+    ['devant une unité au pluriel', '2 pots de crème', '3 pots de crème', 3, 'pot'],
+    ['devant son unité', '800 g de courgettes', '600 g de courgettes', 600, 'g'],
+  ])('une ligne dont on réécrit seulement le nombre, %s, garde sa quantité d’accord', async (_case, before, after, quantity, unit) => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton(before))
+    await user.clear(field('La ligne'))
+    await user.type(field('La ligne'), `${after}{Enter}`)
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    const line = (sent[0]!.body as typeof AS_SENT).ingredients.find((each) => each.text === after)
+    expect(line).toMatchObject({ quantity, unit })
+  })
+
+  it.each([
+    ['la quantité laissée telle quelle', '20 cl de crème', null, 'cl'],
+    ['une autre quantité', '4 pots de crème', '5', 'pot'],
+  ])('une ligne réécrite qui commence par un autre nombre que %s se dit, sans rien envoyer', async (_case, after, quantity, unit) => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton('2 pots de crème'))
+    await user.clear(field('La ligne'))
+    await user.type(field('La ligne'), after)
+    if (quantity !== null) {
+      await user.clear(field('Quantité (facultatif)'))
+      await user.type(field('Quantité (facultatif)'), quantity)
+    }
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    const written = after.split(' ')[0]!
+    expect(within(editor()).getByRole('alert').textContent).toBe(
+      `La ligne commence par ${written}\u202f: mets la même quantité, ou corrige la ligne.`,
+    )
+    expect(field('Quantité (facultatif)')).toHaveFocus()
+    expect(sent).toEqual([])
+
+    await user.clear(field('Quantité (facultatif)'))
+    await user.type(field('Quantité (facultatif)'), written)
+    await user.clear(field('Unité (facultatif)'))
+    await user.type(field('Unité (facultatif)'), unit)
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect((sent[0]!.body as typeof AS_SENT).ingredients[1]).toEqual({ ...CREME, text: after, quantity: Number(written), unit })
+  })
+
   it('une quantité et une unité vidées deviennent nulles ; une quantité qui n’est pas un nombre positif se dit, sans rien envoyer', async () => {
     fakeApi(GRATIN, { ...GRATIN, version: 3 })
     const sent = edits()
