@@ -10,7 +10,7 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { bubble, bubbleText, plain } from '../test/home'
 import { fakeDressing, recipe } from '../test/dressing'
-import { card, CURRY, fakeKitchen, kitchen, LASAGNES, SYNC_TOKEN } from '../test/kitchen'
+import { card, CURRY, fakeKitchen, kitchen, LASAGNES, MY_COOK, SYNC_TOKEN } from '../test/kitchen'
 
 // La pause, l'arrêt et la fin (§ 11.6), la carte du placard (§ 12.4), sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -164,6 +164,22 @@ describe('la pause (§ 11.6)', () => {
     await gesture('Émince 3 oignons.')
     expect(api.resumptions).toEqual([expect.any(String)])
     expect(screen.queryByRole('region', { name: 'La pause' })).not.toBeInTheDocument()
+  })
+
+  // « Reprendre », qui avait le focus, part avec la pause : la carte donnée le prend, pas `body` (comme après « Fait »).
+  it.each([
+    ['en cuisine', kitchen({ session_state: 'paused', current: card('c1') })],
+    ['parti, la reprise me remet en cuisine', kitchen({ session_state: 'paused', my_cook_id: null, current: null })],
+  ])('« Reprendre » (%s) : la carte donnée a le focus', async (_situation, paused) => {
+    const { user } = open({
+      screens: { me: paused },
+      onResume: (_, change) => change('me', { session_state: 'cooking', my_cook_id: MY_COOK, current: card('c1') }),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Reprendre' }))
+
+    const given = await gesture('Émince 3 oignons.')
+    await waitFor(() => expect(given).toHaveFocus())
   })
 
   it('« Reprendre » qui ne part pas le dit dans la bulle, et la pause reste', async () => {

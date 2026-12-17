@@ -146,8 +146,11 @@ type Gesture =
   | { kind: 'timer'; timerId: string; minutes: number; key: CleIdempotence }
   | { kind: 'resume'; key: CleIdempotence }
 
-/** La place qui prend le focus après la réponse : celle du cuisinier dont la carte change ; aucune pour un geste de « … ». */
-function focusedBy(gesture: Gesture): string | null | undefined {
+/**
+ * La place qui prend le focus après la réponse : celle du cuisinier dont la carte change ; aucune pour un geste de « … ». « Reprendre »,
+ * qui avait le focus, part avec la pause : la carte donnée le prend ; refusé, la pause reste, et lui aussi.
+ */
+function focusedBy(gesture: Gesture, notice: KitchenNotice | null): string | null | undefined {
   switch (gesture.kind) {
     case 'claim':
     case 'failed':
@@ -157,12 +160,13 @@ function focusedBy(gesture: Gesture): string | null | undefined {
       return gesture.done.cookId
     case 'arrive':
       return null
+    case 'resume':
+      return notice === null ? null : undefined
     case 'leave':
     case 'outage':
     case 'return':
     case 'remove':
     case 'timer':
-    case 'resume':
       return undefined
   }
 }
@@ -184,6 +188,18 @@ function alreadySaid(notice: KitchenNotice | null, change: NonNullable<ReturnTyp
   if (notice?.kind === 'away') return change.kind === 'left' && notice.cookId === change.cook.cook_id
   return notice?.kind === change.kind && notice.cook.cook_id === change.cook.cook_id
 }
+
+/** Un appareil pris, ou rendu, entre deux lectures ; un appareil pris d'abord, si plusieurs ont changé à la fois. */
+function applianceChange(before: readonly string[], after: readonly string[]) {
+  const taken = after.find((appliance) => !before.includes(appliance))
+  if (taken !== undefined) return { kind: 'outage', appliance: taken } as const
+  const returned = before.find((appliance) => !after.includes(appliance))
+  return returned === undefined ? null : ({ kind: 'returned', appliance: returned } as const)
+}
+
+/** La bulle dit déjà ce geste d'appareil : dit de ce téléphone. */
+const applianceSaid = (notice: KitchenNotice | null, change: NonNullable<ReturnType<typeof applianceChange>>) =>
+  (notice?.kind === 'outage' || notice?.kind === 'returned') && notice.kind === change.kind && notice.appliance === change.appliance
 
 /** Un « Fait » ou un « Passer » en attente, de ce cuisinier, sur cette étape. */
 const isStepOf =
@@ -258,6 +274,18 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     const change = presenceChange(seenOthers, others)
     if (change !== null && read.kitchen.session_state === 'cooking')
       setBubble((current) => (alreadySaid(current.notice, change) ? current : { notice: { ...change, finishAt }, finish: finishAt }))
+  }
+
+  // De même, un appareil pris ou rendu d'un autre téléphone : sans quoi la bulle d'ici dirait encore le plan « sans le four » rendu.
+  const appliancesOut = read.kitchen.appliances_out.map(({ appliance }) => appliance)
+  const [seenOut, setSeenOut] = useState(appliancesOut)
+  const applianceMoved = applianceChange(seenOut, appliancesOut)
+  if (applianceMoved !== null) {
+    setSeenOut(appliancesOut)
+    if (read.kitchen.session_state === 'cooking')
+      setBubble((current) =>
+        applianceSaid(current.notice, applianceMoved) ? current : { notice: { ...applianceMoved, finishAt }, finish: finishAt },
+      )
   }
 
   /**
@@ -447,7 +475,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     onSuccess: (notice, gesture) => {
       if (gesture.kind === 'undo') keep(() => ({ lastDone: null }))
       say(notice)
-      const cookId = focusedBy(gesture)
+      const cookId = focusedBy(gesture, notice)
       if (cookId !== undefined) setFocus({ cookId })
     },
     onError: (_, gesture) => {

@@ -113,7 +113,16 @@ export function linesNamedIn<Line extends NamedLine>(text: string, lines: readon
   })
 }
 
-const nameOf = (line: NamedLine) => singular(normalized(line.food?.name.split(',')[0] ?? line.text))
+/** Les lignes que nomme le texte d'une étape, ou toutes quand il n'en nomme aucune (une étape « Mélanger le tout. »). */
+export function namedOrAll<Line extends NamedLine>(text: string | null, lines: readonly Line[]): readonly Line[] {
+  const named = text === null ? [] : linesNamedIn(text, lines)
+  return named.length > 0 ? named : lines
+}
+
+/** Le nom de tous les jours d'un aliment reconnu, sans les précisions de la table (« oignon, cru » : « oignon »). */
+export const foodName = (food: { name: string }) => food.name.replace(/,.*/s, '').trim()
+
+const nameOf = (line: NamedLine) => singular(normalized(line.food === null ? line.text : foodName(line.food)))
 
 function normalized(text: string) {
   return text

@@ -153,11 +153,11 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await user.click(flip)
     expect(flip).toHaveAttribute('aria-expanded', 'true')
     const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
-    // L'aliment reconnu, la ligne telle que la recette l'écrit (un aliment mal reconnu se voit), la quantité aux parts ; le sel, que
-    // l'étape ne nomme pas, n'y est pas.
-    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru3 oignons3'])
+    // L'aliment par son nom de tous les jours, et une seule quantité, celle des parts de la session : les nombres de la recette, à
+    // côté, se liraient d'un coup d'œil devant les fourneaux. Le sel, que l'étape ne nomme pas, n'y est pas.
+    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon3'])
     const lasagnes = await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })
-    expect(lasagnes).toHaveTextContent('Bœuf haché600 g de bœuf haché900 g')
+    expect(within(lasagnes).getByRole('listitem')).toHaveTextContent(/^Bœuf haché900 g$/)
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
     expect([...api.sheetReads].sort()).toEqual([`${CURRY}?servings=4`, `${LASAGNES}?servings=6`])
 
@@ -184,7 +184,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
 
     await user.click(flip)
     const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
-    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru2 oignons3'])
+    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon3'])
     expect(screen.getByRole('heading', { level: 3, name: ingredientsOf('Lasagnes') }).parentElement).toHaveTextContent('Je cherche les ingrédients…')
 
     onlineManager.setOnline(true)
@@ -308,6 +308,30 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await screen.findByRole('dialog')
     expect(screen.queryByRole('button', { name: 'On partage cet écran' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Chacun son téléphone' })).not.toBeInTheDocument()
+  })
+
+  // La place d'un cuisinier rend plusieurs morceaux : posés tels quels dans la grille, chacun y prenait sa colonne.
+  it('sur PC, la carte de Léa, son « Fait », son « Passer » et son « Un souci » tiennent dans une seule colonne de la grille', async () => {
+    setViewport(DESKTOP)
+    open({
+      screens: {
+        me: kitchen({ current: card('c1'), others: [lea({ step_id: 'l1', label_code: null, text: 'Rince le riz.' })] }),
+        [LEA_COOK]: kitchen({ current: card('l1', { text: 'Rince le riz.', recipe_ids: [CURRY] }) }),
+      },
+    })
+    // Sa cuisine lue, sa carte a ses gestes : celle d'avant, lue de la mienne, n'en avait pas.
+    await screen.findByRole('button', { name: 'Fait, pour Léa' })
+    const hers = await cardOf('Rince le riz.')
+    const mine = await cardOf('Émince 3 oignons.')
+    // La grille : le plus proche parent commun aux deux cartes ; ses enfants, ses colonnes.
+    let grid = mine.parentElement as HTMLElement
+    while (!grid.contains(hers)) grid = grid.parentElement as HTMLElement
+    const columnOf = (element: Element) => [...grid.children].find((column) => column.contains(element))
+
+    const column = columnOf(hers)
+    for (const name of ['Fait, pour Léa', 'Passer, pour Léa', 'Un souci, pour Léa'])
+      expect(columnOf(screen.getByRole('button', { name }))).toBe(column)
+    expect(grid.children).toHaveLength(2)
   })
 
   it('sur l’écran partagé, l’invité de l’autre membre a sa carte, sans que sa cuisine soit demandée : l’API la refuserait', async () => {
