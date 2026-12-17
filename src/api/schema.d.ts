@@ -6215,7 +6215,7 @@ export interface components {
             incurred_on: string;
             /**
              * Kind
-             * @description `expense` : une dépense à la main, sur des postes seulement ; `advance` : au moins une charge fixe.
+             * @description `expense` : une dépense dite à la main, sur des postes seulement ; `advance` : au moins une charge fixe, ou une opération du perso rangée « pour le foyer ».
              * @enum {string}
              */
             kind: "expense" | "advance";
@@ -6594,7 +6594,7 @@ export interface components {
         /** CardIngredient */
         CardIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon. */
-            food: components["schemas"]["IngredientFood"] | null;
+            food: components["schemas"]["LineFood"] | null;
             /**
              * Quantity
              * @description Aux parts de la session, arrondie au centième ; nulle si la ligne n'en dit pas.
@@ -12162,6 +12162,21 @@ export interface components {
              */
             remove: boolean;
         };
+        /** LineFood */
+        LineFood: {
+            /**
+             * Everyday Name
+             * @description Le nom que dit la liste de courses, « Beurre » pour « Beurre à 82% MG, doux » : la cuisine dit l'aliment ainsi.
+             */
+            everyday_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** LinePurpose */
         LinePurpose: {
             /**
@@ -14700,7 +14715,7 @@ export interface components {
         PasPrevu: {
             /** Count */
             count: number;
-            /** @description Les opérations validées « Pas prévu », avoirs déduits. */
+            /** @description Les opérations validées « Pas prévu », avoirs déduits : positif, dépensé ; négatif, plus reçu que dépensé. */
             total: components["schemas"]["Montant"];
         };
         /** PastilleDuCatalogue */
@@ -19461,7 +19476,7 @@ export interface components {
         /** SheetIngredient */
         SheetIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
-            food: components["schemas"]["IngredientFood"] | null;
+            food: components["schemas"]["LineFood"] | null;
             /**
              * Quantity
              * @description À l'échelle des parts choisies, au centième.

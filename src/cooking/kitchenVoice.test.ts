@@ -58,19 +58,19 @@ describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
 })
 
 describe('la ligne d’ingrédient demandée', () => {
-  const line = (rank: number, text: string, name: string | null): RecipeSheet['ingredients'][number] => ({
+  const line = (rank: number, text: string, food: { name: string; everyday_name: string } | null): RecipeSheet['ingredients'][number] => ({
     rank,
     text,
     quantity: null,
     unit: null,
-    state: name === null ? 'seasoning' : 'recognized',
-    food: name === null ? null : { id: `a${rank}`, name },
+    state: food === null ? 'seasoning' : 'recognized',
+    food: food === null ? null : { id: `a${rank}`, ...food },
   })
   const lines = [
-    line(1, '3 oignons', 'oignon, cru'),
-    line(2, '40 cl de lait de coco', 'lait de coco'),
+    line(1, '3 oignons', { name: 'Oignon, cru', everyday_name: 'oignon' }),
+    line(2, '40 cl de lait de coco', { name: 'Lait de coco ou crème de coco', everyday_name: 'lait de coco' }),
     line(3, 'sel', null),
-    line(4, '1 bœuf', 'bœuf haché'),
+    line(4, '1 bœuf', { name: 'Bœuf, steak haché 15% MG, cru', everyday_name: 'bœuf haché' }),
   ]
 
   it.each([
@@ -84,20 +84,22 @@ describe('la ligne d’ingrédient demandée', () => {
   })
 
   it('un ingrédient absent, ou un mot d’un autre ingrédient, ne trouve rien', () => {
-    expect(lineFor('lait', [line(1, 'lait de coco', 'lait de coco')])?.rank).toBe(1)
+    expect(lineFor('lait', [line(1, 'lait de coco', { name: 'Lait de coco ou crème de coco', everyday_name: 'lait de coco' })])?.rank).toBe(1)
     expect(lineFor('coco', lines)).toBeUndefined()
     expect(lineFor('farine', lines)).toBeUndefined()
   })
 })
 
 describe('linesNamedIn', () => {
-  const line = (rank: number, text: string, name: string | null) => ({ rank, text, food: name === null ? null : { name } })
+  const line = (rank: number, text: string, everyday_name: string | null) => ({ rank, text, food: everyday_name === null ? null : { everyday_name } })
   const lines = [
-    line(1, '200 g de riz', 'riz blanc, cru'),
+    line(1, '200 g de riz', 'riz'),
     line(2, '40 cl de lait de coco', 'lait de coco'),
-    line(3, '1 oignon', 'oignon, cru'),
+    line(3, '1 oignon', 'oignon'),
     line(4, 'sel', null),
-    line(5, '2 œufs', 'œuf, cru'),
+    line(5, '2 œufs', 'œuf'),
+    // « Fromage de chèvre lactique affiné » dans la table des aliments : l'étape le nomme comme la liste de courses.
+    line(6, '100 g de chèvre', 'chèvre'),
   ]
   const ranks = (text: string) => linesNamedIn(text, lines).map(({ rank }) => rank)
 
@@ -106,6 +108,7 @@ describe('linesNamedIn', () => {
     ['Émince les oignons, puis sale.', [3]],
     ['Rincer le riz, puis le cuire dans le lait de coco.', [1, 2]],
     ['Ajouter le sel et les œufs battus.', [4, 5]],
+    ['Émietter le chèvre.', [6]],
     ['Mélanger.', []],
   ])('« %s »', (text, expected) => {
     expect(ranks(text)).toEqual(expected)

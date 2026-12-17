@@ -97,7 +97,7 @@ export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
 
 interface NamedLine {
   text: string
-  food: { name: string } | null
+  food: { everyday_name: string } | null
 }
 
 /**
@@ -119,10 +119,7 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
   return named.length > 0 ? named : lines
 }
 
-/** Le nom de tous les jours d'un aliment reconnu, sans les précisions de la table (« oignon, cru » : « oignon »). */
-export const foodName = (food: { name: string }) => food.name.replace(/,.*/s, '').trim()
-
-const nameOf = (line: NamedLine) => singular(normalized(line.food === null ? line.text : foodName(line.food)))
+const nameOf = (line: NamedLine) => singular(normalized(line.food === null ? line.text : line.food.everyday_name))
 
 function normalized(text: string) {
   return text
