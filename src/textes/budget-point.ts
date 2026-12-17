@@ -44,6 +44,16 @@ export const point = {
       strong: `${capitalized(month)} est rangé\u202f!`,
       after: ` Le virement ${of(nextMonth)} sera prêt le ${day === 1 ? '1er' : day}.`,
     }),
+    /** Un virement du mois n'est pas arrivé, le point l'attend (§ 10) ; `partner` nul, c'est le mien (hors spec, comme la suivante). */
+    waitsForTransfer: (month: string, partner: string | null, amount: string): Phrase => ({
+      strong: `Le point ${of(month)} attend ${partner === null ? 'ton virement' : `le virement ${of(partner)}`}\u202f:`,
+      after: ` il en manque ${amount}.`,
+    }),
+    /** Hors spec : les deux virements du mois manquent. */
+    waitsForBothTransfers: (month: string, mine: string, partner: string, theirs: string): Phrase => ({
+      strong: `Le point ${of(month)} attend vos deux virements\u202f:`,
+      after: ` il manque ${mine} du tien et ${theirs} de celui ${of(partner)}.`,
+    }),
     proposed: (partner: string): Phrase => ({ strong: `C’est proposé à ${partner}.` }),
     refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour ${leftoverOf(amount, months)}.` }),
     /** Hors spec : la proposition de « Verser plus », sur le modèle de celle du reste ; sans parts quand l'API ne les donne plus. */

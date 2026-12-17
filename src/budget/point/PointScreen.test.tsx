@@ -110,6 +110,7 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
       const current = api.point!
       if (current.state === 'done') return problem(409, 'point_valide')
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'point_perime', { current })
+      if (current.missing_transfers.length > 0) return problem(409, 'virement_manquant')
       api.point = {
         ...current,
         version: current.version + 1,
@@ -128,6 +129,7 @@ function fakeApi({ point = review(), leftover = currentLeftover(), born = null }
       const current = api.point!
       if (current.state === 'done') return HttpResponse.json(current)
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'point_perime', { current })
+      if (current.missing_transfers.length > 0) return problem(409, 'virement_manquant')
       api.point = { ...current, version: current.version + 1, state: 'done', validated_at: '2026-12-01T08:00:00Z', validated_by: SAM_PERSON, figures_outdated: false }
       if (api.born) api.leftover = { ...api.leftover, leftover: api.born }
       return HttpResponse.json(api.point, { status: 201 })
@@ -409,6 +411,30 @@ describe('le point du mois', () => {
       expect(document.activeElement).toBe(bubbleRegion())
       expect(api.sent).toHaveLength(1)
       expect(choices()).toBeNull()
+    })
+
+    it('un virement de novembre manque : la bulle dit que le point l’attend, rien ne se décide ni ne se valide', async () => {
+      await opens({ point: shortfallReview({ missing_transfers: [{ person: LEA_PERSON, amount: euros(37_200) }] }) })
+      expect(bubbleText()).toBe('Le point de novembre attend le virement de Léa : il en manque 372 €.')
+      expect(choices()).toBeNull()
+      expect(screen.queryByRole('button', { name: /Choisis|Proposer|C’est noté/ })).toBeNull()
+    })
+
+    it('les deux virements manquent : la bulle les dit, le mien d’abord', async () => {
+      await opens({ point: review({ missing_transfers: [{ person: SAM_PERSON, amount: euros(69_100) }, { person: LEA_PERSON, amount: euros(37_200) }] }) })
+      expect(bubbleText()).toBe('Le point de novembre attend vos deux virements : il manque 691 € du tien et 372 € de celui de Léa.')
+    })
+
+    it('le virement de Léa repart entre la lecture et l’envoi (409 virement_manquant) : rien n’est noté, le point relu dit qu’il l’attend', async () => {
+      const { api, user } = await opens({ point: shortfallReview() })
+      api.point = { ...api.point!, missing_transfers: [{ person: LEA_PERSON, amount: euros(37_200) }] }
+      await user.click(choice('Prendre sur le coussin'))
+      await user.click(bottom())
+      await waitFor(() => expect(bubbleText()).toBe('Le point de novembre attend le virement de Léa : il en manque 372 €.'))
+      expect(writeLine()).toBe('Pas noté.')
+      expect(api.sent).toHaveLength(1)
+      expect(choices()).toBeNull()
+      expect(screen.queryByRole('button', { name: /Choisis|Proposer|C’est noté/ })).toBeNull()
     })
 
     it('Sam lit le refus de Léa pour « Verser plus »', async () => {
