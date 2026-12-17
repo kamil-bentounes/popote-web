@@ -502,13 +502,13 @@ describe('une session ouverte sur cet appareil', () => {
     expect(await screen.findByRole('heading', { name: textes.lienMortTitre, level: 1 })).toBeInTheDocument()
   })
 
-  it('un compte sans foyer (parti, ou retiré) ouvre un lien valable : la note parle de son compte, qui est gardé', async () => {
+  it('un compte sans foyer (parti, ou retiré) ouvre un lien valable : il peut rejoindre, avec la note de la spec telle quelle', async () => {
     apiDuLien()
     serveur.use(http.get(`${API}/me`, () => HttpResponse.json({ ...LEA, household: null })))
     monte()
     await screen.findByRole('heading', { name: textes.salut('Léa'), level: 1 })
-    expect(screen.getByText(textes.avecTonCompte)).toBeInTheDocument()
-    expect(screen.queryByText(textes.rienDAutre)).toBeNull()
+    expect(screen.getByRole('button', { name: textes.rejoindre })).toBeInTheDocument()
+    expect(screen.getByText(textes.rienDAutre)).toBeInTheDocument()
   })
 })
 

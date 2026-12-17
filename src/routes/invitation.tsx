@@ -28,7 +28,7 @@ export const Route = createFileRoute('/invitation')({
     // Un membre d'un foyer devant un lien mort (le retour depuis la bienvenue, l'adresse tapée) n'a plus rien à faire ici : il rentre
     // dans l'appli. Sans foyer, l'invitation reste son chemin vers un foyer, et le lien mort se dit.
     if (moi?.household && verdict.issue === 'morte') throw redirect({ to: '/', replace: true })
-    return { verdict, avecUnCompte: moi !== null }
+    return verdict
   },
   component: PageDeLInvitation,
   head: () => ({ meta: [{ title: navigation.titreRejoindre }] }),
@@ -36,6 +36,5 @@ export const Route = createFileRoute('/invitation')({
 })
 
 function PageDeLInvitation() {
-  const { verdict, avecUnCompte } = Route.useLoaderData()
-  return <PageInvitation verdict={verdict} avecUnCompte={avecUnCompte} />
+  return <PageInvitation verdict={Route.useLoaderData()} />
 }

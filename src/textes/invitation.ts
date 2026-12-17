@@ -13,8 +13,6 @@ export const invitation = {
   prenomRefuse: 'Des lettres, des espaces, des tirets ou des apostrophes\u202f: 30 au plus.',
   rejoindre: 'Rejoindre le foyer',
   rienDAutre: 'Rien d’autre à taper. Ton compte se crée maintenant.',
-  // La spec ne prévoit que le nouveau compte ; un compte sans foyer (parti, ou retiré) rejoint avec le sien. À confirmer.
-  avecTonCompte: 'Tu rejoins le foyer avec ton compte.',
   teVoila: 'Te voilà dans le foyer\u202f!',
 
   lienMortTitre: 'Ce lien ne marche plus',

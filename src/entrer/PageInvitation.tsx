@@ -63,11 +63,11 @@ const estUtilise = (erreur: unknown) => erreur instanceof ErreurApi && erreur.st
 type LienValable = Extract<VerdictDuLien, { issue: 'valable' }>
 
 /** Rejoindre un foyer par le lien de l'invitation (spec « Entrer », § 4.7). */
-export function PageInvitation({ verdict, avecUnCompte }: { verdict: VerdictDuLien; avecUnCompte: boolean }) {
+export function PageInvitation({ verdict }: { verdict: VerdictDuLien }) {
   if (verdict.issue === 'morte') return <IssueDuLien issue="morte" />
   if (verdict.issue === 'echue') return <LienEchu key={verdict.jeton} jeton={verdict.jeton} hote={verdict.hote} />
   // Un autre lien ouvert dans la même page est un autre écran : rien de la saisie du précédent ne reste.
-  return <Rejoindre key={verdict.jeton} lien={verdict} avecUnCompte={avecUnCompte} />
+  return <Rejoindre key={verdict.jeton} lien={verdict} />
 }
 
 interface DemandeDuCode {
@@ -81,7 +81,7 @@ interface DemandeDuCode {
  * seule fois même appuyé deux fois. Réussite : la session est ouverte, le cache vidé (rien de la personne d'avant ne reste), le jeton oublié,
  * puis la fête et la proposition d'empreinte, qui mène à la bienvenue. Les refus ont chacun leur écran ; le code refusé se retape.
  */
-function Rejoindre({ lien, avecUnCompte }: { lien: LienValable; avecUnCompte: boolean }) {
+function Rejoindre({ lien }: { lien: LienValable }) {
   const { jeton, invitation } = lien
   const hote = invitation.host_first_name
   const avecCode = lien.codeRequestId !== undefined
@@ -310,7 +310,7 @@ function Rejoindre({ lien, avecUnCompte }: { lien: LienValable; avecUnCompte: bo
         </Enter>
         {!avecCode && (
           <Enter rang={7}>
-            <p className="text-center text-note text-gris">{avecUnCompte ? textes.avecTonCompte : textes.rienDAutre}</p>
+            <p className="text-center text-note text-gris">{textes.rienDAutre}</p>
           </Enter>
         )}
         {alerte && (
