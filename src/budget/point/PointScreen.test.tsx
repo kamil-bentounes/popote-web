@@ -516,6 +516,15 @@ describe('le point du mois', () => {
     expect(choices()).toBeNull()
   })
 
+  it.each([
+    ['take', { choice: 'take' }, 'Novembre est rangé ! Chacun reprend sa part : Toi 39 €, Léa 21 €.'],
+    ['deduct', { choice: 'deduct', effective_month: '2027-01' }, 'Novembre est rangé ! Les 60 € sont déduits du virement de janvier.'],
+  ] as const)('rouvert, le mois dont le reste a été décidé à deux (%s) rappelle la décision', async (_choice, decided, said) => {
+    await opens(leftoverToDecide({ version: 3, state: 'decided', ...decided }))
+    expect(bubbleText()).toBe(said)
+    expect(choices()).toBeNull()
+  })
+
   it('un nouveau point avant la réponse : la question qui attendait se montre, puis les deux restes, ajoutés par l’API, dans la même', async () => {
     const october = question({ amount: euros(4_000), months: ['2026-10'] })
     const { user } = await opens({ leftover: currentLeftover({ leftover: october }), born: question({ version: 2, amount: euros(10_000), months: ['2026-10', '2026-11'] }) })

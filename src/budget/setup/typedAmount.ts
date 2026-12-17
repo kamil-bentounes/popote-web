@@ -34,8 +34,16 @@ export function withDecimalComma(text: string): string | null {
   return fixed !== text.trim() && parseCharge(fixed) !== null ? fixed : null
 }
 
-/** Ce que dit le champ d'un montant de charge refusé : d'écrire la virgule, si c'est un point qui manque, sinon les bornes. */
+// Après la virgule, trois chiffres ou plus ne peuvent être que des centimes de trop (« 1150,005 »).
+const EXTRA_DECIMALS = /^(\d+(?:[ \u00a0\u202f]\d{3})*,\d{2})\d+\s*€?$/
+
+/**
+ * Ce que dit le champ d'un montant de charge refusé : d'écrire la virgule, si c'est un point qui manque, qu'il y a trop de centimes,
+ * si le montant se lit sans eux, sinon les bornes.
+ */
 export function chargeAmountError(text: string): string {
   const fixed = withDecimalComma(text)
-  return fixed === null ? texts.line.invalid : texts.line.decimalComma(fixed)
+  if (fixed !== null) return texts.line.decimalComma(fixed)
+  const [, twoDecimals] = EXTRA_DECIMALS.exec(text.trim()) ?? []
+  return twoDecimals !== undefined && parseCharge(twoDecimals) !== null ? texts.line.twoDecimals : texts.line.invalid
 }

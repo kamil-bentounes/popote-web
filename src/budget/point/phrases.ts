@@ -98,10 +98,13 @@ export function bubblePhrase(view: PointView): Phrase {
     return texts.bubble.refused(partner, formatAmount(decision.amount.amount_cents), month)
   }
   if (question?.state === 'to_decide' && review.leftover.amount_cents > 0) return texts.bubble.leftover(month, formatAmount(review.leftover.amount_cents))
-  if (question?.state === 'decided' && question.by_rule && question.choice !== null && question.months.includes(review.month)) {
+  if (question?.state === 'decided' && question.choice !== null && question.months.includes(review.month)) {
     const amount = formatAmount(question.amount.amount_cents)
-    if (question.choice === 'deduct') return texts.bubble.rule.deduct(month, amount, formatMonth(question.effective_month ?? question.deduct_month))
-    return texts.bubble.rule[question.choice](month, amount)
+    const effective = formatMonth(question.effective_month ?? question.deduct_month)
+    if (question.by_rule) return question.choice === 'deduct' ? texts.bubble.rule.deduct(month, amount, effective) : texts.bubble.rule[question.choice](month, amount)
+    // Décidé à deux (une proposition acceptée) : le mois rangé rappelle ce qui a été décidé. Gardé au coussin, le reste ne se lit plus.
+    if (question.choice === 'take') return texts.bubble.taken(month, proposalShares(question.shares))
+    if (question.choice === 'deduct') return texts.bubble.deducted(month, amount, effective)
   }
   if (decision?.choice === 'cover_from_cushion') return texts.bubble.covered(month, formatAmount(decision.amount.amount_cents))
   if (decision?.proposal_state === 'accepted' && decision.effective_month !== null) {
