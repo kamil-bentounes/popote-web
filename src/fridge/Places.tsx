@@ -93,7 +93,7 @@ function ProductLabel({ product, className, onOpen, fixedHeight = false }: { pro
   const quantity = productQuantity(product)
   return (
     <li className="flex">
-      <button type="button" data-product-id={product.product_id} className={classes('flex min-h-(--cible) min-w-(--cible) cursor-pointer items-center text-left text-encre', className)} onClick={() => onOpen(product)}>
+      <button type="button" data-product-id={product.product_id} className={classes('flex min-h-(--cible) min-w-(--cible) cursor-pointer items-center text-left text-encre focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre', className)} onClick={() => onOpen(product)}>
         <span className="sr-seul">{product.to_check ? `${text}, ${texts.toCheck}` : text}</span>
         {/* Un mot plus long que l'étiquette se coupe plutôt que d'en sortir. */}
         <span aria-hidden="true" className={classes('flex min-w-0 gap-1 wrap-anywhere', fixedHeight ? 'flex-col items-start' : 'flex-wrap items-center')}>

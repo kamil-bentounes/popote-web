@@ -792,6 +792,24 @@ describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)
     expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
     expect(api.sent.map((sent) => [sent.path, sent.body.choice])).toEqual([['/me/placement-answers', 'adjust']])
   })
+
+  it('en « Moi seulement », la proposition montre aussi les repas de l’autre : le filtre revient une fois qu’elle est tranchée', async () => {
+    placementApi({ proposals: [proposal({ assignments: [assignment(3, 'curry', { person_id: LEA })] })] })
+    const { user } = await opens()
+    await user.click(button(texts.onlyMe)!)
+    expect(button(texts.onlyMe)).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await screen.findByRole('button', { name: texts.placement.fits })
+    expect(spoken(dayRegion('mer. 18'))).toContain('mercredi 18, soir : curry, pour Léa, proposé')
+    expect(button(texts.onlyMe)).toBeNull()
+
+    await user.click(button(texts.placement.change)!)
+
+    await waitFor(() => expect(button(texts.onlyMe)).toHaveAttribute('aria-pressed', 'true'))
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
+  })
 })
 
 describe('Popote place les parts : une écriture pas encore notée (spec « Aujourd’hui », § 5)', () => {

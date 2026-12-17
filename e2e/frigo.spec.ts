@@ -4,6 +4,7 @@ import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { CURRY, FRIGO, GESTE, simuleLApi } from './aides/frigo.ts'
 import { stockageDeLaPage } from './aides/stockage.ts'
+import { anneauAuClavier, TRAIT_D_ENCRE } from './aides/anneau.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -140,6 +141,14 @@ test('à 1440 px, le nom d’un seul mot trop long pour sa colonne ne se coupe q
   })
   expect(coupe).toBe(true)
   expect(await nom.evaluate((element) => getComputedStyle(element).hyphens)).toBe('auto')
+})
+
+test('au clavier, un produit, au frigo comme sur les planches du placard, porte le trait d’encre de 4 px d’une carte de plat', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', 'sur PC, les trois coins sont ouverts : le focus au clavier s’y mesure')
+  await page.goto('/frigo')
+  for (const [nom, identifiant] of [['Épinards, au frigo', 'e1'], ['Pâtes, au placard', 'e7']] as const) {
+    expect((await anneauAuClavier(page.locator(`[data-product-id="${identifiant}"]`))).trait, nom).toBe(TRAIT_D_ENCRE)
+  }
 })
 
 test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {

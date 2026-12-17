@@ -187,7 +187,7 @@ export function HomeScreen() {
             {texts.brand}
           </span>
           <Streak state={state} />
-          <Link to="/reglages" aria-label={texts.settings} className="ml-auto shrink-0 rounded-petit min-[900px]:ml-0">
+          <Link to="/reglages" aria-label={texts.settings} className="ml-auto shrink-0 rounded-petit min-[900px]:ml-0 focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre focus-visible:shadow-[0_0_0_11px_var(--color-jaune)]">
             {state === undefined ? (
               <span aria-hidden="true" className="squelette block size-11.5 rounded-petit" />
             ) : (
