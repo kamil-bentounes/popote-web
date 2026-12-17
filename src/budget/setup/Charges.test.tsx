@@ -193,7 +193,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     expect(api.draft.theme).toBe(2)
   })
 
-  it.each(['0', '-5', '100 000', '99 999,01', 'soixante', '12,345'])('un montant refusé (%s) ne coche rien et le champ le dit', async (typed) => {
+  it.each(['0', '-5', '100 000', '99 999,01', 'soixante'])('un montant refusé (%s) ne coche rien et le champ le dit', async (typed) => {
     const { api, user } = await opens()
     await says(user, 'Électricité', typed, 'À deux')
     expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('Un montant de 0,01 à 99 999 €.')
@@ -201,10 +201,13 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     expect(charges(api)).toEqual([])
   })
 
-  it('un montant aux centimes après un point (78.40) : le champ dit d’écrire la virgule, et rien ne part', async () => {
+  it.each([
+    ['après un point', '78.40', 'Écris les centimes après une virgule\u202f: 78,40.'],
+    ['de trop', '12,345', 'Deux chiffres après la virgule, au plus.'],
+  ])('un montant aux centimes %s (%s) : le champ dit comment l’écrire, et rien ne part', async (_case, typed, error) => {
     const { api, user } = await opens()
-    await says(user, 'Électricité', '78.40', 'À deux')
-    expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('Écris les centimes après une virgule\u202f: 78,40.')
+    await says(user, 'Électricité', typed, 'À deux')
+    expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe(error)
     expect(charges(api)).toEqual([])
   })
 
