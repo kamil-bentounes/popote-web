@@ -548,7 +548,10 @@ puis une carte repliée « 6 ingrédients déjà chez toi » avec « Voir » ; p
   2. **cochée** : la quantité prise est écrite, et entre au placard. Si le besoin retombe (une recette est retirée
      par Sam pendant que Léa coche), la ligne cochée reste valable pour ce qu'elle a pris, et ne demande plus rien ;
      si le besoin monte après l'achat (« Riz 300 g » devient 500 g), la ligne redevient à acheter pour la différence
-     seulement (« Riz 200 g », en petit « tu en as 300 g ») ;
+     seulement (« Riz 200 g », en petit « tu en as 300 g »). Une coche ne vaut que pour les sessions ouvertes avant
+     elle : un menu ouvert après, qui demande le même aliment, ne la reprend pas ; ce qu'elle a fait entrer au placard
+     compte pour lui (« déjà chez toi »), et le reste est à acheter. Une coche que plus rien ne demande reste « prise »
+     un jour, ou tant qu'une session d'avant elle la demande ou a fini depuis moins d'un jour ;
   3. **ligne détachée** : une ligne que « Je repasserai » (§ 9.5) a gardée, ou que la personne a ajoutée à la main,
      ne dépend plus d'aucune session : elle reste sur la liste, « à reprendre », jusqu'à ce qu'on la prenne ou la
      retire ;
