@@ -87,7 +87,9 @@ describe('l’accueil', () => {
     server.events.on('request:start', record)
     await shows(todayState())
     server.events.removeListener('request:start', record)
-    expect(paths.filter((path) => path !== '/api/v1/me')).toEqual(['/api/v1/me/today'])
+    // La coque lit la session et, pour le micro de sa barre, la limite de Popote : ce ne sont pas des lectures de l'écran.
+    const shell = ['/api/v1/me', '/api/v1/assistant/limite']
+    expect(paths.filter((path) => !shell.includes(path))).toEqual(['/api/v1/me/today'])
   })
 
   it('l’avatar porte le prénom que dit P1, pas le nom du compte', async () => {

@@ -100,8 +100,8 @@ export const recipeSheet = {
   more: 'Une part de plus',
   tooMany: 'C’est plus de 3 fois la recette.',
   add: (count: number) => `Ajouter\u202f: ${count} ${partWord(count)}`,
-  // Proposé : la fiche montre la recette telle qu'écrite, un menu ne prend que 1 à 20 parts.
-  menuMax: (max: number) => `Un menu en prend ${max} au plus.`,
+  // Proposé : un menu ne prend que 1 à 20 parts ; la fiche d'une recette écrite pour plus s'ouvre à 20 et dit pourquoi.
+  menuMax: (written: number, max: number) => `Écrite pour ${written} parts\u202f; un menu en prend ${max} au plus.`,
   // Proposés : la spec dit le geste (§ 7.2), pas les phrases qui suivent.
   toMenu: {
     which: 'Dans quel menu\u202f?',
