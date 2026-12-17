@@ -72,6 +72,24 @@ test('une charge déjà dite ailleurs : la pastille en pointillés fait 44 px, s
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 
+test('le récapitulatif : « Modifier » et « C’est tout bon » tiennent chacun sur une ligne', async ({ page, context }) => {
+  await simuleLApi(context, { ...BROUILLON, theme: null, forgotten: [] })
+  await page.goto('/budget/poser')
+  await page.getByRole('button', { name: 'Rien de tout ça' }).click()
+  await page.evaluate(() => document.fonts.ready)
+  for (const name of ['Modifier', 'C’est tout bon']) {
+    const button = page.getByRole('button', { name, exact: true })
+    await expect(button).toBeVisible()
+    const lines = await button.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+    })
+    expect(lines, name).toBe(1)
+  }
+  await expectNoHorizontalScroll(page)
+})
+
 // Au partage (§ 5.4), 90 € par mois à deux. Les parts, comme l'API les rend : la première place d'abord.
 const AU_PARTAGE = { ...BROUILLON, plan_version: 7, step: 'share', theme: null }
 const TOTAL = 9_000
