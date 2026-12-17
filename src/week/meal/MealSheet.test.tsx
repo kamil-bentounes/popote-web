@@ -415,7 +415,7 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     expect(await screen.findByRole('button', { name: 'mardi 17, soir\u202f: rien de prévu' })).toBeVisible()
   })
 
-  it('« Pour qui ? » : retirer Léa ne touche qu’à sa case', async () => {
+  it('« Pour qui ? » : retirer Léa vide sa case ; la mienne part telle quelle, à sa version lue, pour qu’un changement d’ailleurs refuse tout', async () => {
     const api = mealApi({ before: tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: curry }), after: tuesdayDinner({ people: [SAM], state: 'planned', plan: curry }) })
     const { user } = await opens()
     const sheet = await openMeal(user, 'mardi 17, soir\u202f: curry, pour Sam et Léa')
@@ -425,7 +425,10 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     await user.click(within(forWhom(sheet)).getByRole('button', { name: 'Sam' }))
 
     await closed()
-    expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 1, plan: { kind: 'empty' } }])
+    expect(guests(api.sent[0])).toEqual([
+      { person_id: SAM, slot_version: 1, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id } },
+      { person_id: LEA, slot_version: 1, plan: { kind: 'empty' } },
+    ])
     expect(await screen.findByRole('button', { name: 'mardi 17, soir\u202f: curry, pour Sam' })).toBeVisible()
   })
 
@@ -437,7 +440,10 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     await user.click(within(forWhom(sheet)).getByRole('button', { name: texts.meal.both }))
 
     await closed()
-    expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 0, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id } }])
+    expect(guests(api.sent[0])).toEqual([
+      { person_id: SAM, slot_version: 1, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id } },
+      { person_id: LEA, slot_version: 0, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id } },
+    ])
   })
 
   it('un repas vide pour les deux : « Pour qui ? » dit pour qui part le choix, « Vous deux » d’abord, et ne change rien tout seul', async () => {
@@ -530,6 +536,19 @@ describe('Changer un repas : les refus et l’écriture (§ 5.2, § 16)', () => 
     await closed()
     await waitFor(() => expect(bubbleText()).toBe(phrase))
     expect(screen.getByRole('button', { name: row })).toHaveFocus()
+  })
+
+  it('« Pour qui ? » Léa, alors que Léa vient de changer sa case ailleurs : sa version lue part avec elle, le serveur refuse, rien n’est écrit', async () => {
+    const changedElsewhere = week({ meals: { 2: { dinner: [{ people: [SAM], state: 'planned', plan: curry }, { people: [LEA], state: 'planned', plan: other('Resto') }] } } })
+    const api = mealApi({ before: tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: curry }), changed: () => refusal(409, 'semaine_changee', { week_patch: changedFrom(changedElsewhere).week_patch }) })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: curry, pour Sam et Léa')
+
+    await user.click(within(forWhom(sheet)).getByRole('button', { name: 'Léa' }))
+
+    await closed()
+    expect(guests(api.sent[0])).toContainEqual({ person_id: LEA, slot_version: 1, plan: { kind: 'portion', dish_id: DISHES.curry.dish_id } })
+    await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer ce repas. Regarde, et réessaie.'))
   })
 
   it('« semaine_changee » de ma main (un autre appareil) : « Ce repas vient de changer. »', async () => {

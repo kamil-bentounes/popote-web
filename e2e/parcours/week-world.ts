@@ -473,16 +473,20 @@ export class WeekWorld {
     return { choices }
   }
 
-  /** « Changer un repas » (§ 5.2) : chaque case reçoit son plan ; une part qu'on quitte redevient libre, et le monde le dit. */
+  /**
+   * « Changer un repas » (§ 5.2) : chaque case reçoit son plan ; une case qui tient déjà une part du plat demandé la
+   * garde, comme le serveur (0281) ; une part qu'on quitte redevient libre, et le monde le dit.
+   */
   private changeMeal({ day, meal, persons }: Schemas['MealChange'], person: string): Schemas['MealChanged'] {
     const consequences: Schemas['MealChanged']['consequences'] = []
     for (const guest of persons) {
       const before = this.slot(day, meal, guest.person_id)
       const plan = guest.plan
       if (plan.kind === 'portion') {
-        const portion = plan.portion_id ? this.portion(plan.portion_id) : this.freePortions(this.dishName(plan.dish_id))[0]!
+        const held = before.plan?.kind === 'portion' && before.plan.dish.dish_id === plan.dish_id ? before.plan.portion_id : null
+        const portion = this.portion(plan.portion_id ?? held ?? this.freePortions(this.dishName(plan.dish_id))[0]!.portion_id)
         this.write(day, meal, guest.person_id, { state: 'planned', plan: this.portionPlan(portion) })
-        if (portion.place === 'freezer') consequences.push({ code: 'take_out_needed', dish_id: plan.dish_id, day, meal, take_out_on: addDays(day, -1) })
+        if (portion.place === 'freezer' && portion.portion_id !== held) consequences.push({ code: 'take_out_needed', dish_id: plan.dish_id, day, meal, take_out_on: addDays(day, -1) })
       } else if (plan.kind === 'other') this.write(day, meal, guest.person_id, { state: 'planned', plan: { kind: 'other', label: plan.label } })
       else this.write(day, meal, guest.person_id, { state: plan.kind === 'away' ? 'away' : 'nothing_planned', plan: null })
       const after = this.slot(day, meal, guest.person_id)
