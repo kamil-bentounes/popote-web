@@ -4,6 +4,7 @@ import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { AUJOURDHUI } from './aides/aujourdhui.ts'
 import { FRIGO as FRIGO_DE_SAM } from './aides/frigo.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
+import { anneauAuClavier, HALO_JAUNE, TRAIT_D_ENCRE } from './aides/anneau.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
@@ -43,6 +44,18 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
 }
 
 const TUILES = [/^Semaine : /, /^Frigo : /, /^Budget : /, /^Cuisiner : /]
+
+test('au clavier, les quatre tuiles et « Réglages » portent l’anneau du système : trait d’encre de 4 px, halo jaune de 11 px', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', 'le focus au clavier se mesure au projet pc')
+  await simuleLApi(context)
+  await page.goto('/')
+  await expect(page.getByRole('progressbar')).toHaveCount(2)
+  for (const [nom, lien] of [...TUILES.map((name) => [String(name), page.getByRole('link', { name })] as const), ['Réglages', page.getByRole('link', { name: 'Réglages' })] as const]) {
+    const anneau = await anneauAuClavier(lien)
+    expect(anneau.trait, nom).toBe(TRAIT_D_ENCRE)
+    expect(anneau.halo, nom).toContain(HALO_JAUNE)
+  }
+})
 
 test('à 390 × 844, l’accueil tient sans défiler : les jauges et les quatre tuiles au-dessus de la barre, aucune violation axe', async ({ page, context }) => {
   await simuleLApi(context)

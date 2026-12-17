@@ -209,6 +209,8 @@ export const week = {
     suggestions: ['Resto', 'Sandwich', 'Chez des amis'],
     /** Proposé : le champ du mot libre d'« Autre chose ». */
     word: 'Un mot',
+    /** Proposé : la borne du mot libre (celle de l'API), dite avant qu'il ne parte plutôt que coupée au collage. */
+    wordTooLong: 'C’est un peu long\u202f: 80 caractères au plus.',
     confirm: 'C’est ça',
     /** Proposé : revenir aux choix de la feuille. */
     back: 'Retour',

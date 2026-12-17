@@ -477,6 +477,29 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
   })
 
+  it('« Jeter » une seconde fois sur la même fiche reprend la part que le serveur prendrait maintenant, pas celle déjà jetée', async () => {
+    let left = [MINE, HERS]
+    const api = gestureApi({
+      selection: (count) => left.slice(0, count),
+      gesture: () => {
+        left = left.slice(1)
+        return done(curryDetail({ portions: left }))
+      },
+    })
+    const { user } = await opensWith(MINE, HERS)
+    await performs(user, 'Jeter', 'Jeter 1 part')
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    await waitFor(() => expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull())
+
+    await user.click(button('Jeter'))
+    await waitFor(() => expect(pressed()).toEqual(['Une part dressée pour Léa, 324 g, 480 kcal, 28 g de protéines']))
+    await user.click(button('Jeter 1 part'))
+
+    await waitFor(() => expect(api.sent).toHaveLength(2))
+    expect(api.sent[1]!.body).toEqual({ id: expect.any(String), parts: chosen(HERS) })
+    expect(api.selections).toEqual(['discard 1', 'discard 1'])
+  })
+
   it('toucher un jeton change les parts prises ; une part que le geste ne prend pas ne se touche pas', async () => {
     const api = gestureApi({ selection: () => [MINE] })
     const { user } = await opensWith(MINE, HERS, EXPIRED)

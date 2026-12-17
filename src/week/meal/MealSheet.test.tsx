@@ -325,7 +325,6 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
     await tap(user, sheet, texts.meal.otherThing)
     const word = within(sheet).getByRole('textbox', { name: texts.meal.word })
-    expect(word).toHaveAttribute('maxlength', '80')
     await user.type(word, '   ')
     expect(within(sheet).getByRole('button', { name: texts.meal.confirm })).toBeDisabled()
 
@@ -334,6 +333,35 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
 
     await closed()
     expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'other', label: 'Pique-nique' } }])
+  })
+
+  it('« Autre chose » : un mot de plus de 80 caractères se dit trop long avant d’être noté, sans être coupé en silence', async () => {
+    const api = mealApi({ before: week({ household: [SAM] }) })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+    await tap(user, sheet, texts.meal.otherThing)
+    const word = within(sheet).getByRole('textbox', { name: texts.meal.word })
+    const tooLong = 'Resto chez les parents de Sam avec le dessert maison et le café en terrasse au soleil, super !!'
+
+    await user.click(word)
+    await user.paste(tooLong)
+
+    expect(word).toHaveValue(tooLong)
+    expect(word).toHaveAttribute('aria-invalid', 'true')
+    expect(within(sheet).getByRole('alert')).toHaveTextContent(texts.meal.wordTooLong)
+    expect(within(sheet).getByRole('button', { name: texts.meal.confirm })).toBeDisabled()
+    await user.keyboard('{Enter}')
+    expect(api.sent).toEqual([])
+
+    // 80 caractères une fois les bords retirés : le mot passe, entier.
+    const longest = `  ${'é'.repeat(80)}  `
+    await user.clear(word)
+    await user.paste(longest)
+    expect(word).not.toHaveAttribute('aria-invalid')
+    await tap(user, sheet, texts.meal.confirm)
+
+    await closed()
+    expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'other', label: 'é'.repeat(80) } }])
   })
 
   it('sur la ligne de Léa, « Léa ne mange pas là » : sa part reste au frigo, et Popote le dit', async () => {
