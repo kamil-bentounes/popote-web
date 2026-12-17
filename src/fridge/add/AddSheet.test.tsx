@@ -29,7 +29,22 @@ const ME = { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: {
 const problem = (status: number, code: string, extra: object = {}) =>
   HttpResponse.json({ title: 'x', code, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
+const AVAILABLE = { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }
+const RESTING = { ...AVAILABLE, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:30:00Z' }
+const RESTING_SAID = 'Je me repose. Tu peux l’ajouter à la main.'
+
 const serveur = setupServer()
+/** Popote se repose dès l'arrivée (P9). */
+const resting = () => serveur.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json(RESTING)))
+/** Popote se repose dès que la lecture le lui a dit : la limite relue l'est aussi. */
+const restsAfterRefusal = (refusal: () => Response): Answer => {
+  let rests = false
+  serveur.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json(rests ? RESTING : AVAILABLE)))
+  return () => {
+    rests = true
+    return refusal()
+  }
+}
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   serveur.use(
@@ -194,6 +209,26 @@ describe('Ajouter (§ 11)', () => {
     expect(await verifieAxe(sheet())).toEqual([])
   })
 
+  it('Popote au repos : elle le dit dès l’ouverture, « Le dire » et les photos n’ouvrent rien ; « Un plat tout prêt » et « À la main » restent', async () => {
+    resting()
+    answers({})
+    const user = userEvent.setup()
+    mount()
+    await waitFor(() => expect(statusTexts()).toContain(RESTING_SAID))
+    for (const name of [texts.add.tiles.say, texts.add.tiles.photo, texts.add.tiles.label]) {
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true')
+      await user.click(button(name))
+      expect(button(name)).toHaveFocus()
+    }
+    expect(sheet().querySelector('input[type="file"]')).toBeNull()
+    expect(within(sheet()).queryByRole('textbox')).toBeNull()
+    expect(button(texts.add.tiles.ready)).not.toHaveAttribute('aria-disabled')
+    expect(await verifieAxe(sheet())).toEqual([])
+
+    await user.click(button(texts.add.tiles.hand))
+    expect(within(ticket()).getByRole('textbox', { name: texts.add.field.name })).toHaveFocus()
+  })
+
   it('« Le dire » s’écrit : seule la voix viendra plus tard, le champ marche dès maintenant', async () => {
     answers({})
     const user = userEvent.setup()
@@ -258,9 +293,25 @@ describe('Ajouter (§ 11)', () => {
     expect(within(sheet()).queryByRole('region')).toBeNull()
   })
 
+  // Réessayer rejouerait le même refus jusqu'à son retour : la feuille éteint ce qui demande Popote, comme à l'ouverture.
   it.each([
     ['Popote se repose', () => problem(409, 'popote_au_repos', { back_at: null })],
-    ['la limite de Popote est atteinte', () => problem(429, 'limite_assistant')],
+    ['la limite de Popote est atteinte', () => problem(429, 'limite_assistant', { back_at: null })],
+  ])('%s pendant la lecture : « Je me repose », avec « À la main » et sans « Réessayer » ; « Retour » montre les tuiles éteintes', async (_case, failure) => {
+    const received = answers({ read: restsAfterRefusal(failure) })
+    const user = userEvent.setup()
+    mount()
+    await say(user, '4 pots de skyr')
+    await waitFor(() => expect(statusTexts()).toContain(RESTING_SAID))
+    expect(within(sheet()).queryByRole('button', { name: texts.gestures.write.retry })).toBeNull()
+    expect(button(texts.add.tiles.hand)).toBeEnabled()
+
+    await user.click(button(texts.add.back))
+    await waitFor(() => expect(button(texts.add.tiles.say)).toHaveAttribute('aria-disabled', 'true'))
+    expect(received.texts).toEqual(['4 pots de skyr'])
+  })
+
+  it.each([
     ['la lecture est indisponible', () => problem(503, 'lecture_indisponible')],
   ])('%s : « Popote ne répond pas », avec « À la main » et « Réessayer »', async (_case, failure) => {
     let calls = 0
@@ -713,8 +764,21 @@ describe('Photo du frigo (§ 11.2)', () => {
     expect(button(texts.add.tiles.hand)).toBeEnabled()
   })
 
+  it('Popote se repose pendant la lecture : « Je me repose », avec « À la main » et sans « Réessayer » ; « Retour » montre les tuiles éteintes', async () => {
+    const received = answers({ look: restsAfterRefusal(() => problem(409, 'popote_au_repos', { back_at: null })) })
+    const user = userEvent.setup()
+    mount()
+    await takePhoto(user)
+    await waitFor(() => expect(statusTexts()).toContain(RESTING_SAID))
+    expect(within(sheet()).queryByRole('button', { name: texts.gestures.write.retry })).toBeNull()
+    expect(button(texts.add.tiles.hand)).toBeEnabled()
+
+    await user.click(button(texts.add.back))
+    await waitFor(() => expect(button(texts.add.tiles.photo)).toHaveAttribute('aria-disabled', 'true'))
+    expect(received.photos).toHaveLength(1)
+  })
+
   it.each([
-    ['Popote se repose', () => problem(409, 'popote_au_repos', { back_at: null })],
     ['la lecture est indisponible', () => problem(503, 'lecture_indisponible')],
     ['le réseau coupe', () => HttpResponse.error()],
   ])('%s : « Popote ne répond pas », avec « À la main » et « Réessayer », qui renvoie la même photo', async (_case, failure) => {
@@ -900,8 +964,21 @@ describe('Une étiquette (§ 11.3)', () => {
     expect(within(ticket()).getByRole('textbox', { name: texts.add.field.name })).toBeVisible()
   })
 
+  it('Popote se repose pendant la lecture : « Je me repose », avec « À la main » et sans « Réessayer » ; « Retour » montre les tuiles éteintes', async () => {
+    const received = answers({ readLabel: restsAfterRefusal(() => problem(409, 'popote_au_repos', { back_at: null })) })
+    const user = userEvent.setup()
+    mount()
+    await readLabel(user)
+    await waitFor(() => expect(statusTexts()).toContain(RESTING_SAID))
+    expect(within(sheet()).queryByRole('button', { name: texts.gestures.write.retry })).toBeNull()
+    expect(button(texts.add.tiles.hand)).toBeEnabled()
+
+    await user.click(button(texts.add.back))
+    await waitFor(() => expect(button(texts.add.tiles.label)).toHaveAttribute('aria-disabled', 'true'))
+    expect(received.labels).toHaveLength(1)
+  })
+
   it.each([
-    ['Popote se repose', () => problem(409, 'popote_au_repos', { back_at: null })],
     ['la lecture est indisponible', () => problem(503, 'lecture_indisponible')],
     ['le réseau coupe', () => HttpResponse.error()],
   ])('%s : « Popote ne répond pas », avec « À la main » et « Réessayer », qui renvoie les mêmes photos', async (_case, failure) => {

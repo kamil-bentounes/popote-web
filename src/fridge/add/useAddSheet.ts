@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau, estRefus } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
-import { readLabel } from '../../api/ressources/assistant'
+import { assistantLimitOptions, readLabel } from '../../api/ressources/assistant'
 import { fridgeKey, fridgeOptions, type Arrival, type FridgeView } from '../../api/ressources/fridge'
 import {
   readStockPhoto,
@@ -34,7 +34,7 @@ export type Step = 'tiles' | 'say' | 'photo' | 'label' | 'ticket' | 'done'
 export type TicketOrigin = 'said' | 'photo' | 'label' | 'hand'
 
 /** Pourquoi Popote n'a rien vu sur la photo ; chacun a son texte et sa sortie (§ 11 et § 11.2). */
-export type PhotoFailure = 'unreadable' | 'tooHeavy' | 'quota' | 'notYet' | 'unavailable'
+export type PhotoFailure = 'unreadable' | 'tooHeavy' | 'quota' | 'notYet' | 'resting' | 'unavailable'
 
 type TakenPhoto = { kind: PhotoKind; file: File }
 
@@ -50,11 +50,18 @@ export const unknownOutcome = (error: Error) => error instanceof ErreurReseau ||
 // Aucun modèle admis ne sait encore faire cette lecture : réessayer rejouerait le même refus.
 const notYetPossible = (error: Error): boolean => estRefus(error, 503, 'pas_encore_possible')
 
+// Popote se repose (P9) : réessayer rejouerait le même refus jusqu'à son retour.
+const popoteResting = (error: Error): boolean => estRefus(error, 409, 'popote_au_repos')
+
+// Popote au repos ou sa limite atteinte : la limite relue éteint les tuiles qui la demandent.
+const restOrLimit = (error: Error): boolean => popoteResting(error) || estRefus(error, 429, 'limite_assistant')
+
 function photoFailureOf(error: Error): PhotoFailure {
   if (error instanceof PhotoUnreadable) return 'unreadable'
   if (error instanceof PhotoTooHeavy) return 'tooHeavy'
   if (!(error instanceof ErreurApi)) return 'unavailable'
   if (notYetPossible(error)) return 'notYet'
+  if (popoteResting(error)) return 'resting'
   switch (error.status) {
     case 413:
       return 'tooHeavy'
@@ -97,8 +104,13 @@ export function useAddSheet(arrival: Arrival) {
   const [failure, setFailure] = useState<Failure | null>(null)
   const [offers, setOffers] = useState<readonly ShoppingOffer[]>([])
 
+  const rereadLimit = (error: Error) => {
+    if (restOrLimit(error)) void queryClient.invalidateQueries({ queryKey: assistantLimitOptions.queryKey })
+  }
+
   const reading = useMutation({
     mutationFn: readStockRecap,
+    onError: rereadLimit,
     onSuccess: (recap) => {
       if (!recap.understood || recap.items.length === 0) return
       setLines(linesOf(recap.items))
@@ -112,6 +124,7 @@ export function useAddSheet(arrival: Arrival) {
   // Réduite à chaque envoi, « Réessayer » compris : seul le fichier choisi est gardé pour réessayer, jamais une copie réduite de plus.
   const looking = useMutation({
     mutationFn: async ({ kind, file }: TakenPhoto) => readStockPhoto(kind, await shrinkPhoto(file)),
+    onError: rereadLimit,
     onSuccess: (recap) => {
       if (!recap.understood || recap.items.length === 0) return
       setLines(photoLinesOf(recap.items))
@@ -126,6 +139,7 @@ export function useAddSheet(arrival: Arrival) {
   // L'étiquette se lit comme la photo : chaque photo réduite à chaque envoi, rien d'écrit avant « Garder » (§ 11.3).
   const labelling = useMutation({
     mutationFn: async (files: File[]) => readLabel(await Promise.all(files.map((file) => shrinkPhoto(file)))),
+    onError: rereadLimit,
   })
 
   // Ce que l'API a relu prend la place du frigo lu ; la semaine (des parts sont peut-être arrivées) et le frigo sont à relire.
@@ -208,7 +222,7 @@ export function useAddSheet(arrival: Arrival) {
     reading: reading.isPending,
     /** Ce qui empêche de ranger une ligne, au jour de l'API. */
     lineErrors,
-    /** Popote n'a rien reconnu, ne sait pas encore lire une phrase, ou ne répond pas. */
+    /** Popote n'a rien reconnu, ne sait pas encore lire une phrase, se repose, ou ne répond pas. */
     readFailure:
       reading.data?.understood === false || reading.data?.items.length === 0
         ? ('notUnderstood' as const)
@@ -216,7 +230,9 @@ export function useAddSheet(arrival: Arrival) {
           ? null
           : notYetPossible(reading.error)
             ? ('notYet' as const)
-            : ('unavailable' as const),
+            : restOrLimit(reading.error)
+              ? ('resting' as const)
+              : ('unavailable' as const),
     storing: storing.isPending,
     failure: failure?.status ?? null,
     looking: looking.isPending,

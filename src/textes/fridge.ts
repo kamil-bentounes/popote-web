@@ -231,6 +231,8 @@ export const fridge = {
     },
     /** Popote ne sait pas encore lire une phrase ou une photo (`503 pas_encore_possible`) : réessayer n'y changerait rien. */
     notYet: { strong: 'Ce n’est pas encore possible.', after: ' Ajoute à la main.' } satisfies Phrase,
+    /** Proposé : Popote se repose (P9) ; « Le dire » et les photos s'éteignent, « À la main » et « Un plat tout prêt » restent. */
+    resting: { strong: 'Je me repose.', after: ' Tu peux l’ajouter à la main.' } satisfies Phrase,
     /** La photo (§ 11.2). Proposés : le choix de ce qu'on photographie, ses deux boutons, et l'illisible d'un ticket de caisse. */
     photo: {
       kind: 'Ce que tu photographies',
