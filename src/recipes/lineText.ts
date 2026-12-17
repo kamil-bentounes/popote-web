@@ -31,6 +31,22 @@ function rewrite(line: Amount & { text: string }, after: Amount): string {
   return written + after.unit + rest.slice(line.unit.length)
 }
 
+/**
+ * La quantité d'une ligne réécrite à la main dont seul le nombre de tête a changé : « 3 carottes » devenu « 4 carottes » dit 4.
+ * Lue seulement si l'ancienne ligne commençait par sa quantité ; sinon `null`.
+ */
+export function rewrittenQuantity(line: Amount & { text: string }, text: string): number | null {
+  const before = LEADING_NUMBER.exec(line.text)
+  const after = LEADING_NUMBER.exec(text)
+  if (before === null || after === null || parseNumber(before[1]!) !== line.quantity) return null
+  return text.slice(after[0].length) === line.text.slice(before[0].length) ? parseNumber(after[1]!) : null
+}
+
+/** Le nombre par lequel la ligne commence, tel qu'il est écrit (« 1,5 » de « 1,5 l de lait »), ou `null`. */
+export function leadingNumber(text: string): string | null {
+  return LEADING_NUMBER.exec(text)?.[1] ?? null
+}
+
 /** Si la ligne commence par sa quantité (« 800 g de courgettes ») : rien n'a à la redire à côté d'elle. */
 export function writesItsQuantity(line: Amount & { text: string }): boolean {
   const number = LEADING_NUMBER.exec(line.text)
