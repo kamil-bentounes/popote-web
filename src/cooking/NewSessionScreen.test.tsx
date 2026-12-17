@@ -158,7 +158,7 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     if (typed !== '') await user.type(other(), typed)
     await user.click(choose())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Entre 1 et 40 parts.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Un nombre entier de parts, de 1 à 40.')
     expect(other()).toHaveAttribute('aria-invalid', 'true')
     expect(api.writes).toEqual([])
   })
@@ -184,7 +184,7 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
 
     await user.keyboard(`${typed}{Enter}`)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Entre 1 et 40 parts.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Un nombre entier de parts, de 1 à 40.')
     expect(other()).toHaveAttribute('aria-invalid', 'true')
     expect(api.writes).toEqual([])
   })
