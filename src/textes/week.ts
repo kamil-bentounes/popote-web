@@ -215,6 +215,8 @@ export const week = {
     dontFreeze: 'Non',
     /** La spec écrit « Le gratin ne se congèle pas. » : l'article du plat n'est pas connu (proposé). */
     notFreezable: 'Ce plat ne se congèle pas.',
+    /** Cuites il y a plus de deux jours (§ 4.2) : « Congeler » n'est plus offert, sans que la recette y soit pour rien. */
+    tooLateToFreeze: (count: number) => (isOne(count) ? 'Trop tard pour la congeler.' : 'Trop tard pour les congeler.'),
   },
 
   /** Changer un repas (§ 5.2) : sa feuille, puis ce que Popote dit du changement ou de son refus. */

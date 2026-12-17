@@ -13,7 +13,8 @@ import { kitchen } from './kitchen'
 // au frigo. Les places posées (`PUT …/storage-placements`, `If-Match` vérifié) avancent la version du dressage et remplacent la
 // proposition tant que le nombre de barquettes de chacun ne change pas. « Tout ranger » range tout ou rien, une fois, et le dressage le
 // dit : rejoué sous la même clé de rangement, il rend les mêmes barquettes ; un autre (l'autre téléphone, sous sa clé) est refusé,
-// `409 session_deja_rangee` avec ce qui est rangé ; sur un dressage changé, `409 dressage_change`.
+// `409 session_deja_rangee` avec ce qui est rangé ; sur un dressage changé, `409 dressage_change`. Cuit il y a plus de deux jours, le
+// congélateur n'est plus offert : tout est au frigo, sans avertissement, et un jeton au congélateur est refusé (`422 congeler_trop_tard`).
 // La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) et ses propositions d'allonger une cuisson, dont la première
 // réponse est gardée ; la session porte son coût (`cost`, inconnu sans opération rattachée) ; un pouce levé dit « On aime », baissé
 // « Plus jamais ».
@@ -21,6 +22,7 @@ import { kitchen } from './kitchen'
 /** Le jour de l'API : un dimanche. */
 export const TODAY = '2026-11-15'
 const DAYS_BACK = 3
+const FREEZE_DAYS = 2
 /** Le temps passé en cuisine : « 1 h 52 ». */
 const REAL_MIN = 112
 
@@ -89,15 +91,18 @@ export function fakeStoring(
       if (outOfBounds(cookedOn)) return problem(422, 'cuit_le_invalide')
       const unweighed = dressing.current().recipes.filter((recipe) => recipe.shares.length === 0)
       if (unweighed.length > 0) return problem(409, 'pesee_requise', { recipe_ids: unweighed.map((recipe) => recipe.recipe_id) })
-      const placements = placementsOf()
+      const freezerOffered = daysBack(cookedOn) <= FREEZE_DAYS
+      const placements = freezerOffered
+        ? placementsOf()
+        : proposed().map((each) => ({ ...each, fridge: each.fridge + each.freezer, freezer: 0 }))
       const until = shiftDay(cookedOn, 3)
       const preview: StoragePreview = {
         version: dressing.current().version,
         cooked_on: cookedOn,
         to_eat_before: { fridge: until, freezer: shiftDay(cookedOn, 89) },
-        freezer_offered: true,
+        freezer_offered: freezerOffered,
         placements,
-        warnings: fridgeOnly
+        warnings: (freezerOffered ? fridgeOnly : [])
           .map((recipe_id) => ({
             kind: 'not_freezable' as const,
             recipe_id,
@@ -130,6 +135,8 @@ export function fakeStoring(
       if (body.dressing_version !== dressing.current().version)
         return problem(409, 'dressage_change', { dressing: dressing.current(), changed_by: dressing.changedBy() })
       if (outOfBounds(body.cooked_on)) return problem(422, 'cuit_le_invalide')
+      if (daysBack(body.cooked_on) > FREEZE_DAYS && body.placements.some(({ freezer }) => freezer > 0))
+        return problem(422, 'congeler_trop_tard')
       const expected = placementsOf()
       const once = expected.every(({ recipe_id, person_id, fridge, freezer }) => {
         const sent = body.placements.find((each) => each.recipe_id === recipe_id && each.person_id === person_id)

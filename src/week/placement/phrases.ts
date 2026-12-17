@@ -46,7 +46,10 @@ function whoOf(personIds: readonly string[], { me, people }: Week): Who {
 
 type WontLast = PlacementProposal['wont_last'][number]
 
-/** Une note de la proposition ; `freeze` : des parts qui ne tiendront pas et que « Congeler » permet, d'où « Je les congèle ? ». */
+/**
+ * Une note de la proposition ; `freeze` : des parts qui ne tiendront pas et que « Congeler » permet, d'où « Je les congèle ? ». Sinon, la
+ * note dit pourquoi : la recette ne se congèle pas, ou les parts ont cuit il y a plus de deux jours.
+ */
 export type ProposalNote = { text: string; freeze: WontLast | null }
 
 /**
@@ -61,7 +64,9 @@ export function proposalNotes(proposal: PlacementProposal): ProposalNote[] {
     ...lastingFree(proposal).map((free) => said(texts.placement.leftFree(free.count, free.dish.short_name, free.state))),
     ...proposal.wont_last.map((wont) => {
       const line = texts.placement.wontLast(wont.count, wont.dish.short_name)
-      return wont.freezable === 'no' ? said(`${line} ${texts.placement.notFreezable}`) : { text: line, freeze: wont }
+      if (wont.freezable === 'no') return said(`${line} ${texts.placement.notFreezable}`)
+      if (wont.freezable === 'too_late') return said(`${line} ${texts.placement.tooLateToFreeze(wont.count)}`)
+      return { text: line, freeze: wont }
     }),
   ]
 }
