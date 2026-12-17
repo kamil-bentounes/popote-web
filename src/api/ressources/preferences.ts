@@ -1,4 +1,5 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { lit } from '../appel'
 import { client, clientReveilGere } from '../client'
 import type { CleIdempotence } from '../idempotence'
@@ -43,7 +44,16 @@ export interface HandsFreeVariables {
   cle: CleIdempotence
 }
 
-/** « Mains libres », réglage de cet appareil (de la session qui écrit) : la valeur écrite par l'API remplace celle de l'écran. */
+/** Les onglets d'un navigateur partagent son appareil, donc « Mains libres » : celui qui l'écrit le dit aux autres sur ce canal. */
+export const HANDS_FREE_CHANNEL = 'popote:mains-libres'
+
+const setHandsFree = (queryClient: QueryClient, enabled: boolean) =>
+  queryClient.setQueryData(preferencesOptions.queryKey, (read) => (read === undefined ? read : { ...read, device: { ...read.device, hands_free: enabled } }))
+
+/**
+ * « Mains libres », réglage de cet appareil (de la session qui écrit) : la valeur écrite par l'API remplace celle de l'écran, et celle
+ * des autres onglets (`useHandsFreeOfOtherTabs`).
+ */
 export function useHandsFreeWrite() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -55,7 +65,28 @@ export function useHandsFreeWrite() {
         }),
       ),
     ),
-    onSuccess: ({ enabled }) =>
-      queryClient.setQueryData(preferencesOptions.queryKey, (read) => (read === undefined ? read : { ...read, device: { ...read.device, hands_free: enabled } })),
+    onSuccess: ({ enabled }) => {
+      setHandsFree(queryClient, enabled)
+      if (typeof BroadcastChannel === 'undefined') return
+      const otherTabs = new BroadcastChannel(HANDS_FREE_CHANNEL)
+      otherTabs.postMessage(enabled)
+      otherTabs.close()
+    },
   })
+}
+
+/**
+ * « Mains libres » écrit dans un autre onglet de ce navigateur : sans lui, un onglet qui attend son tour d'écouter (`useHandsFreeLease`)
+ * le prendrait, sur sa valeur d'avant, dès que l'autre le rend en l'éteignant.
+ */
+export function useHandsFreeOfOtherTabs() {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const otherTabs = new BroadcastChannel(HANDS_FREE_CHANNEL)
+    otherTabs.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (typeof data === 'boolean') setHandsFree(queryClient, data)
+    }
+    return () => otherTabs.close()
+  }, [queryClient])
 }

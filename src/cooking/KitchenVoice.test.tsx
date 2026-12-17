@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HANDS_FREE_CHANNEL } from '../api/ressources/preferences'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA_ID, SAM_ID } from '../test/foyer'
@@ -751,6 +752,24 @@ describe('mains libres', () => {
     listening()
     await act(() => vi.advanceTimersByTimeAsync(2_000))
     expect(said()).not.toBe('Tu écoutes déjà sur un autre appareil.')
+  })
+
+  it('mains libres éteint dans l’onglet qui écoute l’éteint dans celui-ci, qui attendait son tour : aucune prise ne part, le micro reste fermé', async () => {
+    const other = browserTabs().otherTab()
+    await other.granted
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    await expect.poll(said).toBe('Tu écoutes déjà sur un autre appareil.')
+
+    const otherTabPreferences = new BroadcastChannel(HANDS_FREE_CHANNEL)
+    otherTabPreferences.postMessage(false)
+    otherTabPreferences.close()
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    other.release()
+    await act(() => vi.advanceTimersByTimeAsync(45_000))
+    expect(api.handsFree).toEqual([])
+    expect(FakeRecognition.all).toEqual([])
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
   })
 
   it('cet onglet passé derrière un autre ne lui passe l’écoute qu’après la réponse de sa libération, qui sinon rendrait le bail repris', async () => {
