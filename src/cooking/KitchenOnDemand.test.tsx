@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { KitchenTimer } from '../api/ressources/cooking-kitchen'
+import { KITCHEN_POLL_MS, type KitchenTimer } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { card, CURRY, fakeKitchen, kitchen } from '../test/kitchen'
@@ -36,14 +36,14 @@ function open(script: Parameters<typeof fakeKitchen>[1]) {
 const gesture = (name: string) => screen.findByRole('heading', { level: 2, name })
 const said = () => screen.getByRole('status', { name: 'Popote' }).textContent?.replace(/\s+/g, ' ').trim()
 const more = () => screen.getByRole('button', { name: 'Plus d’actions' })
-/** Le minuteur que l'API ajoute à l'écran : sans étape, sans appareil, sans recette. */
-const yours = (id: string): KitchenTimer => ({
+/** Le minuteur que l'API ajoute à l'écran quand il part : sans étape, sans appareil, sans recette. */
+const yours = (id: string, minutes: number): KitchenTimer => ({
   id,
   step_id: null,
   label_code: null,
   appliance: null,
   recipe_ids: [],
-  ends_at: '2026-11-14T10:08:00Z',
+  ends_at: new Date(Date.now() + minutes * 60_000).toISOString(),
   state: 'running',
 })
 
@@ -63,7 +63,7 @@ describe('un minuteur à la demande (§ 11.3)', () => {
   it('se lance depuis « … » : l’API le reçoit avec l’identifiant tiré par l’écran, il rejoint « Pendant ce temps », la bulle le dit', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ current: card('c1') }) },
-      onTimer: (sent, change) => change('me', { timers: [yours(sent.id)] }),
+      onTimer: (sent, change) => change('me', { timers: [yours(sent.id, sent.minutes)] }),
     })
     await gesture('Émince 3 oignons.')
 
@@ -76,6 +76,35 @@ describe('un minuteur à la demande (§ 11.3)', () => {
     expect(screen.queryByRole('dialog', { name: 'Un minuteur' })).not.toBeInTheDocument()
   })
 
+  it('la bulle se tait quand il sonne : l’alarme a pris la parole', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onTimer: (sent, change) => change('me', { timers: [yours(sent.id, sent.minutes)] }),
+    })
+    await gesture('Émince 3 oignons.')
+    await startTimer(user, '1')
+    await waitFor(() => expect(said()).toBe('C’est parti pour 1 min.'))
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+
+    expect(said()).toBe('')
+  })
+
+  it('« Vu » sur l’autre téléphone : la bulle se tait à la relecture suivante', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onTimer: (sent, change) => change('me', { timers: [yours(sent.id, sent.minutes)] }),
+    })
+    await gesture('Émince 3 oignons.')
+    await startTimer(user, '10')
+    await waitFor(() => expect(said()).toBe('C’est parti pour 10 min.'))
+
+    api.change('me', { timers: [] })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe(''))
+  })
+
   it('renvoyé après une panne, c’est le même minuteur : même identifiant, même clé', async () => {
     let answers = 0
     const { api, user } = open({
@@ -83,7 +112,7 @@ describe('un minuteur à la demande (§ 11.3)', () => {
       onTimer: (sent, change) => {
         answers += 1
         if (answers === 1) return problem(503, 'indisponible')
-        change('me', { timers: [yours(sent.id)] })
+        change('me', { timers: [yours(sent.id, sent.minutes)] })
       },
     })
     await gesture('Émince 3 oignons.')
