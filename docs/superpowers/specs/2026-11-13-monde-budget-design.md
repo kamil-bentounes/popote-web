@@ -335,7 +335,9 @@ postes et les charges fixes, la ligne « Mon compte » s'il y a lieu, la barre �
 
 Deux situations passent avant toutes les autres : le budget en pause (§ 11.5) : « **Le budget est en pause.** Il
 reprend quand vous serez deux. », sans bouton ; et une proposition de l'autre à accepter (§ 12.1), y compris son
-choix pour le reste du mois (§ 10), au rang de la priorité 2.
+choix pour le reste du mois (§ 10), au rang de la priorité 2. Le « non » de l'autre à ma proposition (§ 12.1 :
+« **Sam a dit non** pour ton revenu à 2 000 €. », bouton « Compris ») passe juste avant ma part à confirmer : il se lit
+une fois et dit pourquoi ma part reste à confirmer.
 
 L'API choisit la situation (B1) ; l'écran ne trie rien.
 
