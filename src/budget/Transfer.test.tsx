@@ -703,3 +703,29 @@ describe('le virement du mois', () => {
     })
   })
 })
+
+describe('les virements d’un mois passé jamais versés (§ 4, « En retard »)', () => {
+  const MY_LATE = '00000000-0000-4000-8000-0000000000a3'
+  const HER_LATE = '00000000-0000-4000-8000-0000000000a4'
+  const lateOf = (id: string, overrides: Partial<BudgetTransfer>) =>
+    transfer({ id, month: '2026-11', state: 'late', received: euros(0), received_on: null, ...overrides })
+  const late = [
+    lateOf(MY_LATE, { amount: euros(68_850) }),
+    lateOf(HER_LATE, { person: { first_name: 'Léa', is_me: false, color_slot: 2 }, seat_id: LEA_SEAT, amount: euros(37_200) }),
+  ]
+  const lateBubble = bubble({ situation: 'transfer_due', amount: euros(68_850), month: '2026-11', since: 'month_start', late: true })
+
+  it('restent dus : leurs lignes disent « En retard », la bulle nomme le mois, et « C’est fait » déclare celui de novembre', async () => {
+    const { api, user, container } = await opens(due({}, {}, { late_transfers: late, bubble: lateBubble }))
+    expect(bubbleText()).toBe('Ton virement de novembre est en retard : verse 688,50 € sur le compte joint.')
+    expect(rowTexts()).toEqual([
+      'STon virement de novembre688,50 €En retard',
+      'LLéa, novembre372 €En retard',
+      'STon virement691 €À verser',
+      'LLéa372 €À verser',
+    ])
+    await verifieAxe(container)
+    await user.click(button('C’est fait')!)
+    await waitFor(() => expect(api.sent.map(({ path }) => path)).toEqual([`/budget/transfers/${MY_LATE}/declarations`]))
+  })
+})

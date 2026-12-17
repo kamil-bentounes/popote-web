@@ -195,6 +195,30 @@ test('toute la zone du texte de la ligne ouvre « Qu’as-tu mangé ? », avec l
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 
+test('à 390 px, le raccourci d’un plat au nom d’un seul long mot reste dans la marge de la feuille, coupé avec un trait d’union', async ({ page, context }) => {
+  const long = 'Anticonstitutionnellementpoêléedelégumes'
+  const frigo = structuredClone(FRIGO)
+  frigo.places.fridge.dishes.find(({ short_name }) => short_name === 'chili')!.short_name = long
+  await simuleLApi(context)
+  await context.route('**/api/v1/me/fridge', (route) => route.fulfill({ json: frigo }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const nom = (await page.getByText('Lasagnes aux légumes', { exact: true }).boundingBox())!
+  await page.mouse.click(nom.x + nom.width / 2, nom.y + nom.height / 2)
+  const feuille = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+  const raccourci = feuille.getByRole('button', { name: new RegExp(long, 'i') })
+  await expect(raccourci).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  const marges = await raccourci.evaluate((bouton) => {
+    const voisin = bouton.parentElement!.getBoundingClientRect()
+    const boite = bouton.getBoundingClientRect()
+    return { aGauche: Math.round(voisin.left), aDroite: Math.round(innerWidth - boite.right), cesure: getComputedStyle(bouton).hyphens }
+  })
+  expect(marges.aDroite).toBeGreaterThanOrEqual(marges.aGauche)
+  expect(marges.cesure).toBe('auto')
+})
+
 test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Qu’as-tu mangé ? », Échap lui rend le focus, « Fermer » rend la salutation', async ({ page, context, problemes }) => {
   const etat = structuredClone(AUJOURDHUI)
   await simuleLApi(context, etat, async (route) => {

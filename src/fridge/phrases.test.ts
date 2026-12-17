@@ -129,18 +129,18 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
     expect(said({ kind: 'eat_today', ...IDS, portion_ids: portionIds(2), dish_short_name: 'gratin' }).text).toBe('2 parts de gratin à manger aujourd’hui.')
   })
 
-  it('5. rien à faire : les parts au frais, et « Rien à sortir. » quand on arrive par le rappel', () => {
-    expect(said({ kind: 'all_fresh' })).toEqual({ strong: '22 parts au frais.', text: '22 parts au frais. Rien à jeter\u202f!' })
-    expect(said({ kind: 'nothing_to_take_out' }).text).toBe('22 parts au frais. Rien à sortir.')
-    expect(said({ kind: 'all_fresh' }, { door: door({ portions: 1, dishes: 1 }) }).text).toBe('Une part au frais. Rien à jeter\u202f!')
+  it('5. rien à faire : les parts du foyer (celles de la porte, congélateur compris), et « Rien à sortir. » quand on arrive par le rappel', () => {
+    expect(said({ kind: 'all_fresh' })).toEqual({ strong: '22 parts en réserve.', text: '22 parts en réserve. Rien à jeter\u202f!' })
+    expect(said({ kind: 'nothing_to_take_out' }).text).toBe('22 parts en réserve. Rien à sortir.')
+    expect(said({ kind: 'all_fresh' }, { door: door({ portions: 1, dishes: 1 }) }).text).toBe('Une part en réserve. Rien à jeter\u202f!')
     expect(said({ kind: 'all_fresh' }, { door: door({ state: 'empty', portions: 0, dishes: 0 }) }).text).toBe('Le frigo est vide.')
     expect(said({ kind: 'nothing_to_take_out' }, { door: door({ state: 'empty', portions: 0, dishes: 0 }) }).text).toBe('Le frigo est vide. Rien à sortir.')
   })
 
   it('5. sans part mais avec des produits au frigo : la bulle ne dit pas le frigo vide au-dessus de ses produits', () => {
     const noPortion = { door: door({ state: 'empty', portions: 0, dishes: 0 }), fridge: { products: [product('Jambon blanc')] } }
-    expect(said({ kind: 'all_fresh' }, noPortion).text).toBe('Aucune part au frais.')
-    expect(said({ kind: 'nothing_to_take_out' }, noPortion).text).toBe('Aucune part au frais. Rien à sortir.')
+    expect(said({ kind: 'all_fresh' }, noPortion).text).toBe('Aucune part en réserve.')
+    expect(said({ kind: 'nothing_to_take_out' }, noPortion).text).toBe('Aucune part en réserve. Rien à sortir.')
     expect(said({ kind: 'all_fresh' }, { ...noPortion, fridge: {}, freezer: { products: [product('Petits pois')] } }).text).toBe('Le frigo est vide.')
   })
 })

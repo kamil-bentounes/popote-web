@@ -7,9 +7,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AssistantLimit } from '../api/ressources/assistant'
 import type { EditableFood } from '../api/ressources/foods'
 import type { Habit, HabitDosage } from '../api/ressources/habits'
-import type { MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
+import type { Chore, MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
-import { API, bubbleText, mountHome, plain, row, rowText } from '../test/home'
+import { API, bubble, bubbleText, mountHome, plain, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « + Dessert » (spec § 5.3 ; plan H6a), sur le vrai accueil : la bulle dit ce qui reste, la feuille « Quoi d'autre ? » propose les
@@ -217,6 +217,34 @@ describe('« + Dessert »', () => {
     expect(bubbleText()).toBe(said)
   })
 
+  it('« Et ta part ? » attend sa réponse : l’offre du dessert ne garde pas ses boutons, et la feuille fermée lui rend la bulle', async () => {
+    const askFate: Chore = {
+      kind: 'ask_fate',
+      dish_id: '00000000-0000-4000-8000-00000000c005',
+      dish_short_name: 'lasagnes',
+      portion_ids: [todayState().meal_row.dish!.portion_id!],
+      meal: { day: '2026-11-13', meal: 'dinner' },
+      person_id: 'p1',
+      portion_version: 2,
+      noted: 'eaten_other',
+      freeze: 'yes',
+      freeze_refusal: null,
+    }
+    const bubbleButtons = () => [...bubble().closest('.bulle')!.querySelectorAll('button')].map((button) => plain(button.textContent))
+    const { user } = await opens(afterMeal({ chore: askFate }))
+    await waitFor(() => expect(bubbleButtons()).toEqual(['Au frigo', 'Au congélateur', 'À la poubelle']))
+    const question = bubbleText()
+
+    const sheet = await openDessert(user)
+    expect(bubbleText()).toBe('Un dessert ? Il te reste 280 kcal et 21 g de protéines.')
+    expect(bubbleButtons()).toEqual([])
+
+    await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(bubbleText()).toBe(question)
+    expect(bubbleButtons()).toEqual(['Au frigo', 'Au congélateur', 'À la poubelle'])
+  })
+
   it('ouvre « Quoi d’autre ? » avec les trois habitudes utilisables les plus récentes, puis le champ', async () => {
     const habits = [
       habit('00000000-0000-4000-8000-0000000000b2', 'Ancien skyr', [line(null, 'Skyr nature', 'pot', 1, false)]),
@@ -342,6 +370,19 @@ describe('« + Dessert »', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Ajouter au déjeuner' }))
     await waitFor(() => expect(bubbleText()).toBe('Pile 2 000 ! Dessert noté avec ton déjeuner.'))
     expect(api.posts[0]!.body.meal).toBe('lunch')
+  })
+
+  it('Popote au repos avec une habitude utilisable : « + Dessert » reste offert et la propose (« Aujourd’hui » § 8)', async () => {
+    kitchen(afterMeal())
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
+    mountHome({ reduced: true })
+    const user = userEvent.setup()
+    await waitFor(() => expect(rowText()).not.toBe(''))
+
+    await user.click(within(row()).getByRole('button', { name: '+ Dessert' }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Je me repose' })
+    expect(await within(sheet).findByRole('button', { name: 'Mon dessert habituel' })).toBeVisible()
   })
 
   it('Popote au repos : l’habitude reste notable, aux quantités habituelles et sans phrase', async () => {

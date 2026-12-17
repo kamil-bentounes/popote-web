@@ -16,7 +16,7 @@ import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, setupDraft, tonesIn, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
 import { energy, leaTransfer, martin, pharmacy } from '../test/budget-operations'
-import { currentLeftover, jointConnection, proposal } from '../test/budget-settings'
+import { currentLeftover, jointConnection, leftoverQuestion, proposal } from '../test/budget-settings'
 import { foyerDe, LEA as LEA_MEMBER, SAM as SAM_MEMBER } from '../test/foyer'
 import { todayState } from '../test/today'
 import { DESKTOP, setViewport } from '../test/viewport'
@@ -746,6 +746,28 @@ describe('le refus de ma proposition de budget dans ma bulle (§ 12.1)', () => {
       http.get(`${API}/budget/leftovers/current`, () =>
         HttpResponse.json(currentLeftover({ rule_refusal: { id: '00000000-0000-4000-8000-0000000000f9', rule: 'cushion' } })),
       ),
+    )
+    await shows(refusedState())
+    await waitFor(() => expect(bubbleText()).toBe('Léa a dit non.'))
+  })
+
+  it('le refus de ma réponse au reste : la bulle dit les euros et le mois refusés, puis « Compris » (§ 10)', async () => {
+    const refusal = { id: PROPOSAL, choice: 'take' as const, by: { first_name: 'Léa', is_me: false } }
+    const reopened = leftoverQuestion({ state: 'to_decide', proposer: null, proposal_id: null, last_refusal: refusal })
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+      http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(currentLeftover({ leftover: reopened }))),
+    )
+    await shows(refusedState())
+    await waitFor(() => expect(bubbleText()).toBe('Léa a dit non pour les 60 € de novembre.'))
+    expect(understood()).toBeInTheDocument()
+  })
+
+  it('un autre refus du reste que celui de la bulle : la bulle dit seulement qui a dit non', async () => {
+    const other = { id: '00000000-0000-4000-8000-0000000000f9', choice: 'take' as const, by: { first_name: 'Léa', is_me: false } }
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+      http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(currentLeftover({ leftover: leftoverQuestion({ state: 'to_decide', last_refusal: other }) }))),
     )
     await shows(refusedState())
     await waitFor(() => expect(bubbleText()).toBe('Léa a dit non.'))

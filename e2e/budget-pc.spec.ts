@@ -80,6 +80,7 @@ const ETAT = {
     read_state: 'fresh',
   },
   transfers: [virement('00000000-0000-4000-8000-0000000000a1', 'Sam', true, 1, 69_100), virement('00000000-0000-4000-8000-0000000000a2', 'Léa', false, 2, 37_200)],
+  late_transfers: [],
   next_transfers: [],
   transfers_focus: 'current',
   calendar: { state: 'open', prepared_on: '2026-10-29', next_prepare_on: '2026-11-29' },

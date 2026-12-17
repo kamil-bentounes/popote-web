@@ -1,14 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { habitsOptions } from '../../api/ressources/habits'
 import type { ReplacementOffer } from '../../api/ressources/today'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { urgencyWord } from '../../fridge/phrases'
 import type { Phrase } from '../../textes/budget'
 import { etats } from '../../textes/etats'
 import { week as texts } from '../../textes/week'
-import { isUsable } from '../../today/dessert'
-import { usePopoteResting } from '../../today/usePopoteView'
+import { useNothingToSay } from '../../today/useNothingToSay'
 import { Button } from '../../ui/Button'
 import { momentIn } from '../meal/phrases'
 import { SaySheet } from '../meal/SaySheet'
@@ -53,10 +50,7 @@ function Said({ phrase }: { phrase: Phrase | null }) {
 function Pick({ eatMore, target, onBack, onDone }: { eatMore: EatMoreState; target: EatMoreTarget; onBack: () => void; onDone: (phrase: Phrase) => void }) {
   const { fridge, shelves, allCookedAfter } = eatMore
   const [saying, setSaying] = useState(false)
-  // Au repos, sans habitude qui se note sans Popote, « Je le dis » ouvrirait une saisie où rien ne se touche.
-  const resting = usePopoteResting()
-  const habits = useQuery({ ...habitsOptions, enabled: resting, select: (all) => all.some(isUsable) })
-  const nothingToSay = resting && habits.data === false
+  const nothingToSay = useNothingToSay(null)
   const onFridge = shelves.filter((shelf) => shelf.place === 'fridge')
   const onFreezer = shelves.filter((shelf) => shelf.place === 'freezer')
   return (
@@ -88,7 +82,7 @@ function Pick({ eatMore, target, onBack, onDone }: { eatMore: EatMoreState; targ
         <h4 className="font-extrabold">{texts.eatMore.otherThing}</h4>
         {nothingToSay ? (
           <p>
-            <StrongPhrase phrase={texts.eatMore.resting} />
+            <StrongPhrase phrase={texts.say.resting} />
           </p>
         ) : (
           <Button variant="blanc" size="petit" onClick={() => setSaying(true)}>

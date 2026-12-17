@@ -88,6 +88,7 @@ export function useAddSheet(arrival: Arrival) {
   const [step, setStep] = useState<Step>('tiles')
   const [lines, setLines] = useState<TicketLine[]>([])
   const [origin, setOrigin] = useState<TicketOrigin>('hand')
+  const [written, setWritten] = useState<string | null>(null)
   const [seenCount, setSeenCount] = useState(0)
   const [truncated, setTruncated] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -170,9 +171,10 @@ export function useAddSheet(arrival: Arrival) {
     })
   }
 
-  const writeOne = (line: NewLine, from: Extract<TicketOrigin, 'label' | 'hand'>) => {
+  const writeOne = (line: NewLine, from: Extract<TicketOrigin, 'label' | 'hand'>, recalled: string | null = null) => {
     setLines([line])
     setOrigin(from)
+    setWritten(recalled)
     setTruncated(false)
     setEditing(true)
     setShowErrors(false)
@@ -196,6 +198,8 @@ export function useAddSheet(arrival: Arrival) {
     lines,
     /** Une phrase comprise dit « Si j'ai bien compris : », une photo lue « J'en vois N. » ; écrit à la main, le ticket ne dit rien. */
     origin,
+    /** La phrase que Popote n'a pas lue, rappelée au-dessus du ticket écrit à la main ; nulle sinon. */
+    written,
     /** Ce que Popote a vu sur la photo, avant toute correction. */
     seenCount,
     truncated,
@@ -261,6 +265,8 @@ export function useAddSheet(arrival: Arrival) {
     keep: ({ name, unit }: Pick<LearnedFood, 'name' | 'unit'>) => writeOne(labelLine(name, unit ?? null), 'label'),
     /** « À la main » : un ticket d'une ligne vide, à écrire. */
     byHand: () => writeOne(blankLine(), 'hand'),
+    /** « À la main » après une phrase que Popote n'a pas lue : elle reste sous les yeux, pour ne pas avoir à s'en souvenir. */
+    byHandAfterSaying: (text: string) => writeOne(blankLine(), 'hand', text.trim()),
     /** « Un plat tout prêt » (§ 11.3) : un ticket d'une ligne de parts, à écrire. */
     readyDish: () => writeOne(readyDishLine(), 'hand'),
     back: () => setStep('tiles'),

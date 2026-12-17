@@ -9,8 +9,12 @@ const isOne = (count: number) => plurals.select(count) === 'one'
 /** « de novembre », « d’octobre » : l'élision devant une voyelle. */
 const of = (word: string) => (/^[aeiouàâäéèêëîïôöùûü]/i.test(word) ? `d’${word}` : `de ${word}`)
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** « les 60 € de novembre » : un reste, que la bulle dit refusé. */
+const leftoverOf = (amount: string, months: string) => `les ${amount} ${of(months)}`
 
 export const point = {
+  /** Ce que dit la bulle de l'écran Budget quand l'autre refuse ma réponse au reste (« Léa a dit non pour les 60 € de novembre. »). */
+  refusedLeftover: leftoverOf,
   heading: (month: string) => `Le point ${of(month)}`,
   /** Le titre avant la réponse, quand le mois n'est pas encore connu. */
   headingLoading: 'Le point',
@@ -50,8 +54,18 @@ export const point = {
       strong: `${capitalized(month)} est rangé\u202f!`,
       after: ` Les ${amount} de plus s’ajoutent au virement ${of(effective)}.`,
     }),
+    /** Un virement du mois n'est pas arrivé, le point l'attend (§ 10) ; `partner` nul, c'est le mien (hors spec, comme la suivante). */
+    waitsForTransfer: (month: string, partner: string | null, amount: string): Phrase => ({
+      strong: `Le point ${of(month)} attend ${partner === null ? 'ton virement' : `le virement ${of(partner)}`}\u202f:`,
+      after: ` il en manque ${amount}.`,
+    }),
+    /** Hors spec : les deux virements du mois manquent. */
+    waitsForBothTransfers: (month: string, mine: string, partner: string, theirs: string): Phrase => ({
+      strong: `Le point ${of(month)} attend vos deux virements\u202f:`,
+      after: ` il manque ${mine} du tien et ${theirs} de celui ${of(partner)}.`,
+    }),
     proposed: (partner: string): Phrase => ({ strong: `C’est proposé à ${partner}.` }),
-    refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour les ${amount} ${of(months)}.` }),
+    refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour ${leftoverOf(amount, months)}.` }),
     /** Hors spec : la proposition de « Verser plus », sur le modèle de celle du reste ; sans parts quand l'API ne les donne plus. */
     payMoreProposal: (author: string, amount: string, month: string, shares: string | null): Phrase => ({
       strong: `${author} propose\u202f:`,

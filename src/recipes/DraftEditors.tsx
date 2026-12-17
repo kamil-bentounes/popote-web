@@ -16,7 +16,7 @@ import { recipeSheet } from '../textes/recipes'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { FoodSearch } from './FoodSearch'
-import { rewrittenLine } from './lineText'
+import { leadingNumber, rewrittenLine, rewrittenQuantity, writesItsQuantity } from './lineText'
 import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
 
 const TEMPERATURE: NumberBounds = { low: 0, lowExcluded: false, high: 1000, whole: true }
@@ -146,21 +146,28 @@ export function IngredientForm({
   const [food, setFood] = useState<FoodReference | null>(line?.food ?? null)
   const [counted, setCounted] = useState(line?.counted ?? true)
   const [searching, setSearching] = useState(false)
-  const [wrong, setWrong] = useState<'text' | 'quantity' | null>(null)
+  const [wrong, setWrong] = useState<{ field: 'text' | 'quantity'; message: string } | null>(null)
   const textField = useRef<HTMLInputElement>(null)
   const quantityField = useRef<HTMLInputElement>(null)
   const changeFoodButton = useRef<HTMLButtonElement>(null)
 
+  const refuse = (field: 'text' | 'quantity', message: string) => {
+    setWrong({ field, message })
+    const target = field === 'text' ? textField : quantityField
+    target.current?.focus()
+  }
   const save = () => {
     const lineText = trimmedOrNull(text)
-    const amount = optionalNumber(quantity, QUANTITY)
-    if (lineText === null) {
-      setWrong('text')
-      return textField.current?.focus()
-    }
-    if (amount === undefined) {
-      setWrong('quantity')
-      return quantityField.current?.focus()
+    if (lineText === null) return refuse('text', texts.write.line)
+    const rewrittenFrom = line !== null && lineText !== line.text ? line : null
+    // Seul le nombre de la ligne réécrit, quantité et unité laissées : la quantité le suit au lieu de le contredire.
+    const amountUntouched = quantity === shown(line?.quantity ?? null) && unit === (line?.unit ?? '')
+    const read = rewrittenFrom !== null && amountUntouched ? rewrittenQuantity(rewrittenFrom, lineText) : null
+    const amount = read !== null && fits(read, QUANTITY) ? read : optionalNumber(quantity, QUANTITY)
+    if (amount === undefined) return refuse('quantity', draftQuestions.bounds.quantity)
+    const writtenNumber = rewrittenFrom !== null && writesItsQuantity(rewrittenFrom) ? leadingNumber(lineText) : null
+    if (writtenNumber !== null && amount !== null && parseNumber(writtenNumber) !== amount) {
+      return refuse('quantity', texts.lineDisagrees(writtenNumber))
     }
     setWrong(null)
     // Sans unité, une quantité compte des pièces (« 3 œufs ») : l'API attend alors `null`.
@@ -191,7 +198,7 @@ export function IngredientForm({
         maxLength={LINE_MAX}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        erreur={wrong === 'text' ? texts.write.line : undefined}
+        erreur={wrong?.field === 'text' ? wrong.message : undefined}
       />
       <div className="flex flex-wrap gap-2">
         <Field
@@ -201,7 +208,7 @@ export function IngredientForm({
           inputMode="decimal"
           value={quantity}
           onChange={(event) => setQuantity(event.target.value)}
-          erreur={wrong === 'quantity' ? draftQuestions.bounds.quantity : undefined}
+          erreur={wrong?.field === 'quantity' ? wrong.message : undefined}
           className="w-44"
         />
         <Field
