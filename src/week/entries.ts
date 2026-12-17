@@ -47,6 +47,12 @@ const NOTED: readonly MealSlot['state'][] = ['eaten', 'eaten_other', 'nothing_ea
 type DotState = Parameters<typeof texts.dot>[1]
 
 /**
+ * « Je ne sais plus » (§ 4.4) retire le repas du rattrapage sans le noter : l'API ne le dit plus à noter, mais il reste « pas noté »
+ * (elle efface `skipped` dès que la case est notée).
+ */
+const awaitsNote = (slot: MealSlot) => slot.needs_noting || slot.skipped
+
+/**
  * Le point d'un repas sur le bandeau (§ 5) : plein dès qu'un membre montré a un repas prévu ou noté. « Pas là » n'est pas un repas
  * prévu. Son nom dit « pas noté », comme la liste, dès que le repas passé d'un membre montré attend sa note, même noté par l'autre ;
  * sinon « noté » quand tous ceux qui ont un repas l'ont noté.
@@ -58,7 +64,7 @@ export function mealDot(meal: WeekMeal, shown: ReadonlySet<string>): { filled: b
 }
 
 function dotState(slots: readonly MealSlot[], filled: readonly MealSlot[]): DotState {
-  if (slots.some((slot) => slot.needs_noting)) return 'unnoted'
+  if (slots.some(awaitsNote)) return 'unnoted'
   if (filled.length === 0) return 'empty'
   return filled.every((slot) => NOTED.includes(slot.state)) ? 'noted' : 'planned'
 }
@@ -83,7 +89,7 @@ export function mealEntries(meal: WeekMeal, view: MealView): MealEntry[] {
     const plan = eaters.map((id) => slotOf(id)?.plan).find((candidate) => candidate != null)
     const name = card.kind === 'other' ? card.text : plan ? planName(plan) : null
     if (name === null) return []
-    const notNoted = eaters.some((id) => slotOf(id)?.needs_noting === true)
+    const notNoted = meal.slots.some((slot) => eaters.includes(slot.person_id) && awaitsNote(slot))
     const text = notNoted ? texts.notNotedDish(name) : name
     const owner = card.kind === 'portion' && shownIn(card.from_other).length > 0 && plan?.kind === 'portion' && plan.for_person_id !== null ? member(plan.for_person_id) : undefined
     const partOf = owner ? texts.partOf(owner.first_name) : null
@@ -109,7 +115,7 @@ export function mealEntries(meal: WeekMeal, view: MealView): MealEntry[] {
   // Une case prévue ou mangée a toujours son plan, donc sa carte : seuls les repas vides, « pas là » et « rien » restent à dire.
   const groups = (['nothing_planned', 'away', 'nothing_eaten'] as const).flatMap((state) =>
     [false, true].flatMap((notNoted): MealEntry[] => {
-      const ids = meal.slots.filter((slot) => shown.has(slot.person_id) && slot.state === state && slot.plan === null && slot.needs_noting === notNoted).map((slot) => slot.person_id)
+      const ids = meal.slots.filter((slot) => shown.has(slot.person_id) && slot.state === state && slot.plan === null && awaitsNote(slot) === notNoted).map((slot) => slot.person_id)
       if (ids.length === 0) return []
       const kind = state === 'nothing_planned' ? 'empty' : state === 'away' ? 'away' : 'nothing'
       const text = kind === 'empty' && notNoted ? texts.notNoted : texts.slot[state]
