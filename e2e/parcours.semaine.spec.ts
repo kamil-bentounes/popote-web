@@ -555,7 +555,7 @@ const spill = (text: Locator, box: string) =>
     return Math.round(Math.max(0, inner.right - Math.min(outer.right, document.documentElement.clientWidth), inner.bottom - outer.bottom))
   }, box)
 
-test('un « autre chose » d’un seul mot de 60 lettres, le plafond de l’API, se coupe dans sa carte de la semaine et dans le bloc Soir de son jour', async ({ page, world }) => {
+test('un « autre chose » d’un seul mot de 60 lettres, le plafond de l’API, se coupe dans sa carte de la semaine, dans sa feuille et dans le bloc Soir de son jour', async ({ page, world }) => {
   const word = 'x'.repeat(60)
   referenceWeek(world)
   world.planOther(world.day(1), 'dinner', word)
@@ -565,6 +565,12 @@ test('un « autre chose » d’un seul mot de 60 lettres, le plafond de l’API,
   await settle(page)
   expect(await spill(card, '[aria-hidden="true"]'), 'le nom reste dans sa carte').toBe(0)
   await expectNoHorizontalScroll(page)
+
+  await card.click()
+  const inSheet = page.getByRole('dialog').getByText(word, { exact: true })
+  await expect(inSheet).toBeVisible()
+  await settle(page)
+  expect(await spill(inSheet, '.bloc'), 'le nom reste dans le bloc du plat de sa feuille').toBe(0)
 
   await page.goto(`/semaine/jour/${world.day(1)}`)
   const planned = page.getByText(`Prévu\u202f: ${word}`)

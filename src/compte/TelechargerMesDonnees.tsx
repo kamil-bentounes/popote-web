@@ -10,12 +10,12 @@ import { preuveRequise, usePreuveAuBesoin } from './usePreuveAuBesoin'
 
 /**
  * « Télécharger mes données » (spec « Entrer », § 4.9) : le droit d'accès, en un fichier JSON. L'export demande une preuve récente : refusé
- * en chemin, « Prouve que c'est toi » paraît, et l'appui suivant reprend la lecture où elle s'est arrêtée ; réussi ou en panne, il retire
- * ce bloc, la preuve a servi. Une lecture finie est oubliée : le téléchargement suivant relit tout. Quitter la page arrête la lecture. Un
- * bouton blanc dans « Mon compte », jaune sur « Sans foyer », un lien sur « Tu pars ? ».
+ * en chemin, « Prouve que c'est toi » paraît, et la preuve faite reprend seule la lecture où elle s'est arrêtée ; réussie ou en panne, elle
+ * retire ce bloc, la preuve a servi. Une lecture finie est oubliée : le téléchargement suivant relit tout. Quitter la page arrête la
+ * lecture. Un bouton blanc dans « Mon compte », jaune sur « Sans foyer », un lien sur « Tu pars ? ».
  */
 export function TelechargerMesDonnees({ variant = 'blanc', children = textes.telechargerMesDonnees }: { variant?: 'blanc' | 'jaune' | 'lien'; children?: string }) {
-  const preuve = usePreuveAuBesoin()
+  const preuve = usePreuveAuBesoin(() => void telechargeMesDonnees())
   const [occupe, setOccupe] = useState(false)
   const [alerte, setAlerte] = useState<string>()
   const [note, setNote] = useState('')

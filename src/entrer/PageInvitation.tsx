@@ -30,6 +30,7 @@ import { Enter } from '../ui/Enter'
 import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Field } from '../ui/Field'
 import { initiale } from '../ui/initiale'
+import { toneAmong } from '../ui/memberTone'
 import { COURBES, DUREES } from '../ui/mouvement'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { DecorEntree } from './DecorEntree'
@@ -241,7 +242,7 @@ function Rejoindre({ lien }: { lien: LienValable }) {
   return (
     <DecorEntree
       disposition="invitation"
-      figure={<DeuxPlaces hote={hote} invitee={nomDeLInvitee} rejoint={rejoint} />}
+      figure={<DeuxPlaces hote={hote} couleurDeLHote={invitation.host_color_slot} invitee={nomDeLInvitee} rejoint={rejoint} />}
       fete={<Confetti declencheur={rejoint ? 1 : 0} origine={origineDesConfettis()} />}
     >
       <form noValidate onSubmit={rejoins} className="flex flex-col gap-2.5 pt-2 min-[900px]:pt-0">
@@ -332,9 +333,20 @@ function Rejoindre({ lien }: { lien: LienValable }) {
 
 /**
  * Les deux places du foyer : l'hôte, plein, et l'invitée, en pointillés, dont la lettre suit le prénom tapé. À la réussite, ils glissent l'un
- * vers l'autre et l'invitée se remplit ; en mouvement réduit, elle se remplit sans glisser.
+ * vers l'autre et l'invitée se remplit ; en mouvement réduit, elle se remplit sans glisser. Chacun a déjà la couleur qu'il aura dans le
+ * foyer : l'hôte la sienne, l'invitée la première libre, celle qu'elle recevra en arrivant.
  */
-function DeuxPlaces({ hote, invitee, rejoint }: { hote: string | null; invitee: string; rejoint: boolean }) {
+function DeuxPlaces({
+  hote,
+  couleurDeLHote,
+  invitee,
+  rejoint,
+}: {
+  hote: string | null
+  couleurDeLHote: number | null
+  invitee: string
+  rejoint: boolean
+}) {
   const reduit = useMouvementReduit()
   const pas = rejoint && !reduit ? RAPPROCHEMENT_PX : 0
   const transition = { duration: DUREES.entree / 1000, ease: COURBES.rebond }
@@ -342,14 +354,19 @@ function DeuxPlaces({ hote, invitee, rejoint }: { hote: string | null; invitee: 
     <div className="flex gap-8.5">
       {hote && (
         <m.div animate={{ x: pas }} transition={transition}>
-          <Avatar name={hote} letter={initiale(hote)} className="size-27.5" />
+          <Avatar name={hote} letter={initiale(hote)} tone={toneAmong(couleurDeLHote, [])} className="size-27.5" />
         </m.div>
       )}
       <m.div animate={{ x: -pas }} transition={transition}>
         {invitee === '' ? (
           <Avatar free className="size-27.5" />
         ) : (
-          <Avatar name={invitee} letter={initiale(invitee)} tone="menthe" className={classes('size-27.5', !rejoint && 'avatar--libre')} />
+          <Avatar
+            name={invitee}
+            letter={initiale(invitee)}
+            tone={toneAmong(null, [couleurDeLHote])}
+            className={classes('size-27.5', !rejoint && 'avatar--libre')}
+          />
         )}
       </m.div>
     </div>

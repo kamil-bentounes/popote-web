@@ -405,7 +405,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
 
       await user.click(within(grille).getByRole('button', { name: 'Ciel' }))
       await waitFor(() => expect(bulle()).toBe(plain(textes.color.done.mine)))
-      expect(envois).toEqual([{ url: '/api/v1/household/members/p1/color', body: { color_slot: 3 }, key: expect.stringMatching(/^".+"$/), ifMatch: null }])
+      expect(envois).toEqual([{ url: '/api/v1/household/members/p1/color', body: { color_slot: 3, expected_color_slot: 1 }, key: expect.stringMatching(/^".+"$/), ifMatch: null }])
       await waitFor(() => expect(couleurDe('Sam')).toBe('ciel'))
       expect(screen.queryByRole('group', { name: textes.color.legend('Sam') })).not.toBeInTheDocument()
       expect(bouton(textes.color.open('Sam'))).toHaveFocus()
@@ -477,6 +477,66 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       expect(within(grille).getByRole('button', { name: 'Menthe' })).not.toHaveAttribute('aria-disabled')
       expect(couleurDe('Sam')).toBe('jaune')
       expect(couleurDe('Léa')).toBe('ciel')
+    })
+
+    it('la couleur choisie pour Léa vient d’être donnée à Sam : la marmite le dit à Sam, pas « Sam vient de prendre cette couleur »', async () => {
+      const { relira } = api()
+      serveur.use(
+        http.put(`${API}/household/members/:id/color`, () => {
+          relira({ ...FOYER, members: [{ ...MOI, color_slot: 6 }, LEA] })
+          return probleme(409, 'couleur_prise')
+        }),
+      )
+      const user = userEvent.setup()
+      monte()
+      await titre()
+      await user.click(bouton(textes.color.open('Léa')))
+      await user.click(bouton('Lilas'))
+
+      await waitFor(() => expect(bulle()).toBe(plain('C’est maintenant ta couleur. Choisis-en une autre.')))
+      expect(couleurDe('Sam')).toBe('lilas')
+      expect(couleurDe('Léa')).toBe('menthe')
+    })
+
+    it('Léa a changé de couleur depuis la lecture : « La couleur de Léa vient de changer. », et l’écran montre celle gardée', async () => {
+      const { envois, note, relira } = api()
+      serveur.use(
+        http.put(`${API}/household/members/:id/color`, async ({ request }) => {
+          await note(request)
+          relira({ ...FOYER, members: [MOI, { ...LEA, color_slot: 3 }] })
+          return probleme(409, 'couleur_changee')
+        }),
+      )
+      const user = userEvent.setup()
+      monte()
+      await titre()
+      await user.click(bouton(textes.color.open('Léa')))
+      await user.click(bouton('Rose'))
+
+      await waitFor(() => expect(bulle()).toBe(`${textes.color.changed.theirs('Léa')} ${textes.color.changed.after}`))
+      expect(envois[0]?.body).toEqual({ color_slot: 4, expected_color_slot: 2 })
+      expect(couleurDe('Léa')).toBe('ciel')
+      const grille = screen.getByRole('group', { name: textes.color.legend('Léa') })
+      expect(within(grille).getByRole('button', { name: 'Ciel' })).toHaveAttribute('aria-pressed', 'true')
+      expect(within(grille).getByRole('button', { name: 'Rose' })).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('sa propre couleur changée depuis la lecture : « Ta couleur vient de changer. »', async () => {
+      const { relira } = api()
+      serveur.use(
+        http.put(`${API}/household/members/:id/color`, () => {
+          relira({ ...FOYER, members: [{ ...MOI, color_slot: 6 }, LEA] })
+          return probleme(409, 'couleur_changee')
+        }),
+      )
+      const user = userEvent.setup()
+      monte()
+      await titre()
+      await user.click(bouton(textes.color.open('Sam')))
+      await user.click(bouton('Rose'))
+
+      await waitFor(() => expect(bulle()).toBe(`${textes.color.changed.mine} ${textes.color.changed.after}`))
+      expect(couleurDe('Sam')).toBe('lilas')
     })
 
     it('deux appuis rapides sur une pastille ne font qu’une écriture', async () => {

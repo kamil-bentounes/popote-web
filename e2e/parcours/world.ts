@@ -469,9 +469,16 @@ export class World {
     const refusal = this.linkProblem(invitation)
     if (refusal !== undefined) return refusal
     invitation.status = 'opened'
+    const host = this.hostOf(invitation)
     return {
       status: 200,
-      json: { host_first_name: this.hostOf(invitation)?.firstName, invited_first_name: invitation.firstName, expires_at: invitation.expiresAt, needs_mail_code: invitation.needsMailCode },
+      json: {
+        host_first_name: host?.firstName,
+        host_color_slot: host ? this.membersOf(invitation.householdId).indexOf(host) + 1 : null,
+        invited_first_name: invitation.firstName,
+        expires_at: invitation.expiresAt,
+        needs_mail_code: invitation.needsMailCode,
+      },
     }
   }
 

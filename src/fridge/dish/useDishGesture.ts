@@ -7,6 +7,7 @@ import {
   cancelGesture,
   dishKey,
   GestureRefused,
+  selectionsKey,
   writeGesture,
   type DishDetail,
   type GestureCancelled,
@@ -113,9 +114,16 @@ export function useDishGesture(
     return () => clearTimeout(timer)
   }, [undoableGestureId])
 
+  /**
+   * Les parts ont bougé : le « Combien ? » suivant relit ce que le serveur prendrait. Sa requête, éteinte mais toujours observée hors
+   * du choix, garderait sinon la sélection d'avant, avec des parts déjà prises.
+   */
+  const forgetSelections = () => queryClient.removeQueries({ queryKey: selectionsKey(dishId) })
+
   const show = async (dish: DishDetail | null) => {
     // Une lecture partie avant l'écriture ne doit pas remettre l'ancienne fiche par-dessus celle que le serveur vient de rendre.
     await queryClient.cancelQueries({ queryKey: dishKey(dishId), exact: true })
+    forgetSelections()
     // Sans fiche, le plat n'a plus de part : la feuille le montre vide plutôt que de se fermer sous le doigt (« Annuler » la remplit).
     queryClient.setQueryData<DishDetail>(dishKey(dishId), (current) => dish ?? (current && { ...current, portions: [] }))
     void queryClient.invalidateQueries({ queryKey: fridgeKey })
@@ -124,6 +132,7 @@ export function useDishGesture(
 
   /** Une part posée dans la semaine change sa fiche, le frigo et la semaine. */
   const reread = () => {
+    forgetSelections()
     for (const queryKey of [dishKey(dishId), fridgeKey, weekOptions.queryKey]) void queryClient.invalidateQueries({ queryKey })
   }
 

@@ -153,10 +153,11 @@ l'état de la mascotte à l'arrivée.
 
 - À l'ouverture : `POST /api/v1/invitations/inspections {token}` (le jeton vient du fragment d'adresse, il n'est jamais
   envoyé dans une adresse).
-- **Lien valable, venu du mail :** soleil jaune, deux avatars (l'hôte plein, l'invitée en pointillés), titre « Salut
-  {Prénom} ! », « {Hôte} t'attend en cuisine. », bloc « ✓ Ton adresse est vérifiée — par le lien que tu viens
-  d'ouvrir » (l'adresse n'est jamais affichée : l'API ne la rend pas à qui tient le lien), champ « Ton prénom (tu peux
-  le corriger) », bouton « Rejoindre le foyer », note « Rien d'autre à taper. Ton compte se crée maintenant. »
+- **Lien valable, venu du mail :** soleil jaune, deux avatars (l'hôte plein, de sa couleur ; l'invitée en pointillés,
+  de la première couleur libre, celle qu'elle recevra), titre « Salut {Prénom} ! », « {Hôte} t'attend en cuisine. »,
+  bloc « ✓ Ton adresse est vérifiée — par le lien que tu viens d'ouvrir » (l'adresse n'est jamais affichée : l'API ne
+  la rend pas à qui tient le lien), champ « Ton prénom (tu peux le corriger) », bouton « Rejoindre le foyer »,
+  note « Rien d'autre à taper. Ton compte se crée maintenant. »
   → `POST /api/v1/invitations/acceptances {token, first_name}` (le prénom corrigé part avec l'acceptation).
 - **Lien copié par l'hôte (`needs_mail_code`) :** même écran, mais le bloc dit « Un code part vers ton adresse — celle
   où tu as reçu l'invitation » et les six cases du § 4.2 remplacent la note ; le bouton s'active à six chiffres

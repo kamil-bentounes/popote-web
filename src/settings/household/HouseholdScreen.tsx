@@ -71,7 +71,11 @@ export function HouseholdScreen() {
     onTaken: (fresh: Household | undefined) => {
       const members = fresh?.members ?? household.members
       const holder = members.find((other) => other.id !== member.id && other.color_slot === slot) ?? members.find((other) => other.id !== member.id)
-      setSpeech({ strong: textes.color.taken.strong(holder === undefined ? settings.unnamed : nameOf(holder)), after: textes.color.taken.after })
+      const strong = holder?.is_me ? textes.color.taken.mine : textes.color.taken.strong(holder === undefined ? settings.unnamed : nameOf(holder))
+      setSpeech({ strong, after: textes.color.taken.after })
+    },
+    onChanged: () => {
+      setSpeech({ strong: member.is_me ? textes.color.changed.mine : textes.color.changed.theirs(nameOf(member)), after: textes.color.changed.after })
     },
   })
 

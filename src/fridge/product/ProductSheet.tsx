@@ -5,6 +5,7 @@ import { fridge } from '../../textes/fridge'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
+import { useBackCloses } from '../../ui/useBackCloses'
 import { OfferQuestion } from '../add/OfferQuestion'
 import { MAX_LABEL, useProductSheet, type ProductSheetState } from './useProductSheet'
 
@@ -22,6 +23,7 @@ interface ProductSheetProps {
 /** La feuille d'un produit (spec du monde Semaine et Frigo, § 11.4) : changer son nom, sa quantité, son lieu, sa date, ou le dire fini. */
 export function ProductSheet({ productId, label, onLeave }: ProductSheetProps) {
   const [open, setOpen] = useState(true)
+  useBackCloses('product', open, () => setOpen(false))
   const sheet = useProductSheet(productId, { onSaved: () => setOpen(false) })
   return (
     <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={sheet.product?.label ?? label}>

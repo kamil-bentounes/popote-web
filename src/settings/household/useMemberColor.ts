@@ -11,6 +11,8 @@ export interface ColorOutcome {
   onChosen: () => void
   /** Quelqu'un a pris cette couleur entre-temps (`409 couleur_prise`) : rien n'est écrit ; reçoit le foyer relu, qui dit qui l'a prise. */
   onTaken: (household: Household | undefined) => void
+  /** La couleur du membre a changé depuis sa lecture (`409 couleur_changee`) : rien n'est écrit ; reçoit le foyer relu. */
+  onChanged: (household: Household | undefined) => void
 }
 
 /**
@@ -29,10 +31,11 @@ export function useMemberColor() {
   const busy = useRef(false)
   const [failure, setFailure] = useState<{ memberId: string; error: Error }>()
 
-  const choose = (memberId: string, colorSlot: ColorSlot, { onChosen, onTaken }: ColorOutcome) => {
+  const choose = (memberId: string, colorSlot: ColorSlot, expectedColorSlot: ColorSlot, { onChosen, onTaken, onChanged }: ColorOutcome) => {
     if (busy.current) return
     const previous = attempt.current
-    const sent = previous?.memberId === memberId && previous.colorSlot === colorSlot ? previous : { memberId, colorSlot, cle: nouvelleCle() }
+    const sent =
+      previous?.memberId === memberId && previous.colorSlot === colorSlot ? previous : { memberId, colorSlot, expectedColorSlot, cle: nouvelleCle() }
     attempt.current = sent
     busy.current = true
     setFailure(undefined)
@@ -50,9 +53,10 @@ export function useMemberColor() {
       },
       onError: async (error) => {
         if (!isUncertain(error)) attempt.current = undefined
-        if (estRefus(error, 409, 'couleur_prise')) {
+        const outcome = estRefus(error, 409, 'couleur_prise') ? onTaken : estRefus(error, 409, 'couleur_changee') ? onChanged : undefined
+        if (outcome) {
           await queryClient.refetchQueries({ queryKey: householdOptions.queryKey })
-          onTaken(queryClient.getQueryData(householdOptions.queryKey))
+          outcome(queryClient.getQueryData(householdOptions.queryKey))
         } else setFailure({ memberId, error })
         busy.current = false
       },

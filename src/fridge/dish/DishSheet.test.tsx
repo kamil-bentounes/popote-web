@@ -156,14 +156,14 @@ describe('la fiche d’un plat (§ 9)', () => {
 
     expect(tokens()).toEqual([
       'Une part dressée pour Sam, 324 g, 480 kcal, 28 g de protéines',
-      'Une part dressée pour Léa, 255 g, 380 kcal, 22 g de protéines, au congélateur, prévue mardi soir',
+      'Une part dressée pour Léa, 255 g, 380 kcal, 22 g de protéines, au congélateur, prévue mardi soir pour Léa',
       'Une part, 300 g, 450 kcal, 25 g de protéines, sortie',
       'Une part, 310 g, 460 kcal, 26 g de protéines, à jeter',
     ])
     const drawings = within(tokenList())
       .getAllByRole('listitem')
       .map((item) => plain(item.querySelector('[aria-hidden="true"]')?.textContent))
-    expect(drawings).toEqual(['S 324 g 480 kcal, 28 g', 'L 255 g 380 kcal, 22 g prévue mardi soir', '300 g 450 kcal, 25 g sortie', '310 g 460 kcal, 26 g à jeter'])
+    expect(drawings).toEqual(['S 324 g 480 kcal, 28 g', 'L 255 g 380 kcal, 22 g prévue mardi soir pour Léa', '300 g 450 kcal, 25 g sortie', '310 g 460 kcal, 26 g à jeter'])
     expect(within(tokenList()).getAllByRole('listitem')[1]!.querySelector('svg')).not.toBeNull()
   })
 
@@ -173,6 +173,26 @@ describe('la fiche d’un plat (§ 9)', () => {
     await within(sheet()).findByRole('list', { name: texts.dish.portions })
 
     expect(tokens().map((token) => token.replace(/^.*, /, ''))).toEqual(['prévue ce soir', 'prévue demain midi', 'prévue hier soir', 'prévue mercredi midi'])
+  })
+
+  it('deux parts prévues au même repas pour deux membres : chaque jeton dit à qui est le repas, sauf le mien (§ 9)', async () => {
+    const tomorrowEvening = (person_id: string) => ({ day: '2026-11-16', meal: 'dinner' as const, person_id, slot_version: 1 })
+    await opensCurry('/frigo', curryDetail({ portions: [dishPortion({ for_person_id: SAM, planned_on: tomorrowEvening(SAM) }), dishPortion({ for_person_id: null, planned_on: tomorrowEvening(LEA) })] }))
+    await within(sheet()).findByRole('list', { name: texts.dish.portions })
+
+    expect(tokens().map((token) => token.replace(/^.*, /, ''))).toEqual(['prévue demain soir', 'prévue demain soir pour Léa'])
+    const drawings = within(tokenList())
+      .getAllByRole('listitem')
+      .map((item) => plain(item.querySelector('[aria-hidden="true"]')?.textContent))
+    expect(drawings.map((drawing) => drawing.replace(/^.* g /, ''))).toEqual(['prévue demain soir', 'prévue demain soir pour Léa'])
+  })
+
+  it('le repas d’un membre sans prénom ne le nomme pas', async () => {
+    serveur.use(http.get(`${API}/household`, () => HttpResponse.json({ ...HOUSEHOLD, members: [HOUSEHOLD.members[0], { ...HOUSEHOLD.members[1], first_name: null }] })))
+    await opensCurry('/frigo', curryDetail({ portions: [dishPortion({ for_person_id: null, planned_on: { day: '2026-11-16', meal: 'dinner', person_id: LEA, slot_version: 1 } })] }))
+    await within(sheet()).findByRole('list', { name: texts.dish.portions })
+
+    expect(tokens()).toEqual(['Une part, 324 g, 480 kcal, 28 g de protéines, prévue demain soir'])
   })
 
   it('une part dressée pour un membre sans prénom le dit, sans initiale', async () => {
@@ -475,6 +495,29 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     await user.click(button('Jeter'))
     expect(said()).toBe('')
     expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
+  })
+
+  it('« Jeter » une seconde fois sur la même fiche reprend la part que le serveur prendrait maintenant, pas celle déjà jetée', async () => {
+    let left = [MINE, HERS]
+    const api = gestureApi({
+      selection: (count) => left.slice(0, count),
+      gesture: () => {
+        left = left.slice(1)
+        return done(curryDetail({ portions: left }))
+      },
+    })
+    const { user } = await opensWith(MINE, HERS)
+    await performs(user, 'Jeter', 'Jeter 1 part')
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    await waitFor(() => expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull())
+
+    await user.click(button('Jeter'))
+    await waitFor(() => expect(pressed()).toEqual(['Une part dressée pour Léa, 324 g, 480 kcal, 28 g de protéines']))
+    await user.click(button('Jeter 1 part'))
+
+    await waitFor(() => expect(api.sent).toHaveLength(2))
+    expect(api.sent[1]!.body).toEqual({ id: expect.any(String), parts: chosen(HERS) })
+    expect(api.selections).toEqual(['discard 1', 'discard 1'])
   })
 
   it('toucher un jeton change les parts prises ; une part que le geste ne prend pas ne se touche pas', async () => {

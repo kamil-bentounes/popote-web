@@ -38,7 +38,7 @@ export function ColorPalette({ member, members, nameOf, color, outcomeFor }: Col
       focusChosen
       onChoose={(tone) => {
         const slot = slotOf(tone)
-        color.choose(member.id, slot, outcomeFor(slot))
+        color.choose(member.id, slot, member.color_slot, outcomeFor(slot))
       }}
     >
       {failure !== undefined && (

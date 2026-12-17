@@ -31,7 +31,7 @@ export function DayStrip({ week, shown, onPick }: { week: Week; shown: ReadonlyS
                 aria-current={today ? 'date' : undefined}
                 onClick={() => onPick(day)}
                 className={classes(
-                  'flex min-h-16 w-full flex-col items-center justify-center gap-0.5 rounded-petit border-[length:var(--trait)] border-encre font-extrabold text-encre shadow-dur-petit',
+                  'flex min-h-16 w-full flex-col items-center justify-center gap-0.5 rounded-petit border-[length:var(--trait)] border-encre font-extrabold text-encre shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre focus-visible:shadow-[var(--shadow-dur-petit),0_0_0_11px_var(--color-jaune)]',
                   today ? 'bg-jaune' : 'bg-papier',
                 )}
               >

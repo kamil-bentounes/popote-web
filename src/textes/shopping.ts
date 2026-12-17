@@ -120,6 +120,8 @@ export const shopping = {
   offline: {
     lastRead: 'La liste affichée est celle de la dernière lecture.',
     stay: 'Reste sur cette page jusqu’au retour du réseau.',
+    /** Proposé : un article ajouté sans réseau, qu'aucune ligne ne montre encore. */
+    addWaiting: (name: string) => `${name} ira sur la liste au retour du réseau.`,
   },
 
   /** § 9.2 : la carte « Déjà chez toi ». */

@@ -534,7 +534,17 @@ export const settings = {
       open: (name: string) => `Changer la couleur de ${name}`,
       legend: (name: string) => `La couleur de ${name}`,
       done: { mine: 'Ça te va bien\u202f!', theirs: 'Ça lui va bien\u202f!' },
-      taken: { strong: (name: string) => `${name} vient de prendre cette couleur.`, after: 'Choisis-en une autre.' },
+      taken: {
+        strong: (name: string) => `${name} vient de prendre cette couleur.`,
+        /** La couleur choisie pour l'autre vient d'être donnée à qui lit : elle ne se dit pas à la troisième personne. */
+        mine: 'C’est maintenant ta couleur.',
+        after: 'Choisis-en une autre.',
+      },
+      changed: {
+        mine: 'Ta couleur vient de changer.',
+        theirs: (name: string) => `La couleur de ${name} vient de changer.`,
+        after: 'Regarde, puis recommence.',
+      },
     },
     freeSeat: 'Une place libre',
     invite: 'Inviter quelqu’un',

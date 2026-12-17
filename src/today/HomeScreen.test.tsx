@@ -114,6 +114,14 @@ describe('l’accueil', () => {
         { person: { first_name: 'Léa', color_slot: 2 }, ...mealRow({ other_ate_planned: { first_name: 'Sam' } }) },
         'Bonsoir Léa ! Lasagnes ce soir. Sam a déjà mangé sa part.',
       ],
+      // Proposé : un repas déjà noté ne s'annonce plus ; la ligne dit déjà « Mangé. », « Noté. » ou « Ajouté. ».
+      ['le plat prévu est mangé', mealRow({ state: 'eaten' }), 'Bonsoir Sam !'],
+      ['autre chose est noté à la place', mealRow({ state: 'other_noted', dish: { ...LASAGNES, short_name: 'crumble aux pommes' } }), 'Bonsoir Sam !'],
+      [
+        'noté, quand l’autre a mangé le même plat',
+        { person: { first_name: 'Léa', color_slot: 2 }, ...mealRow({ state: 'eaten', other_ate_planned: { first_name: 'Sam' } }) },
+        'Bonsoir Léa !',
+      ],
     ])('%s', async (_case, overrides, greeting) => {
       await shows(todayState(overrides))
       expect(bubbleText()).toBe(greeting)
