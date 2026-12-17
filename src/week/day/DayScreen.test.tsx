@@ -677,15 +677,17 @@ describe('La feuille d’une ligne', () => {
     expect(plain(said.closest('p')?.textContent ?? null)).toBe('Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre.')
   })
 
-  // Spec § 6.1 : une part du congélateur mangée en plus revient sortie, avec sa date, jamais au congélateur.
+  // Spec § 6.1 : une part du congélateur mangée en plus revient sortie, avec sa date, jamais au congélateur. `due_on` est le jour où
+  // elle passe « à jeter » : elle se mange jusqu'à la veille, comme le dit le Frigo (« sortie aujourd'hui, à manger demain »).
   it.each([
-    { dueOn: '2026-11-16', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger d’ici demain.' },
-    { dueOn: '2026-11-15', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger aujourd’hui.' },
-    { dueOn: '2026-11-14', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie.' },
+    { dueOn: '2026-11-19', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger d’ici mercredi.' },
+    { dueOn: '2026-11-17', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger demain.' },
+    { dueOn: '2026-11-16', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger aujourd’hui.' },
+    { dueOn: '2026-11-15', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie.' },
     {
-      dueOn: '2026-11-16',
+      dueOn: '2026-11-17',
       lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }],
-      sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger d’ici demain.',
+      sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger demain.',
     },
   ])('« Retirer » une part revenue sortie du congélateur le dit : « $sentence »', async ({ dueOn, lostMeals, sentence }) => {
     const out = { ...restored(false, { taken_out: true, due_on: dueOn }), lost_meals: lostMeals }
