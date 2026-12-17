@@ -34,7 +34,8 @@ type Opened = 'text' | 'photo' | 'link' | 'dictation' | null
 export function AddRecipeScreen() {
   const navigate = route.useNavigate()
   const toDraft = (id: string) => void navigate({ to: '/recettes/brouillon/$id', params: { id } })
-  const reading = useRecipeReading(toDraft)
+  const resting = usePopoteResting()
+  const reading = useRecipeReading(toDraft, resting)
   const manual = useManualDraft(toDraft)
   const [opened, setOpened] = useState<Opened>(null)
   const [text, setText] = useState('')
@@ -42,7 +43,6 @@ export function AddRecipeScreen() {
   const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [given, setGiven] = useState<ReadingRequest['kind'] | null>(null)
-  const resting = usePopoteResting()
 
   const read = (request: ReadingRequest) => {
     setOpened(null)
@@ -132,7 +132,7 @@ export function AddRecipeScreen() {
         <RecipePhotos photos={photos} change={setPhotos} read={(pages) => read({ kind: 'photo', photos: pages })} />
       </Sheet>
       <Sheet open={opened === 'link'} onClose={() => setOpened(null)} title={texts.link.title}>
-        <LinkForm address={address} change={setAddress} read={(url) => read({ kind: 'link', url })} />
+        <LinkForm address={address} resting={resting} change={setAddress} read={(url) => read({ kind: 'link', url })} />
       </Sheet>
       <Sheet open={opened === 'dictation'} onClose={() => setOpened(null)} title={texts.dictation.title}>
         <Dictation
@@ -201,12 +201,22 @@ function TextForm({ text, change, read }: { text: string; change: (text: string)
   )
 }
 
-function LinkForm({ address, change, read }: { address: string; change: (address: string) => void; read: (url: string) => void }) {
-  const [error, setError] = useState<string>()
+function LinkForm({
+  address,
+  resting,
+  change,
+  read,
+}: {
+  address: string
+  resting: boolean
+  change: (address: string) => void
+  read: (url: string) => void
+}) {
+  const [refused, setRefused] = useState(false)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const readable = readableAddress(address)
-    if (readable === null) setError(texts.link.refused)
+    if (readable === null) setRefused(true)
     else read(readable)
   }
   return (
@@ -219,10 +229,10 @@ function LinkForm({ address, change, read }: { address: string; change: (address
         maxLength={URL_MAX * 2}
         placeholder="https://"
         value={address}
-        erreur={error}
+        erreur={refused ? texts.link.refused(resting) : undefined}
         onChange={(event) => {
           change(event.target.value)
-          setError(undefined)
+          setRefused(false)
         }}
       />
       <Button type="submit">{texts.link.read}</Button>

@@ -317,6 +317,17 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
   })
 
   it.each([
+    [false, 'Je ne peux pas lire cette adresse. Colle plutôt le texte.'],
+    [true, 'Je ne peux pas lire cette adresse. Tu peux l’écrire toi-même.'],
+  ])('une page refusée invite à coller le texte, ou à l’écrire quand Popote se repose (au repos : %s)', async (asleep, said) => {
+    if (asleep) resting()
+    fakeApi({ ...head, source: 'link', state: 'failed', reason: 'link_refused' })
+    mount()
+
+    await waitFor(() => expect(read(bubble())).toBe(said))
+  })
+
+  it.each([
     ['not_held', 'Je n’ai pas trouvé de recette qui tienne : essaie une autre envie.'],
     ['quota_exhausted', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     ['assistant_limited', 'Popote a atteint sa limite du jour : elle repart demain.'],
@@ -1335,17 +1346,42 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(sent).toEqual([])
   })
 
-  it('« Retirer » envoie le brouillon sans la ligne, et le focus va à « Ajouter un ingrédient »', async () => {
-    fakeApi(GRATIN, { ...GRATIN, version: 3, ingredients: GRATIN.ingredients.slice(0, 5) })
+  it('« Retirer » envoie le brouillon sans la ligne, et le focus va à la ligne suivante', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3, ingredients: GRATIN.ingredients.filter(({ id }) => id !== 'i3') })
     const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton('du fromage'))
+    await user.click(within(editor()).getByRole('button', { name: 'Retirer' }))
+
+    await waitFor(() => expect(lineButton('sel, poivre')).toHaveFocus())
+    expect(sent.map(({ body }) => body)).toEqual([{ ...AS_SENT, ingredients: [COURGETTES, CREME, SEL, HUILE, BONHEUR] }])
+  })
+
+  it('« Retirer » la dernière ligne pose le focus sur celle d’avant', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3, ingredients: GRATIN.ingredients.slice(0, 5) })
+    edits()
     const { user } = mount()
     await screen.findByRole('heading', { level: 1 })
 
     await user.click(lineButton('un zeste de bonheur'))
     await user.click(within(editor()).getByRole('button', { name: 'Retirer' }))
 
+    await waitFor(() => expect(lineButton('de l’huile')).toHaveFocus())
+  })
+
+  it('« Retirer » la seule ligne pose le focus sur « Ajouter un ingrédient »', async () => {
+    const alone = { ...GRATIN, ingredients: GRATIN.ingredients.slice(0, 1) }
+    fakeApi(alone, { ...alone, version: 3, ingredients: [] })
+    edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton('800 g de courgettes'))
+    await user.click(within(editor()).getByRole('button', { name: 'Retirer' }))
+
     await waitFor(() => expect(within(ticket()).getByRole('button', { name: 'Ajouter un ingrédient' })).toHaveFocus())
-    expect(sent.map(({ body }) => body)).toEqual([{ ...AS_SENT, ingredients: [COURGETTES, CREME, FROMAGE, SEL, HUILE] }])
   })
 
   it('« Ajouter un ingrédient » ajoute une ligne neuve à la fin, sous un identifiant tiré par l’écran', async () => {
@@ -1469,6 +1505,18 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await waitFor(() => expect(sent).toHaveLength(2))
     expect((sent[1]!.body as typeof AS_SENT).steps).toEqual([ENFOURNE, REPOSE])
     expect(sent[1]!.headers.get('If-Match')).toBe('"v3"')
+  })
+
+  it('« Retirer » une étape pose le focus sur l’étape suivante, pas sur « Ajouter une étape »', async () => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3, steps: GRATIN.steps.slice(1) })
+    edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(stepButton('Coupe les courgettes'))
+    await user.click(within(editor()).getByRole('button', { name: 'Retirer' }))
+
+    await waitFor(() => expect(stepButton('Enfourne')).toHaveFocus())
   })
 
   it('une étape se déplace au clavier, d’une flèche ; le focus la suit, et la première ne monte pas plus haut', async () => {
