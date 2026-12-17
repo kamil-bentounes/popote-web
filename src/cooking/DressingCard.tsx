@@ -27,11 +27,13 @@ export type DressingEvent = 'weighed' | 'outdated' | 'failed'
 interface DressingCardProps {
   id: string
   recipe: DressedRecipe
+  /** La version du dressage lu, sur laquelle part un changement. */
+  version: number
   /** Le foyer, dans son ordre ; vide tant qu'il ne s'est pas lu. */
   members: readonly MembreDuFoyer[]
   /** Un changement du dressage est en route : un autre, sur la même version, serait refusé. */
   changing: boolean
-  onChange: (change: DressingChange) => void
+  onChange: (change: DressingChange, version: number) => void
   onEvent: (event: DressingEvent) => void
 }
 
@@ -39,7 +41,7 @@ interface DressingCardProps {
  * Une recette cuite (§ 12.1) : ses barquettes, ce que chacun y met et le poids de chacune, estimé ou pesé. Les poids de chacun sont
  * l'exception assumée de cet écran ; l'objectif qui les fait n'y paraît jamais, « selon vos objectifs » en est la seule mention.
  */
-export function DressingCard({ id, recipe, members, changing, onChange, onEvent }: DressingCardProps) {
+export function DressingCard({ id, recipe, version, members, changing, onChange, onEvent }: DressingCardProps) {
   const heading = useId()
   const [weighing, setWeighing] = useState(false)
   const [splitting, setSplitting] = useState(false)
@@ -82,7 +84,7 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
             size="petit"
             variant="blanc"
             busy={changing}
-            onClick={() => onChange({ recipe_id: recipe.recipe_id, containers: diagnosis.proposed_count, split: null })}
+            onClick={() => onChange({ recipe_id: recipe.recipe_id, containers: diagnosis.proposed_count, split: null }, version)}
           >
             {texts.yes}
           </Button>
@@ -133,10 +135,11 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
         open={splitting}
         onClose={() => setSplitting(false)}
         recipe={recipe}
+        version={version}
         members={members}
-        onChange={(change) => {
+        onChange={(change, openedOn) => {
           setSplitting(false)
-          onChange(change)
+          onChange(change, openedOn)
         }}
       />
     </Block>

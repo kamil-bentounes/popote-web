@@ -128,6 +128,7 @@ function DishContent({ detail, members, today, freezeFree, landedRef }: DishCont
               key={portion.portion_id}
               portion={portion}
               member={members.find((member) => member.id === portion.for_person_id)}
+              mealOwner={members.find((member) => !member.is_me && member.id === portion.planned_on?.person_id)?.first_name ?? null}
               today={today}
               choosing={choice.isEligible(portion) ? { pressed: choice.isChosen(portion), toggle: () => choice.toggle(portion) } : null}
             />
@@ -142,6 +143,8 @@ function DishContent({ detail, members, today, freezeFree, landedRef }: DishCont
 interface PortionTokenProps {
   portion: DishPortion
   member: MembreDuFoyer | undefined
+  /** Le prénom de l'autre membre dont le repas prévoit la part : deux parts prévues au même repas pour deux membres se distinguent. */
+  mealOwner: string | null
   today: string
   /** « Combien ? » est ouvert et le geste peut prendre cette part : le jeton se touche pour la prendre ou la laisser. */
   choosing: { pressed: boolean; toggle: () => void } | null
@@ -152,11 +155,11 @@ interface PortionTokenProps {
  * frigo », un flocon pour le congélateur) lui est caché. Une part dressée pour un ancien membre se lit comme une part pour tous. Après un
  * geste, le focus peut s'y poser (`tabIndex` -1, hors de l'ordre de tabulation).
  */
-function PortionToken({ portion, member, today, choosing }: PortionTokenProps) {
+function PortionToken({ portion, member, mealOwner, today, choosing }: PortionTokenProps) {
   // Une part achetée sans poids n'en dit pas.
   const grams = portion.grams === null ? null : texts.grams(whole(portion.grams))
   const state = portion.state === 'fridge' ? null : texts.state[portion.state]
-  const planned = portion.planned_on === null ? null : texts.planned(momentIn(today, portion.planned_on.day, portion.planned_on.meal))
+  const planned = portion.planned_on === null ? null : texts.planned(momentIn(today, portion.planned_on.day, portion.planned_on.meal), mealOwner)
   const forWhom = member === undefined ? texts.forAnyone : member.first_name === null ? texts.forUnnamed : texts.forMember(member.first_name)
   const values = portion.values_unknown ? [texts.unknownValues] : [texts.kcal(whole(portion.kcal)), texts.protein(whole(portion.protein_g))]
   const spoken = [forWhom, grams, ...values, state, planned]

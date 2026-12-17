@@ -143,7 +143,7 @@ export function Sheet({ open, onClose, afterClose, initialFocus, title, titleRef
         // Inerte pendant la sortie : un second appui sur « Ajouter » pendant qu'elle redescend ne soumet pas deux fois.
         <div className="feuille-corps" inert={phase === 'sortie'}>
           {header(
-            <h2 id={identifiantTitre} ref={titleRef} tabIndex={titleRef === undefined ? undefined : -1} className="titre text-titre-s outline-none">
+            <h2 id={identifiantTitre} ref={titleRef} tabIndex={titleRef === undefined ? undefined : -1} className="titre text-titre-s wrap-break-word hyphens-auto outline-none">
               {title}
             </h2>,
           )}

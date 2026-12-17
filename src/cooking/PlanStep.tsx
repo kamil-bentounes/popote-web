@@ -17,6 +17,7 @@ import { Field } from '../ui/Field'
 import { Croix, Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
+import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { useWideScreen } from '../ui/useWideScreen'
 import { unlockAlarmSound } from './alarmSound'
@@ -358,20 +359,21 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
           )
         })}
         {guestsOf(change).map((guest, rank) => (
-          <li key={`${rank}-${guest.name}`}>
+          <li key={`${rank}-${guest.name}`} className="max-w-full">
             <Button
               size="petit"
               variant="jaune"
               aria-label={texts.removeGuest(guest.name)}
               pause={busy}
+              className="max-w-full"
               onClick={() => {
                 // La pastille retirée emporte le focus : il va à « Quelqu'un d'autre », qui revient s'il manquait.
                 flushSync(() => onChange(removeGuest(change, rank)))
                 someoneElse.current?.focus()
               }}
             >
-              {guest.name}
-              <Croix className="size-4" />
+              <span className="min-w-0 wrap-anywhere">{guest.name}</span>
+              <Croix className="size-4 shrink-0" />
             </Button>
           </li>
         ))}
@@ -401,15 +403,20 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
 function GuestForm({ takenNames, add }: { takenNames: ReadonlySet<string>; add: (name: string) => void }) {
   const [name, setName] = useState('')
   const [refusal, setRefusal] = useState<string | null>(null)
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
+  const refuse = (reason: string) => {
+    setRefusal(reason)
+    refused()
+  }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const trimmed = name.trim()
-    if (trimmed === '') return setRefusal(texts.guest.empty)
-    if (takenNames.has(comparableName(trimmed))) return setRefusal(texts.guest.taken)
+    if (trimmed === '') return refuse(texts.guest.empty)
+    if (takenNames.has(comparableName(trimmed))) return refuse(texts.guest.taken)
     add(trimmed)
   }
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+    <form ref={form} noValidate onSubmit={submit} className="flex flex-col gap-3">
       <Field
         label={texts.guest.label}
         autoComplete="off"

@@ -79,7 +79,7 @@ function TilePhrase({ phrase }: { phrase: string }) {
   const [first, setFirst] = useState<string | null>(phrase)
   if (first !== null && phrase !== first) setFirst(null)
   return (
-    <m.span key={phrase} className="block origin-left text-note leading-[1.2] font-extrabold" {...variantesChangement(first === null, reduced)}>
+    <m.span key={phrase} className="block origin-left text-note leading-[1.2] font-extrabold wrap-break-word hyphens-auto" {...variantesChangement(first === null, reduced)}>
       {phrase}
     </m.span>
   )
