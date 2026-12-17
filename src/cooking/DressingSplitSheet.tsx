@@ -14,21 +14,26 @@ interface DressingSplitSheetProps {
   open: boolean
   onClose: () => void
   recipe: DressedRecipe
+  /** La version du dressage lu, sur laquelle part le changement. */
+  version: number
   /** Le foyer, dans son ordre : une ligne par membre. */
   members: readonly MembreDuFoyer[]
-  onChange: (change: DressingChange) => void
+  /** Le changement, et la version du partage dont la feuille est partie. */
+  onChange: (change: DressingChange, version: number) => void
 }
 
 /**
  * « 3 pour moi, 1 pour Léa » (§ 12.1) : les barquettes de chacun, dont la somme fait celles de la recette. Seule dans son foyer, une
  * personne n'y règle que leur nombre : tout est pour elle. « Parts égales » garde le nombre et rend le partage à l'API. À sa borne, un
- * bouton attend sans quitter le focus.
+ * bouton attend sans quitter le focus. Ses comptes partent de la version lue à l'ouverture, et leur changement aussi : quand l'autre
+ * change le dressage pendant qu'elle est ouverte, l'API refuse ces comptes au lieu de les poser par-dessus (§ 12.3).
  */
-export function DressingSplitSheet({ open, onClose, recipe, members, onChange }: DressingSplitSheetProps) {
+export function DressingSplitSheet({ open, onClose, recipe, version, members, onChange }: DressingSplitSheetProps) {
   const [counts, setCounts] = useState(() => startingCounts(recipe, members))
+  const [openedOn] = useState(version)
   const total = counts.reduce((sum, count) => sum + count, 0)
   const alone = members.length === 1
-  const changed = (split: DressingChange['split']) => onChange({ recipe_id: recipe.recipe_id, containers: total, split })
+  const changed = (split: DressingChange['split']) => onChange({ recipe_id: recipe.recipe_id, containers: total, split }, openedOn)
   const add = (rank: number, step: 1 | -1) => setCounts(counts.map((count, each) => (each === rank ? count + step : count)))
 
   return (
