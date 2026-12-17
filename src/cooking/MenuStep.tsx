@@ -15,6 +15,7 @@ import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { ProposedMenu } from './ProposedMenu'
 import { MenuOutcomePhrase } from './MenuOutcomePhrase'
+import { useStepLimit } from './step-limit'
 import { useMenuWrites } from './useMenuWrites'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/menu')
@@ -171,12 +172,15 @@ function Count({ retained, target }: { retained: number; target: number }) {
   return <StrongPhrase phrase={retained === target ? texts.menu.reached(target) : texts.menu.over(retained)} />
 }
 
-/** Une recette retenue : ses parts, une de moins (sous une, elle quitte le menu) ou une de plus (20 au plus). */
+/** Une recette retenue : ses parts, une de moins (sous une, elle quitte le menu) ou une de plus (20 au plus, qui le dit). */
 function MenuRow({ recipe, busy, fewerRef, change }: { recipe: SessionRecipe; busy: boolean; fewerRef: Ref<HTMLButtonElement>; change: (servings: number) => void }) {
   const title = recipe.title ?? recipeTexts.untitled
+  const moreOff = recipe.servings >= SERVINGS_MAX
+  const limit = moreOff ? texts.menu.atMost(SERVINGS_MAX) : null
+  const steps = useStepLimit(limit)
   return (
     <li className="bloc flex flex-col gap-1 px-4 py-3">
-      <div className="flex items-center gap-3">
+      <div ref={steps.row} onFocus={steps.onFocus} className="flex items-center gap-3">
         <p className="min-w-0 flex-auto titre text-texte break-words">{title}</p>
         <Button
           ref={fewerRef}
@@ -184,6 +188,7 @@ function MenuRow({ recipe, busy, fewerRef, change }: { recipe: SessionRecipe; bu
           variant="blanc"
           className={STEP}
           aria-label={texts.menu.fewer(title)}
+          aria-describedby={steps.describedBy}
           busy={busy}
           onClick={() => change(recipe.servings - 1)}
         >
@@ -195,13 +200,19 @@ function MenuRow({ recipe, busy, fewerRef, change }: { recipe: SessionRecipe; bu
           variant="blanc"
           className={STEP}
           aria-label={texts.menu.more(title)}
+          aria-describedby={steps.describedBy}
           busy={busy}
-          disabled={recipe.servings >= SERVINGS_MAX}
+          disabled={moreOff}
           onClick={() => change(recipe.servings + 1)}
         >
           <Plus className="size-5" />
         </Button>
       </div>
+      {limit !== null && (
+        <p id={steps.noteId} className="text-note">
+          {limit}
+        </p>
+      )}
       {recipe.recipe_servings !== null && isTooMany(recipe.servings, recipe.recipe_servings) && (
         <p className="text-note">
           <StrongPhrase phrase={texts.menu.tooMany} />

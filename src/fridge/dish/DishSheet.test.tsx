@@ -165,6 +165,14 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(within(tokenList()).getAllByRole('listitem')[1]!.querySelector('svg')).not.toBeNull()
   })
 
+  it('le jeton d’une part prévue aujourd’hui, demain ou hier le dit ainsi, comme la semaine : un nom de jour se lirait la semaine prochaine', async () => {
+    const plannedOn = (day: string, meal: 'lunch' | 'dinner') => dishPortion({ for_person_id: SAM, planned_on: { day, meal, person_id: SAM, slot_version: 1 } })
+    await opensCurry('/frigo', curryDetail({ portions: [plannedOn('2026-11-15', 'dinner'), plannedOn('2026-11-16', 'lunch'), plannedOn('2026-11-14', 'dinner'), plannedOn('2026-11-18', 'lunch')] }))
+    await within(sheet()).findByRole('list', { name: texts.dish.portions })
+
+    expect(tokens().map((token) => token.replace(/^.*, /, ''))).toEqual(['prévue ce soir', 'prévue demain midi', 'prévue hier soir', 'prévue mercredi midi'])
+  })
+
   it('une part dressée pour un membre sans prénom le dit, sans initiale', async () => {
     serveur.use(http.get(`${API}/household`, () => HttpResponse.json({ ...HOUSEHOLD, members: [HOUSEHOLD.members[0], { ...HOUSEHOLD.members[1], first_name: null }] })))
     await opensCurry('/frigo', curryDetail({ portions: [dishPortion({ for_person_id: LEA })] }))

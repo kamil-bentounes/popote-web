@@ -124,7 +124,8 @@ interface KitchenScript {
   onClaim?: Answer<ClaimSent>
   onProblem?: Answer<ProblemSent>
   onDeparture?: Answer<string>
-  onArrival?: Answer<string>
+  /** « Je suis là ! » de qui tient le téléphone. */
+  onArrival?: Answer<void>
   /** Mains libres pris (`POST`) ou rendu (`DELETE`) : sans lui, cet appareil le prend toujours. */
   onHandsFree?: (method: 'POST' | 'DELETE') => Response | void | Promise<Response | void>
   onOutage?: Answer<string>
@@ -194,7 +195,7 @@ export function fakeKitchen(
   const claims: ClaimSent[] = []
   const problems: ProblemSent[] = []
   const departures: string[] = []
-  const arrivals: { cookId: string; idempotencyKey: string | null }[] = []
+  const arrivals: { idempotencyKey: string | null }[] = []
   /** Chaque prise (`POST`) et chaque rendu (`DELETE`) de mains libres, dans l'ordre où l'API les reçoit. */
   const handsFree: ('POST' | 'DELETE')[] = []
   const outages: string[] = []
@@ -279,10 +280,9 @@ export function fakeKitchen(
       departures.push(cookId)
       return onDeparture?.(cookId, change) ?? HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'cooking' })
     }),
-    http.post(`${API}/cooking-sessions/:id/cooks/:cookId/arrivals`, ({ params, request }) => {
-      const cookId = String(params.cookId)
-      arrivals.push({ cookId, idempotencyKey: request.headers.get('Idempotency-Key') })
-      return onArrival?.(cookId, change) ?? HttpResponse.json({ cook_id: cookId, present: true, outcome: 'applied', state: 'cooking' })
+    http.post(`${API}/cooking-sessions/:id/arrivals`, ({ request }) => {
+      arrivals.push({ idempotencyKey: request.headers.get('Idempotency-Key') })
+      return onArrival?.(undefined, change) ?? HttpResponse.json({ cook_id: MY_COOK, present: true, outcome: 'applied', state: 'cooking' })
     }),
     http.post(`${API}/cooking-sessions/:id/hands-free`, async () => {
       handsFree.push('POST')

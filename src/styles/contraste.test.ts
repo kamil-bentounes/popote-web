@@ -98,6 +98,17 @@ describe('les composants tiennent 3:1 (WCAG 1.4.11) : l’anneau de focus d’en
   })
 })
 
+describe('les hachures d’un jour incomplet du bilan tiennent 3:1 (WCAG 1.4.11)', () => {
+  it('leur rayure se voit sur le papier de la jauge : la hauteur de la barre porte l’information', () => {
+    const racine = postcss.parse(readFileSync(resolve(process.cwd(), 'src/styles/ajouts.css'), 'utf8'))
+    const fonds: string[] = []
+    racine.walkRules('.jour-incomplet', (regle) => regle.walkDecls('background', (d) => void fonds.push(d.value)))
+    const rayures = fonds.flatMap((fond) => [...fond.matchAll(/var\(--color-([a-z-]+)\)/g)].flatMap((m) => (m[1] && m[1] !== 'papier' ? [m[1]] : [])))
+    expect(rayures).not.toEqual([])
+    expect(rayures.filter((rayure) => rapport(rayure, 'papier') < 3)).toEqual([])
+  })
+})
+
 describe('sur la nuit de l’écran de cuisine, ce qui se distingue tient 3:1 (WCAG 1.4.11)', () => {
   it('le focus s’y voit par son halo jaune : l’anneau d’encre, lui, s’y perd', () => {
     expect(rapport('jaune', 'nuit')).toBeGreaterThanOrEqual(3)

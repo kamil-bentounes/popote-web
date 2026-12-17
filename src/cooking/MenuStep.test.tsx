@@ -205,6 +205,18 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     expect(rows[1]).not.toHaveTextContent('plus de 3 fois')
   })
 
+  it('« + » jusqu’à 20 parts : il se retire, le focus va au « − » de la ligne, qui dit pourquoi', async () => {
+    fakeCooking(server, [menuOf(retained(1, 19))], { recipes: RECIPES })
+    const { user } = mount(MENU)
+    const fewer = () => screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' })
+
+    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' }))
+
+    await waitFor(() => expect(fewer()).toHaveFocus())
+    expect(within(onMenu()).getByText('20 parts au plus par recette.')).toBeVisible()
+    expect(fewer()).toHaveAccessibleDescription('20 parts au plus par recette.')
+  })
+
   it('un menu changé sur l’autre téléphone : Popote le dit et montre ce qui est posé', async () => {
     const api = fakeCooking(server, [menuOf(retained(1, 4))], { recipes: RECIPES })
     const { user } = mount(MENU)

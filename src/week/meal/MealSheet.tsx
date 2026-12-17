@@ -176,18 +176,22 @@ function ForWhomRow({ week, personIds, pressed, hold, onChoose }: { week: Week; 
 
 const sameIds = (ids: readonly string[], others: ReadonlySet<string>) => ids.length === others.size && ids.every((id) => others.has(id))
 
-/** « Pour qui ? » d'une carte : retirer quelqu'un vide sa case (sa part redevient libre), l'ajouter lui donne le même plat ou le même mot. */
+/**
+ * « Pour qui ? » d'une carte : retirer quelqu'un vide sa case (sa part redevient libre), l'ajouter lui donne le même plat ou le même mot.
+ * Ceux qui restent partent aussi, avec leur plat (le serveur leur garde leur part) : leur version lue y est confrontée, et un changement
+ * fait ailleurs depuis refuse tout plutôt que de laisser le repas sans personne.
+ */
 function ForWhom({ week, target, card, hold, onChange }: { week: Week; target: MealTarget; card: MealCard; hold: Hold; onChange: (from: string, persons: MealGuest[]) => void }) {
   const current = new Set(target.entry.personIds)
   const everyone = week.people.map((person) => person.person_id)
   const choose = (wanted: readonly string[]) => {
+    if (sameIds(wanted, current)) return
     const kept = new Set(wanted)
     const persons = everyone.flatMap((personId): MealGuest[] => {
-      if (current.has(personId) && !kept.has(personId)) return guests(target.meal, [personId], { kind: 'empty' })
-      if (!current.has(personId) && kept.has(personId)) return guests(target.meal, [personId], samePlan(card))
-      return []
+      if (kept.has(personId)) return guests(target.meal, [personId], samePlan(card))
+      return current.has(personId) ? guests(target.meal, [personId], { kind: 'empty' }) : []
     })
-    if (persons.length > 0) onChange(`for ${wanted.join(' ')}`, persons)
+    onChange(`for ${wanted.join(' ')}`, persons)
   }
   return <ForWhomRow week={week} personIds={everyone} pressed={(ids) => sameIds(ids, current)} hold={hold} onChoose={choose} />
 }
