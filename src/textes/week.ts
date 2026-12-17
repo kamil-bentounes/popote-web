@@ -387,6 +387,8 @@ export const week = {
     estimated: 'estimé',
     /** Proposé : les jauges de l'autre sans objectifs, qui se règlent chez lui. */
     noGoals: (name: string) => `${name} n’a pas d’objectifs.`,
+    /** Proposé : d'un jour passé, l'autre n'en avait pas ce jour-là (Semaine § 4.5) ; il a pu en régler depuis. */
+    noGoalsThatDay: (name: string) => `${name} n’avait pas d’objectifs ce jour-là.`,
     totals: (kcal: number, protein: number) => `Énergie\u202f: ${number.format(kcal)} kcal · Protéines\u202f: ${number.format(protein)} g`,
     add: '+ Ajouter',
     addFor: (name: string) => `Ajouter pour ${name}`,
