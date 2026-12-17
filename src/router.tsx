@@ -54,6 +54,8 @@ declare module '@tanstack/history' {
     fromRecipes?: boolean
     /** « Oui, place-les » vient d'être dit à la fin du rangement : la semaine propose le placement sans reposer la question. */
     placePortions?: boolean
+    /** « Prévoir ce repas » au détail d'un jour à venir : la semaine ouvre la feuille de ce repas, pour ce membre. */
+    planMeal?: { day: string; meal: 'lunch' | 'dinner'; personId: string }
     /** Ce que l'invention, puis chaque ajustement, ont dit de la recette du brouillon : sa demande (« Autre idée »), quoi acheter. */
     invention?: InventionMemory
   }

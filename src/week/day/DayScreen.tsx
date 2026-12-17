@@ -308,7 +308,7 @@ function Gauges({ gauges, name, today }: { gauges: DayGauges; name: string | nul
   if (goal === null && (name !== null || !today)) {
     return (
       <div className="bloc flex flex-col gap-1 px-3.5 py-2.25">
-        {name !== null && <p>{texts.day.noGoals(name)}</p>}
+        {name !== null && <p>{today ? texts.day.noGoals(name) : texts.day.noGoalsThatDay(name)}</p>}
         <p className="text-note">{texts.day.totals(gauges.energy_kcal, gauges.protein_g)}</p>
       </div>
     )
@@ -341,6 +341,9 @@ function BlockView({
   const lines = read.blocks[block].lines
   const plan = block === 'rest' ? null : read.blocks[block].meal.plan
   const nothingEaten = block !== 'rest' && read.blocks[block].meal.state === 'nothing_eaten'
+  // Pas encore noté, le repas garde ce qui est prévu au-dessus de ce qu'on a mangé en plus (§ 6.1) : il reste à noter.
+  const stillPlanned = block !== 'rest' && read.blocks[block].meal.state === 'planned'
+  const shownPlan = !nothingEaten && (lines.length === 0 || stillPlanned) ? plan : null
   return (
     <section aria-labelledby={headingId} className="bloc flex flex-col gap-2 p-3">
       {/* Focalisable par le code : il reprend le focus d'une ligne retirée. */}
@@ -348,17 +351,15 @@ function BlockView({
         {texts.day.blocks[block]}
       </h2>
       {nothingEaten && <NothingEaten meal={block} entry={writable ? read.blocks[block].nothing_entry : null} busy={busy} actions={actions} />}
-      {lines.length > 0 ? (
+      {shownPlan !== null && <p className="wrap-anywhere">{texts.day.planned(planName(shownPlan))}</p>}
+      {lines.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {lines.map((line) => (
             <LineRow key={line.line_id} line={line} block={block} writable={writable} actions={actions} />
           ))}
         </ul>
-      ) : nothingEaten ? null : plan !== null ? (
-        <p className="wrap-anywhere">{texts.day.planned(planName(plan))}</p>
-      ) : (
-        <p className="text-note">{read.future ? texts.day.nothingPlanned : texts.day.nothing}</p>
       )}
+      {lines.length === 0 && !nothingEaten && plan === null && <p className="text-note">{read.future ? texts.day.nothingPlanned : texts.day.nothing}</p>}
       <div className="flex flex-wrap gap-2">
         {block !== 'rest' && <MealAction meal={block} read={read} name={name} writable={writable} actions={actions} />}
         {/* § 6.1 : des parts en plus, sur un repas de moi prévu, noté ou vide ; celui où je n'étais pas là se dit d'abord. */}
@@ -399,7 +400,7 @@ function MealAction({ meal, read, name, writable, actions }: { meal: Meal; read:
   const slot = read.blocks[meal].meal
   if (read.future) {
     return slot.state === 'nothing_planned' ? (
-      <Link to="/semaine" className="bouton bouton--jaune bouton--petit">
+      <Link to="/semaine" state={{ planMeal: { day: read.day, meal, personId: read.person_id } }} className="bouton bouton--jaune bouton--petit">
         {texts.day.planMeal}
       </Link>
     ) : null
@@ -415,10 +416,16 @@ function MealAction({ meal, read, name, writable, actions }: { meal: Meal; read:
 function LineRow({ line, block, writable, actions }: { line: DayLine; block: Block; writable: boolean; actions: DayActions }) {
   const content = (
     <>
-      <span className="font-semibold">{line.label}</span>
-      {/* Le libellé d'un aliment dit déjà sa quantité (« skyr × 2 pots ») : la redire la doublerait. */}
-      {line.kind !== 'food' && line.quantity !== null && <> {texts.day.quantity(line.quantity.amount, line.quantity.unit)}</>}{' '}
-      <span className="text-note">{line.values_unknown ? texts.day.valuesUnknown : texts.day.values(line.kcal, line.protein_g)}</span>
+      {/* Un libellé qui finit par un chiffre (« Salade composée 1 ») ne se lit pas avec ses valeurs : elles vont à la ligne, et la lecture vocale marque la pause. */}
+      <span className="block font-semibold">
+        {line.label}
+        <span className="sr-seul">, </span>
+      </span>
+      <span className="block">
+        {/* Le libellé d'un aliment dit déjà sa quantité (« skyr × 2 pots ») : la redire la doublerait. */}
+        {line.kind !== 'food' && line.quantity !== null && <>{texts.day.quantity(line.quantity.amount, line.quantity.unit)} </>}
+        <span className="text-note">{line.values_unknown ? texts.day.valuesUnknown : texts.day.values(line.kcal, line.protein_g)}</span>
+      </span>
     </>
   )
   return (

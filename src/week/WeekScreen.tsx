@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useWeek } from '../api/ressources/week'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -73,6 +73,29 @@ export function WeekScreen() {
     void navigate({ to: '.', replace: true, resetScroll: false, state: (before) => ({ ...before, placePortions: undefined }) })
     if (step.kind === 'idle' && read.bubble.kind === 'fresh_portions') place(null)
   }, [placeOnArrival, read, isFetching, step.kind, place, navigate])
+
+  // Venue de « Prévoir ce repas » au détail d'un jour (§ 6) : la feuille de ce repas s'ouvre, une fois, sur la semaine relue. Le focus
+  // est d'abord posé sur la ligne de ce membre (ou, cachée par « Moi seulement », sur le jour) : la feuille fermée l'y rend.
+  const planMeal = useLocation({ select: (location) => location.state.planMeal })
+  const openPlannedMeal = useEffectEvent((wanted: NonNullable<typeof planMeal>) => {
+    if (read === undefined || preview !== undefined || mealChange.moving !== null || step.kind === 'asking') return
+    const meal = read.days.find((candidate) => candidate.day === wanted.day)?.meals.find((candidate) => candidate.meal === wanted.meal)
+    if (meal === undefined || meal.passed) return
+    const entryAmong = (seen: ReadonlySet<string>) =>
+      mealEntries(meal, { today: read.today, day: wanted.day, people: read.people, shown: seen }).find((candidate) => candidate.personIds.includes(wanted.personId))
+    const inView = entryAmong(shown)
+    const seen = inView === undefined ? new Set(read.people.map((person) => person.person_id)) : shown
+    const entry = inView ?? entryAmong(seen)
+    if (entry === undefined) return
+    const line = document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(wanted.day, wanted.meal, entry.key))}"]`)
+    ;(line ?? document.getElementById(dayHeadingId(wanted.day)))?.focus()
+    mealChange.show({ day: wanted.day, meal, entry, together: seen.size > 1 })
+  })
+  useEffect(() => {
+    if (planMeal === undefined || read === undefined || isFetching) return
+    void navigate({ to: '.', replace: true, resetScroll: false, state: (before) => ({ ...before, planMeal: undefined }) })
+    openPlannedMeal(planMeal)
+  }, [planMeal, read, isFetching, navigate])
 
   useEffect(() => {
     if (landing === null) return
