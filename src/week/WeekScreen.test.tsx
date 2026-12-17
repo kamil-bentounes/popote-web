@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MealConsequence } from '../api/ressources/meals'
 import type { Week } from '../api/ressources/week'
 import { etats } from '../textes/etats'
 import { week as texts } from '../textes/week'
@@ -333,12 +334,12 @@ describe('l’écran Semaine : la bulle d’une part mangée par l’autre (§ 5
   const after = week({ meals: { 1: { dinner: [{ people: [SAM], state: 'planned', plan: portion('lasagnes', { dish_id: 'l' }) }, { people: [LEA], state: 'planned', plan: portion('gratin') }] } } })
   const said = (phrase: { strong: string; after?: string }) => plain(phrase.strong + (phrase.after ?? ''))
 
-  function writes() {
+  function writes(consequences: readonly MealConsequence[] = []) {
     const sent: { path: string; key: string | null; body: unknown }[] = []
     serveur.use(
       http.post(`${API}/meal-changes`, async ({ request }) => {
         sent.push({ path: 'meal-changes', key: request.headers.get('Idempotency-Key'), body: await request.json() })
-        return HttpResponse.json({ outcome: 'done', meals: [lost], consequences: [], week_patch: weekPatchOf(after) }, { status: 201 })
+        return HttpResponse.json({ outcome: 'done', meals: [lost], consequences, week_patch: weekPatchOf(after) }, { status: 201 })
       }),
       http.post(`${API}/me/taken-notices/reads`, async ({ request }) => {
         sent.push({ path: 'reads', key: request.headers.get('Idempotency-Key'), body: await request.json() })
@@ -366,6 +367,13 @@ describe('l’écran Semaine : la bulle d’une part mangée par l’autre (§ 5
     expect(spoken(dayRegion('Demain'))).toContain('lundi 16, soir : lasagnes, pour Sam')
     expect(screen.queryByRole('button', { name: texts.eatMore.later })).toBeNull()
     expect(document.activeElement).toBe(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null))
+  })
+
+  it('« Oui » sur un remplacement au congélateur dit quand le sortir, comme la feuille d’un repas (§ 5.2)', async () => {
+    writes([{ code: 'take_out_needed', dish_id: 'l', day: lost.day, meal: lost.meal, take_out_on: day(0) }])
+    await shows(before(true))
+    await userEvent.click(screen.getByRole('button', { name: texts.eatMore.yes }))
+    await waitFor(() => expect(bubbleText()).toBe('Lasagnes demain soir. À sortir ce soir, du coup.'))
   })
 
   it('« Je verrai » lit les avis : la bulle passe à la suite, le repas reste à remplir', async () => {

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import { myGoalsOptions } from '../../api/ressources/goals'
 import { reviewOptions, type Review, type ReviewedDay, type ReviewPeriod } from '../../api/ressources/review'
 import { weekOptions } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
@@ -13,7 +14,7 @@ import { Flamme, Fleche } from '../../ui/icones'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { catchUpName } from '../catch-up/useCatchUp'
-import { formatLongDay, formatShortWeekday, parisDay } from '../days'
+import { formatLongDay, formatShortWeekday, formatWeekdayNumber, parisDay } from '../days'
 import { PersonToggle, Toggle } from '../Toggle'
 
 // Une première lecture qui échoue va à la frontière de la route ; une relecture qui échoue garde ce qui est montré.
@@ -214,6 +215,17 @@ function stateOf(day: ReviewedDay, name: string | null): string {
   return day.in_goals ? states.inGoals(name) : states.outOfGoals(name)
 }
 
+/**
+ * Aucun de mes jours de la période n'avait d'objectifs : l'invitation à les régler, ou, s'ils le sont depuis, le jour d'où ils comptent.
+ * Rien tant qu'ils ne sont pas lus : l'invitation ne s'affiche pas à qui les a déjà réglés.
+ */
+function MyGoalsToCome() {
+  const goals = useQuery(myGoalsOptions).data
+  if (goals === undefined) return null
+  const next = goals.current ?? goals.pending
+  return next === null ? <NoGoals /> : <p>{texts.review.goalsFrom(formatWeekdayNumber(next.effective_from))}</p>
+}
+
 /** Les moyennes des jours complets, les jours dans les objectifs, la série et ce qu'on a jeté : chacun seulement s'il a de quoi se dire. */
 function Figures({ read, name }: { read: Review; name: string | null }) {
   const { averages } = read
@@ -227,7 +239,7 @@ function Figures({ read, name }: { read: Review; name: string | null }) {
           <p>{texts.review.protein(averages.protein_g, goal(averages.goal?.protein_g))}</p>
         </div>
       )}
-      {withoutGoals && (name === null ? <NoGoals /> : <p>{texts.day.noGoals(name)}</p>)}
+      {withoutGoals && (name === null ? <MyGoalsToCome /> : <p>{texts.review.noGoalsThen(name)}</p>)}
       {read.in_goals.out_of > 0 && <p>{texts.review.inGoals(read.in_goals.days, read.in_goals.out_of, name)}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {read.streak.days > 0 && (

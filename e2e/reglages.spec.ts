@@ -363,6 +363,7 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   const plus = appareils.getByRole('button', { name: 'Four : combien à la fois ?' })
   await plus.click()
   const feuille = page.getByRole('dialog', { name: 'Four : combien à la fois ?' })
+  await titreAere(feuille)
   await feuille.getByRole('textbox').fill('3')
   await feuille.getByRole('textbox').press('Enter')
   await feuille.getByRole('button', { name: 'C’est bon' }).click()

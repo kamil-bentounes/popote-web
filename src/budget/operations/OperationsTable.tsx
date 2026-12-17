@@ -66,7 +66,7 @@ export function OperationLabel({ operation, hint, holder = null }: { operation: 
           search={{ operation: operation.id }}
           aria-describedby={hint}
           // La zone d'appui dépasse le dessin : 44 px de haut au moins.
-          className={classes(pill, "relative inline-block text-encre no-underline not-focus-visible:shadow-dur-petit after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']")}
+          className={classes(pill, "relative text-encre no-underline not-focus-visible:shadow-dur-petit after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']")}
         >
           {content}
         </Link>

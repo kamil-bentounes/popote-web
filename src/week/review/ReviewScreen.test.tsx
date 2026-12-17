@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Day } from '../../api/ressources/day'
+import type { MyGoals } from '../../api/ressources/goals'
 import type { Review, ReviewedDay, ReviewPhrase } from '../../api/ressources/review'
 import { etats } from '../../textes/etats'
 import { today as todayTexts } from '../../textes/today'
@@ -56,6 +57,13 @@ function reviewRead(overrides: Partial<Review> = {}): Review {
 }
 
 const NO_GOAL_DAYS = SEVEN_DAYS.map((one) => ({ ...one, goal: null, in_goals: null }))
+const NO_GOAL_REVIEW = { days: NO_GOAL_DAYS, averages: { energy_kcal: 2280, protein_g: 152, goal: null, variable_goal: false }, in_goals: { days: 0, out_of: 0 } }
+
+const BOUNDS = { energy_kcal: { min: 1000, max: 4000, step: 50 }, protein_g: { min: 40, max: 250, step: 5 } }
+const NO_GOALS: MyGoals = { bounds: BOUNDS, current: null, pending: null, latest: null, per_meal: null, first_time: true, effective_from_next: day(0), version: 'v1' }
+
+/** Mes objectifs tels que l'API les rend aujourd'hui (dimanche 15). */
+const myGoalsApi = (goals: MyGoals) => serveur.use(http.get(`${API}/me/goals`, () => HttpResponse.json(goals)))
 
 /** Le bilan simulé : une réponse par personne et par période (`<personne>:<période>`) ; chaque lecture est gardée. */
 function reviewApi(replies: Record<string, Review | (() => Response)> = { [`${SAM}:last_7_days`]: reviewRead() }) {
@@ -227,20 +235,26 @@ describe('La semaine en chiffres (§ 7)', () => {
   })
 
   it('sans objectifs : les moyennes se lisent seules, et « Régler » mène au réglage', async () => {
-    reviewApi({
-      [`${SAM}:last_7_days`]: reviewRead({
-        days: NO_GOAL_DAYS,
-        averages: { energy_kcal: 2280, protein_g: 152, goal: null, variable_goal: false },
-        in_goals: { days: 0, out_of: 0 },
-        phrase: 'great_week',
-      }),
-    })
+    reviewApi({ [`${SAM}:last_7_days`]: reviewRead({ ...NO_GOAL_REVIEW, phrase: 'great_week' }) })
+    myGoalsApi(NO_GOALS)
     await opens()
 
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Énergie : 2 280 par jour')).toBeVisible()
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Protéines : 152 g par jour')).toBeVisible()
     expect(screen.queryByText(/objectifs sur/)).toBeNull()
-    expect(screen.getByRole('link', { name: todayTexts.journey.setGoals })).toHaveAttribute('href', '/reglages/objectifs')
+    expect(await screen.findByRole('link', { name: todayTexts.journey.setGoals })).toHaveAttribute('href', '/reglages/objectifs')
+  })
+
+  it.each([
+    ['réglés aujourd’hui, ils valent depuis ce matin', { current: { ...GOAL, effective_from: day(0) }, pending: null }, 'Tes objectifs comptent à partir de dimanche 15.'],
+    ['réglés pour demain', { current: null, pending: { ...GOAL, effective_from: day(1) } }, 'Tes objectifs comptent à partir de lundi 16.'],
+  ])('sans objectifs dans la période, mais %s : le bilan dit quand ils comptent, sans m’inviter à les régler', async (_case, goals, said) => {
+    reviewApi({ [`${SAM}:last_7_days`]: reviewRead(NO_GOAL_REVIEW) })
+    myGoalsApi({ ...NO_GOALS, ...goals, latest: goals.current ?? goals.pending, first_time: false })
+    await opens()
+
+    expect(await screen.findByText(said)).toBeVisible()
+    expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
   })
 
   it('le bilan de Léa : le sien, dans ses objectifs', async () => {
@@ -270,21 +284,16 @@ describe('La semaine en chiffres (§ 7)', () => {
     expect(phraseOf((await screen.findByText(plain(texts.review.phrases[phrase].strong))).textContent!)).toBe(said)
   })
 
-  it('Léa sans objectifs : ils ne se règlent pas d’ici', async () => {
+  it('Léa sans objectifs ces jours-là : la phrase parle de la période, qu’elle en ait réglé depuis ou non ; ils ne se règlent pas d’ici', async () => {
     reviewApi({
       [`${SAM}:last_7_days`]: reviewRead(),
-      [`${LEA}:last_7_days`]: reviewRead({
-        person_id: LEA,
-        days: NO_GOAL_DAYS,
-        averages: { energy_kcal: 1700, protein_g: 80, goal: null, variable_goal: false },
-        in_goals: { days: 0, out_of: 0 },
-      }),
+      [`${LEA}:last_7_days`]: reviewRead({ ...NO_GOAL_REVIEW, person_id: LEA, averages: { energy_kcal: 1700, protein_g: 80, goal: null, variable_goal: false } }),
     })
     const { user } = await opens()
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
-    expect(await screen.findByText(texts.day.noGoals('Léa'))).toBeVisible()
+    expect(await screen.findByText('Léa n’avait pas d’objectifs ces jours-là.')).toBeVisible()
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Énergie : 1 700 par jour')).toBeVisible()
     expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
   })
