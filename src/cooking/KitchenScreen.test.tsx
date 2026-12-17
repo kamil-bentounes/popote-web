@@ -140,10 +140,19 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
       screens: { me: kitchen({ current: card('c1', { text: 'Émince 3 oignons.', recipe_ids: [CURRY, LASAGNES] }) }) },
       sheets: [
         sheet(CURRY, 'Curry', [
-          { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: 'a1', name: 'oignon, cru' } },
+          { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } },
           { rank: 2, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
         ]),
-        sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: '600 g de bœuf haché', quantity: 900, unit: 'g', state: 'recognized', food: { id: 'a2', name: 'bœuf haché' } }]),
+        sheet(LASAGNES, 'Lasagnes', [
+          {
+            rank: 1,
+            text: '600 g de bœuf haché',
+            quantity: 900,
+            unit: 'g',
+            state: 'recognized',
+            food: { id: 'a2', name: 'Bœuf, steak haché 15% MG, cru', everyday_name: 'bœuf haché' },
+          },
+        ]),
       ],
     })
     const flip = await screen.findByRole('button', { name: 'Retourner la carte' })
@@ -173,7 +182,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
           current: card('c1', {
             text: 'Émince les oignons.',
             recipe_ids: [CURRY, LASAGNES],
-            ingredients: [{ recipe_id: CURRY, text: '2 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'oignon, cru' } }],
+            ingredients: [{ recipe_id: CURRY, text: '2 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon jaune, cru', everyday_name: 'oignon' } }],
           }),
         }),
       },

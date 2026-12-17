@@ -202,11 +202,14 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
   })
 
   it.each([
-    'http://exemple.fr/gratin',
     'https://exemple.fr:8443/gratin',
+    'http://exemple.fr:8080/gratin',
     'https://sam:secret@exemple.fr/gratin',
     'ftp://exemple.fr',
     'gratin',
+    'https://localhost/gratin',
+    'http://2130706433/',
+    'https://[::1]/gratin',
   ])('refuse avant tout envoi une adresse que l’API ne lirait pas : %s', async (address) => {
     const api = fakeApi()
     const { user } = await opens()
@@ -225,6 +228,20 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
 
     await waitFor(() => expect(routeur.state.location.pathname).toMatch(/^\/recettes\/brouillon\//))
     expect(api.readings).toEqual([{ id: expect.stringMatching(UUID) as string, kind: 'link', url: 'https://exemple.fr/gratin?parts=4' }])
+  })
+
+  it.each([
+    ['en http', 'http://www.exemple.fr/gratin', 'https://www.exemple.fr/gratin'],
+    ['sans schéma', 'www.exemple.fr/gratin', 'https://www.exemple.fr/gratin'],
+    ['sans schéma ni www', ' exemple.fr/gratin?parts=4 ', 'https://exemple.fr/gratin?parts=4'],
+  ])('lit en https une adresse écrite %s', async (_case, written, read) => {
+    const api = fakeApi()
+    const { user, routeur } = await opens()
+
+    await link(user, written)
+
+    await waitFor(() => expect(routeur.state.location.pathname).toMatch(/^\/recettes\/brouillon\//))
+    expect(api.readings).toEqual([{ id: expect.stringMatching(UUID) as string, kind: 'link', url: read }])
   })
 
   it('dit « Je lis… » pendant la lecture, et un second appui ne relance rien', async () => {

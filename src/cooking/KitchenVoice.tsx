@@ -138,7 +138,7 @@ export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, ti
         const sheet = await queryClient.ensureQueryData(recipeSheetOptions(recipe.recipe_id, recipe.servings))
         const line = lineFor(food, sheet.ingredients)
         if (line === undefined) continue
-        if (line.quantity === null) return texts.voice.noQuantity(line.food?.name ?? line.text)
+        if (line.quantity === null) return texts.voice.noQuantity(line.food?.everyday_name ?? line.text)
         return texts.voice.quantity(formatQuantity(line.quantity, line.unit), sheet.servings)
       }
     } catch {

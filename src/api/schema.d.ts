@@ -6594,7 +6594,7 @@ export interface components {
         /** CardIngredient */
         CardIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon. */
-            food: components["schemas"]["IngredientFood"] | null;
+            food: components["schemas"]["LineFood"] | null;
             /**
              * Quantity
              * @description Aux parts de la session, arrondie au centième ; nulle si la ligne n'en dit pas.
@@ -8741,6 +8741,11 @@ export interface components {
             choice: "cover_from_cushion" | "pay_more";
             decided_by: components["schemas"]["PersonneNommee"] | null;
             /**
+             * Effective Month
+             * @description Le mois du virement où « Verser plus » s'ajoute ; nul tant que l'autre n'a pas accepté.
+             */
+            effective_month: string | null;
+            /**
              * Proposal Id
              * @description La proposition de « Verser plus », que l'autre accepte.
              */
@@ -10608,7 +10613,7 @@ export interface components {
              * @description Les parts encore à manger, frigo et congélateur ; sans les parts à jeter.
              */
             portions: number;
-            /** @description Le plat, quand il n'y en a qu'un. */
+            /** @description Le plat, quand il n'y en a qu'un et qu'aucune part à jeter n'est d'un autre plat. */
             single_dish: components["schemas"]["SingleDish"] | null;
             /**
              * State
@@ -12161,6 +12166,21 @@ export interface components {
              * @default false
              */
             remove: boolean;
+        };
+        /** LineFood */
+        LineFood: {
+            /**
+             * Everyday Name
+             * @description Le nom que dit la liste de courses, « Beurre » pour « Beurre à 82% MG, doux » : la cuisine dit l'aliment ainsi.
+             */
+            everyday_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** LinePurpose */
         LinePurpose: {
@@ -19472,7 +19492,7 @@ export interface components {
         /** SheetIngredient */
         SheetIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
-            food: components["schemas"]["IngredientFood"] | null;
+            food: components["schemas"]["LineFood"] | null;
             /**
              * Quantity
              * @description À l'échelle des parts choisies, au centième.
