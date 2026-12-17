@@ -61,6 +61,8 @@ export const today = {
     hello: { daytime: 'Bonjour', evening: 'Bonsoir' },
     planned: (hello: string, name: string, meal: Meal, dish: string): Phrase => ({ strong: `${hello} ${name}\u202f!`, after: ` ${capitalized(moment[meal])}, c’est ${inSentence(dish)}.` }),
     nothingPlanned: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name}\u202f!`, after: ` Rien au menu ${moment[meal]}.` }),
+    /** Proposé : le repas du moment est déjà noté, la ligne dit « Mangé. », « Noté. » ou « Ajouté. » ; rien sur le plat. */
+    noted: (hello: string, name: string): Phrase => ({ strong: `${hello} ${name}\u202f!` }),
     /** Proposé : « pas là » est prévu, jamais « rien au menu » (cas 59). */
     away: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name}\u202f!`, after: ` Tu ne manges pas là ${moment[meal]}.` }),
     otherAte: (hello: string, name: string, meal: Meal, dish: string, other: string): Phrase => ({
