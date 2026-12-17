@@ -565,6 +565,20 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     [
       {
         id: 'q',
+        kind: 'quantity',
+        ingredient_id: 'i3',
+        choices: [
+          { quantity: 100, unit: 'g' },
+          { quantity: 200, unit: 'g' },
+        ],
+      },
+      '« du fromage » : quelle quantité ?',
+      ['100 g', '200 g', 'Pas compté', 'Autre'],
+      { kind: 'quantity', quantity: 100, unit: 'g' },
+    ],
+    [
+      {
+        id: 'q',
         kind: 'verify_step',
         step_id: 's2',
         checks: ['oven_temperature'],
