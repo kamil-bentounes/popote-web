@@ -54,6 +54,8 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
       return texts.bubble.ready
     case 'finished':
       return texts.bubble.finished(outcome.left)
+    case 'kept':
+      return texts.bubble.kept(outcome.left)
     case 'substitute_refused':
       return texts.bubble.substituteRefused
     case 'not_for_a_recipe':
