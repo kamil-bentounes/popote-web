@@ -233,6 +233,7 @@ test('35. une recette inventée avec « poulet, 2 minutes » et un four à 400 �
     text: 'Fais cuire le poulet.',
     nature: 'watch',
     minutes: 2,
+    hands_minutes: null,
     time_origin: 'written',
     appliance_type: 'plaques',
     temperature_c: null,
