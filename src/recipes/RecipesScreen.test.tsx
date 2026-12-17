@@ -333,6 +333,13 @@ describe('La liste des recettes (/recettes)', () => {
     expect(tiles()[1]!.querySelector('[data-recipe-initial]')).toHaveTextContent('')
   })
 
+  it('l’initiale est la première lettre du titre, pas le guillemet ni le signe qui l’ouvre ; un titre sans lettre ni chiffre laisse le carré vide', async () => {
+    fakeApi([recipe(1, { title: '« Prunetella » (tartinade aux pruneaux)' }), recipe(2, { title: '… ?' }), ...CATALOGUE.slice(2, 10)])
+    await opens()
+    expect(tiles()[0]!.querySelector('[data-recipe-initial]')).toHaveTextContent(/^P$/)
+    expect(tiles()[1]!.querySelector('[data-recipe-initial]')).toHaveTextContent(/^$/)
+  })
+
   it('un titre qui contient du HTML s’affiche tel quel, comme du texte', async () => {
     const title = '<img src=x onerror="alert(1)"><b>Gratin</b>'
     fakeApi([recipe(1, { title }), ...CATALOGUE.slice(1, 10)])

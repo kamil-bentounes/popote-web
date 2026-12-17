@@ -89,7 +89,8 @@ function EditForm({ label, busy, onSave, onCancel, onRemove, children }: EditFor
             <strong>{texts.unsaved.strong}</strong>
             {texts.unsaved.after}
           </legend>
-          <div className="flex flex-wrap gap-2">
+          {/* Sous la légende flottante, pas à côté : un bloc `flex` se range à droite d'un flottant plutôt que de passer dessous. */}
+          <div className="clear-left flex flex-wrap gap-2">
             <Button ref={keepButton} size="petit" onClick={keep}>
               {texts.keepWriting}
             </Button>

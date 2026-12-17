@@ -3053,7 +3053,7 @@ export interface paths {
         };
         /**
          * Les repas à rattraper
-         * @description Une carte par repas passé et pas noté des 7 derniers jours, du plus ancien au plus récent, sans les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ». Chaque carte dit ce qui était prévu, et la part d'origine même partie depuis. `for_person_id` (soi par défaut) : un membre du foyer ; une autre personne, `404`.
+         * @description Une carte par repas passé et pas noté des 7 derniers jours, du plus ancien au plus récent, sans les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ». Chaque carte dit ce qui était prévu, et la part d'origine même partie depuis. `for_person_id` (soi par défaut) : un membre du foyer ; une autre personne, `404`. `day` et `meal`, ensemble : la carte de ce seul repas s'il est encore à noter, même passé par « je ne sais plus » (le détail du jour le note encore), ou aucune ; un seul des deux, `422`.
          */
         get: operations["get_catch_up"];
         put?: never;
@@ -47748,6 +47748,10 @@ export interface operations {
             query?: {
                 /** @description Le membre dont on lit les cartes ; la personne connectée par défaut. */
                 for_person_id?: string | null;
+                /** @description Le jour du seul repas à lire (Paris), avec `meal`. */
+                day?: string | null;
+                /** @description Le seul repas à lire, avec `day`. */
+                meal?: ("lunch" | "dinner") | null;
             };
             header?: {
                 /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
@@ -47843,7 +47847,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Données invalides */
             422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
