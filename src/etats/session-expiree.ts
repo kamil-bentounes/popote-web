@@ -3,7 +3,8 @@ import { cheminSur } from '../api/chemin-sur'
 import { evenements, type Emetteur } from '../api/evenements'
 import { routesProtegees } from '../api/routes-protegees'
 import { raisonDuCode } from './raison-du-retour'
-import { oublieLaSession, retiensLaSession } from './session-vue'
+import type { RaisonDuRetour } from './raison-du-retour'
+import { ecouteLesFins, oublieLaSession, retiensLaSession } from './session-vue'
 import type { creeRouteur } from '../router'
 
 const PROTEGEES: ReadonlySet<string> = new Set(routesProtegees)
@@ -15,10 +16,10 @@ interface Options {
 }
 
 /**
- * La session a expiré, a été fermée ailleurs (`session_fermee`) ou son compte supprimé (`compte_supprime`) : une `401` sur une route
- * qui exige une session (celles du `security` du contrat, `routes-protegees.ts`, sans liste écrite à la main) alors que cette page
- * avait une session. Le flux vide le cache (plus aucune donnée privée en mémoire), puis mène à « Entrer » avec la raison (`expiree`,
- * `fermee` ou `supprime`) et la page à retrouver,
+ * La session a expiré, a été fermée ailleurs (`session_fermee`) ou son compte supprimé (`compte_supprime`), ou la personne l'a finie
+ * dans un autre onglet (`oublieLaSession(fin)`) : une `401` sur une route qui exige une session (celles du `security` du contrat,
+ * `routes-protegees.ts`, sans liste écrite à la main) alors que cette page avait une session. Le flux vide le cache (plus aucune donnée
+ * privée en mémoire), puis mène à « Entrer » avec la raison (`expiree`, `fermee`, `supprime` ou `retiree`) et la page à retrouver,
  * UNE seule fois même si plusieurs requêtes reçoivent leur `401` ensemble. Ne s'y fie pas : une `401` sur `POST /api/v1/sessions`
  * (identifiants refusés) est l'affaire du formulaire ; une page qui n'a jamais eu de session n'est pas « expirée » (la garde renvoie à
  * « Entrer », et ne dit « déconnecté » que sur `session_fermee`) : « avait une session » veut dire qu'une route protégée a répondu avec
@@ -30,9 +31,13 @@ interface Options {
 export function suitLaSession({ queryClient, routeur, emetteur = evenements }: Options): () => void {
   let enCours = false
   let avaitUneSession = false
+  // La fin que la personne a voulue dans un autre onglet : la `401 pas_de_session` qui suit n'est pas une expiration.
+  let finVoulueAilleurs: RaisonDuRetour | undefined
+  const arreteLesFins = ecouteLesFins((raison) => (finVoulueAilleurs = raison))
   const arreteLesReponses = emetteur.sur('requete:fin', ({ methode, chemin, issue, statut }) => {
     if (issue === 'reponse' && statut !== undefined && statut < 300 && PROTEGEES.has(`${methode} ${chemin}`)) {
       avaitUneSession = true
+      finVoulueAilleurs = undefined
       retiensLaSession()
     }
   })
@@ -48,7 +53,7 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
     if (pathname === '/entrer' || pathname.startsWith('/entrer/') || pathname === '/invitation') return
     enCours = true
     avaitUneSession = false
-    const raison = raisonDuCode(code) ?? 'expiree'
+    const raison = raisonDuCode(code) ?? finVoulueAilleurs ?? 'expiree'
     // Le chemin et la requête de la page où l'on était, jamais l'adresse entière ni le fragment ; `cheminSur` refuse le reste. Un
     // compte supprimé n'a plus de page à retrouver.
     const retour = raison === 'supprime' ? undefined : cheminSur(pathname + searchStr)
@@ -62,6 +67,7 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
     })()
   })
   return () => {
+    arreteLesFins()
     arreteLesReponses()
     arreteLes401()
   }

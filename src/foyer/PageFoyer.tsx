@@ -4,7 +4,7 @@ import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ErreurApi, estRefus } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
-import { foyerOptions, useFoyer } from '../api/ressources/foyer'
+import { foyerOptions, useFoyer, type MembreDuFoyer } from '../api/ressources/foyer'
 import { invitationsOptions, useInvitation, useInvitations, type Invitation } from '../api/ressources/invitations'
 import { useMoi } from '../api/ressources/moi'
 import type { components } from '../api/schema'
@@ -59,6 +59,7 @@ export function PageFoyer() {
   const [arrivee, setArrivee] = useState<Invitation>()
   // L'arrivée à fêter : le foyer relu peut la compter déjà parmi les membres, sans que `arrivee` ait jamais tenu sa place à l'écran.
   const [arriveeAFeter, setArriveeAFeter] = useState<Invitation>()
+  const [membreFete, setMembreFete] = useState<MembreDuFoyer>()
   const [bulle, setBulle] = useState<string>(bulleAuRepos)
   // La liste du rendu d'avant, avec le foyer d'alors : ce qui a changé depuis, c'est ce que le relevé a appris. Au retour sur l'écran, le
   // foyer et la liste sont relus ensemble ; le foyer qui répond le premier compte déjà l'invitée, et l'invitation suivie ne s'y lit plus.
@@ -78,7 +79,13 @@ export function PageFoyer() {
   if (arrivee !== undefined && foyer.members.length >= foyer.seats) {
     const arrivante = foyer.members.find((membre) => !membre.is_me)
     setArrivee(undefined)
+    setMembreFete(arrivante)
     setBulle(textes.bulleArrivee(arrivante?.first_name ?? nomDeLInvitee(arrivee)))
+  }
+  // Le foyer relu ne compte plus celle dont la marmite fête l'arrivée : elle est partie depuis, la marmite le dit.
+  if (membreFete !== undefined && !foyer.members.some((membre) => membre.id === membreFete.id)) {
+    setMembreFete(undefined)
+    setBulle(textes.nEstPlusDansLeFoyer(membreFete.first_name))
   }
   const places = placesDuFoyer(foyer, invitations, arrivee)
   const suivie = invitationSuivie(places)

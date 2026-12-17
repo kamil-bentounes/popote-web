@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { estRefus } from '../../api/erreurs'
 import { nouvelleCle } from '../../api/idempotence'
-import { bugReportOptions, useAddWord, type AddWordVariables, type BugReport } from '../../api/ressources/bug-reports'
+import { bugReportImageUrl, bugReportOptions, useAddWord, type AddWordVariables, type BugReport } from '../../api/ressources/bug-reports'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { compte } from '../../textes/compte'
 import { help } from '../../textes/help'
@@ -27,10 +27,26 @@ function refusal(error: Error) {
   return { title: phrase, text: aide }
 }
 
+/** L'image jointe, tant que l'API la garde ; une image qui ne se charge pas est au moins dite. */
+function AttachedImage({ reportId }: { reportId: string }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return help.detail.imageAttached
+  return (
+    <img
+      src={bugReportImageUrl(reportId)}
+      alt={help.detail.imageAlt}
+      decoding="async"
+      onError={() => setBroken(true)}
+      className="h-auto max-h-48 w-auto max-w-full rounded-[10px] border-[length:var(--trait)] border-encre"
+    />
+  )
+}
+
 /**
  * Un signalement de « Mes signalements » (spec § 10.2) : ce qui a été envoyé, tel que l'API l'a gardé (le texte, l'écran, l'appareil, la
- * version, les numéros d'erreurs), puis les mots, en texte, jamais interprétés. Tant qu'il n'est ni réparé ni fermé, « Ajouter un mot » :
- * le mot porte son identifiant et sa clé dès l'appui, et un nouvel appui avec le même texte rejoue le même, sans doublon.
+ * version, les numéros d'erreurs, l'image), puis les mots, en texte, jamais interprétés. Tant qu'il n'est ni réparé ni fermé,
+ * « Ajouter un mot » : le mot porte son identifiant et sa clé dès l'appui, et un nouvel appui avec le même texte rejoue le même, sans
+ * doublon.
  */
 export function ReportDetailScreen({ id }: { id: string }) {
   const { data: report } = useSuspenseQuery(bugReportOptions(id))
@@ -78,6 +94,11 @@ export function ReportDetailScreen({ id }: { id: string }) {
         <TicketRow term={help.recap.errors}>
           <span className="break-all">{report.error_refs.join(', ') || help.recap.noErrors}</span>
         </TicketRow>
+        {report.has_image && (
+          <TicketRow term={help.recap.image}>
+            <AttachedImage reportId={report.id} />
+          </TicketRow>
+        )}
       </Ticket>
 
       {report.messages.length > 0 && (

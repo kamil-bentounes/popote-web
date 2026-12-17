@@ -76,6 +76,9 @@ export const help = {
     owner: 'Celui qui répare Popote',
     wordErased: 'mot effacé',
     textErased: 'Texte effacé, 90 jours après la clôture.',
+    imageAlt: 'L’image que tu as jointe',
+    // Pas dans la spec, à confirmer : l'image qui ne se charge pas est au moins dite, comme au récapitulatif.
+    imageAttached: 'jointe',
     add: 'Ajouter un mot',
     wordLabel: 'Ton mot',
     wordEmpty: 'Écris ton mot avant de l’ajouter.',

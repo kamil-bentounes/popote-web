@@ -91,6 +91,8 @@ export const compte = {
   maintiensPourSupprimer: 'Maintiens pour supprimer',
   supprime: 'Supprimé',
   gardeLeDoigt: 'Garde le doigt dessus 2 secondes.',
+  // Pas dans la spec, qui n'écrit que la note du téléphone : la souris et le clavier maintiennent autrement. À confirmer.
+  gardeLeClic: 'Maintiens le clic ou la touche Espace 2 secondes.',
   finalementJeReste: 'Finalement, je reste',
   // Pas dans la spec : la preuve a expiré entre son geste et le maintien. À confirmer.
   preuveExpiree: 'Ta preuve a plus de 5 minutes\u202f: prouve encore que c’est toi.',

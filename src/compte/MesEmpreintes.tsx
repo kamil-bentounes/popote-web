@@ -109,7 +109,7 @@ export function MesEmpreintes() {
       }
       if (empreinte.opened_this_session) {
         await forgetEveryKitchen()
-        oublieLaSession()
+        oublieLaSession('retiree')
         await navigate({ to: '/entrer', search: { raison: 'retiree', retour: '/compte' }, replace: true })
         queryClient.clear()
         return
