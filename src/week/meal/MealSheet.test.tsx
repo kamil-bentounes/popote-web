@@ -7,13 +7,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { MealChanged, MealChoice } from '../../api/ressources/meals'
 import type { Week } from '../../api/ressources/week'
 import { estCleIdempotence } from '../../api/idempotence'
+import type { Phrase } from '../../textes/budget'
 import { etats } from '../../textes/etats'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { refusal, weekPatchOf } from '../../test/meals'
 import { DISHES, proposal } from '../../test/placement'
-import { API, bubbleText, ME, mountWeek } from '../../test/week-screen'
+import { API, bubbleText, ME, mountWeek, plain } from '../../test/week-screen'
 import { day, LEA, other, portion, SAM, week, type Entry } from '../../test/week'
+import { bubblePhrase } from '../phrases'
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -98,6 +100,7 @@ const tap = (user: User, sheet: HTMLElement, name: string) => user.click(within(
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 const forWhom = (sheet: HTMLElement) => within(sheet).getByRole('group', { name: texts.meal.forWhom })
 const guests = (sent: Sent | undefined) => sent?.body.persons
+const said = (phrase: Phrase) => plain(`${phrase.before ?? ''}${phrase.strong}${phrase.after ?? ''}`)
 
 describe('Changer un repas : la feuille (§ 5.2)', () => {
   it('toucher un repas à venir ouvre sa feuille, au nom du moment ; un repas passé ou mangé ne s’ouvre pas', async () => {
@@ -645,6 +648,27 @@ describe('Changer un repas : les refus et l’écriture (§ 5.2, § 16)', () => 
     await waitFor(() => expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: rien de prévu' })).toHaveFocus())
   })
 
+  it('hors ligne, un choix en attente : « Un autre plat », « Autre chose » et « Manger en plus » attendent aussi, rien d’autre ne s’ouvre', async () => {
+    const api = mealApi({ before: week({ household: [SAM] }) })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'dimanche 15, soir\u202f: rien de prévu', 'Ce soir')
+    onlineManager.setOnline(false)
+
+    await tap(user, sheet, texts.meal.away)
+
+    expect(await within(sheet).findByText(texts.write.pending)).toBeVisible()
+    for (const name of [texts.meal.otherDish, texts.meal.otherThing, texts.eatMore.open]) {
+      const held = within(sheet).getByRole('button', { name })
+      expect(held).not.toHaveAttribute('aria-busy')
+      expect(held).toHaveAttribute('aria-disabled', 'true')
+      await user.click(held)
+      expect(within(sheet).getByRole('button', { name: texts.meal.away })).toHaveAttribute('aria-busy', 'true')
+    }
+    onlineManager.setOnline(true)
+    await closed()
+    expect(api.sent).toHaveLength(1)
+  })
+
   it('« Autre chose » hors ligne : seule la suggestion touchée tourne', async () => {
     const api = mealApi({ before: week({ household: [SAM] }) })
     const { user } = await opens()
@@ -764,7 +788,7 @@ describe('Changer un repas : les refus et l’écriture (§ 5.2, § 16)', () => 
 })
 
 describe('Changer un repas : la bulle pendant le placement (§ 5.1, § 5.2)', () => {
-  it('ce que Popote dit d’un changement s’efface dès que le placement avance ; l’aperçu ne s’ouvre pas', async () => {
+  it('ce que Popote dit d’un changement est suivi de la question dont les réponses restent dessous, et s’efface dès que le placement avance ; l’aperçu ne s’ouvre pas', async () => {
     const fresh = { bubble: { kind: 'fresh_portions', count: 10 }, fresh: { count: 10, cursor: 'curseur-1' } } as const
     mealApi({
       before: week({ ...fresh, meals: { 2: { dinner: [{ people: [SAM], state: 'planned', plan: gratin }] } } }),
@@ -781,7 +805,7 @@ describe('Changer un repas : la bulle pendant le placement (§ 5.1, § 5.2)', ()
     const sheet = await openMeal(user, 'mardi 17, soir\u202f: gratin, pour Sam')
     await tap(user, sheet, texts.meal.otherThing)
     await tap(user, sheet, 'Resto')
-    await waitFor(() => expect(bubbleText()).toBe('Ta part de gratin redevient libre.'))
+    await waitFor(() => expect(bubbleText()).toBe(`Ta part de gratin redevient libre. ${said(texts.bubble.freshPortions(10, false))}`))
 
     await user.click(screen.getByRole('button', { name: texts.placement.placeThem }))
 
@@ -789,5 +813,33 @@ describe('Changer un repas : la bulle pendant le placement (§ 5.1, § 5.2)', ()
     // L'aperçu n'est pas écrit : changer un repas par-dessus écrirait sur des cases que « Ça me va » s'apprête à remplir.
     expect(screen.getByText('mardi 17, soir : Resto, pour Sam')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^mardi 17, soir/ })).toBeNull()
+  })
+})
+
+describe('Changer un repas : la bulle au passage de minuit (§ 5.2)', () => {
+  it('ce que Popote a dit d’un changement se retire quand le jour change : son « demain » ne dirait plus le même jour', async () => {
+    const chiliDinner = { people: [SAM, LEA], state: 'planned', plan: chili, label: { code: 'to_take_out', day: day(1) } } as const
+    const nextDay = week({ today: day(1), meals: { 1: { dinner: [chiliDinner] } } })
+    mealApi({
+      before: week(),
+      choices: [() => HttpResponse.json({ choices: [choice('chili', { place: 'freezer', take_out_on: day(1) })] })],
+      changed: () =>
+        HttpResponse.json(changedFrom(tuesdayDinner(chiliDinner), [{ code: 'take_out_needed', dish_id: DISHES.chili.dish_id, day: TUESDAY, meal: 'dinner', take_out_on: day(1) }]), {
+          status: 201,
+        }),
+    })
+    let midnight = false
+    serveur.use(http.get(`${API}/me/week`, () => (midnight ? HttpResponse.json(nextDay) : undefined)))
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+    await tap(user, sheet, texts.meal.otherDish)
+    await user.click(await within(sheet).findByRole('button', { name: /^chili/ }))
+    await waitFor(() => expect(bubbleText()).toBe('Chili mardi soir. À sortir demain soir, du coup.'))
+
+    midnight = true
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+
+    await waitFor(() => expect(bubbleText()).toBe(said(bubblePhrase(nextDay))))
   })
 })

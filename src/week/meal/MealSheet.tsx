@@ -107,10 +107,10 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         <ForWhomRow week={week} personIds={entry.personIds} pressed={(ids) => sameIds(ids, new Set(forIds))} hold={() => ({ busy: false, pause: change.busy })} onChoose={setForIds} />
       )}
       <div className="grid grid-cols-2 gap-2">
-        <Button ref={focusIfLeft('dishes')} variant="jaune" onClick={() => setView('dishes')}>
+        <Button ref={focusIfLeft('dishes')} variant="jaune" pause={change.busy} onClick={() => setView('dishes')}>
           {texts.meal.otherDish}
         </Button>
-        <Button ref={focusIfLeft('other')} variant="blanc" onClick={() => setView('other')}>
+        <Button ref={focusIfLeft('other')} variant="blanc" pause={change.busy} onClick={() => setView('other')}>
           {texts.meal.otherThing}
         </Button>
         <Button variant="blanc" {...hold('away')} onClick={() => write('away', guests(meal, awayIds, { kind: 'away' }))}>
@@ -128,7 +128,7 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         )}
       </div>
       {target.day === week.today && entry.personIds.includes(week.me) && (
-        <Button ref={focusIfLeft('eatMore')} variant="blanc" onClick={() => setView('eatMore')}>
+        <Button ref={focusIfLeft('eatMore')} variant="blanc" pause={change.busy} onClick={() => setView('eatMore')}>
           {texts.eatMore.open}
         </Button>
       )}
