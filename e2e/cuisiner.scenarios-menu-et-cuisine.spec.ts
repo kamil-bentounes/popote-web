@@ -115,6 +115,7 @@ const rice = (overrides: Partial<ShoppingLine>): ShoppingLine => ({
   taken: null,
   at_home: [],
   at_home_unknown: false,
+  needed: [{ amount: 300, unit: 'g' }],
   checked_by: null,
   added_by: null,
   for: { manual: false, recipes: [{ recipe_id: recipeId(2), title: titleOf(2) }] },

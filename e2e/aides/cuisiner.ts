@@ -458,6 +458,7 @@ export function shopping(
       taken: fate.taken?.quantities ?? null,
       at_home: atHome ? wanted : [],
       at_home_unknown: false,
+      needed: wanted,
       checked_by: fate.taken?.by ?? null,
       added_by: null,
       for: { manual: false, recipes: needing.map(({ recipe }) => ({ recipe_id: recipe.recipe_id, title: recipe.title })) },
