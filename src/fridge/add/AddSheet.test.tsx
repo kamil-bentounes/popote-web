@@ -338,12 +338,15 @@ describe('Ajouter (§ 11)', () => {
     expect(within(ticket()).getByRole('textbox', { name: texts.add.field.name })).toBeVisible()
   })
 
-  it('« À la main » après un échec de lecture garde la phrase écrite sous les yeux, au-dessus de la ligne à écrire', async () => {
-    answers({ read: () => problem(409, 'popote_au_repos', { back_at: null }) })
+  it.each([
+    ['Popote se repose', () => restsAfterRefusal(() => problem(409, 'popote_au_repos', { back_at: null })), RESTING_SAID],
+    ['la lecture est indisponible', () => () => problem(503, 'lecture_indisponible'), 'Popote ne répond pas. Ajoute à la main, ou réessaie dans un moment.'],
+  ])('%s : « À la main » garde la phrase écrite sous les yeux, au-dessus de la ligne à écrire', async (_case, failure, failed) => {
+    answers({ read: failure() })
     const user = userEvent.setup()
     mount()
     await say(user, '2 pizzas surgelées et 4 pots de skyr')
-    await waitFor(() => expect(statusTexts()).toContain('Popote ne répond pas. Ajoute à la main, ou réessaie dans un moment.'))
+    await waitFor(() => expect(statusTexts()).toContain(failed))
 
     await user.click(button(texts.add.tiles.hand))
 
