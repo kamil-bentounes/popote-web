@@ -1,6 +1,6 @@
 import { copyFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { stockageDeLaPage } from '../aides/stockage.ts'
 import { expect, surveille, test as guarded } from '../garde.ts'
 import { World, type Device } from './world.ts'
@@ -60,6 +60,27 @@ export async function settle(page: Page) {
       document.querySelector('[data-entree="en-cours"]') === null &&
       [...document.querySelectorAll('dialog[open]')].every((sheet) => getComputedStyle(sheet).transform === 'none'),
   )
+}
+
+/** Chaque morceau de texte d'un élément : le nombre de lignes qu'il prend à l'écran (un mot coupé en prend deux), son haut et son bas. */
+export async function textLines(element: Locator) {
+  return element.evaluate((root) => {
+    const pieces: Record<string, { lines: number; top: number; bottom: number }> = {}
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = node.textContent?.trim()
+      if (!text) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = [...range.getClientRects()]
+      pieces[text] = {
+        lines: new Set(rects.map(({ top }) => Math.round(top))).size,
+        top: Math.min(...rects.map(({ top }) => top)),
+        bottom: Math.max(...rects.map(({ bottom }) => bottom)),
+      }
+    }
+    return pieces
+  })
 }
 
 /**
