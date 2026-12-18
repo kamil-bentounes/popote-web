@@ -290,7 +290,7 @@ test('35. une recette inventée avec « poulet, 2 minutes » et un four à 400 �
   expect(api.sent.map(({ body }) => body)).toEqual([
     { question_id: 'q-s1', answer: { kind: 'keep_step' } },
     { question_id: 'q-s2', answer: { kind: 'keep_step' } },
-    { force: false },
+    { force: false, as_new: false },
   ])
   expect(unexpected).toEqual([])
 })

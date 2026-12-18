@@ -1,4 +1,4 @@
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { TEXT_MAX, URL_MAX } from '../api/ressources/recipe-drafts'
 import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
@@ -14,7 +14,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
-import { useBackCloses } from '../ui/useBackCloses'
+import { leaveSheet, useBackCloses } from '../ui/useBackCloses'
 import { Dictation, NOTHING_DICTATED, type Dictated } from './Dictation'
 import { RecipePhotos } from './RecipePhotos'
 import { readableAddress, textRefusal, useManualDraft, useRecipeReading, type ReadingRequest } from './useRecipeReading'
@@ -34,7 +34,9 @@ type Opened = 'text' | 'photo' | 'link' | 'dictation' | null
  */
 export function AddRecipeScreen() {
   const navigate = route.useNavigate()
-  const toDraft = (id: string) => void navigate({ to: '/recettes/brouillon/$id', params: { id } })
+  const router = useRouter()
+  const toDraft = (id: string) =>
+    void leaveSheet(router, 'addRecipe').then(() => navigate({ to: '/recettes/brouillon/$id', params: { id } }))
   const resting = usePopoteResting()
   const reading = useRecipeReading(toDraft, resting)
   const manual = useManualDraft(toDraft)

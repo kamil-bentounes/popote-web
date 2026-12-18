@@ -2,6 +2,7 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Navigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { sessionOptions } from '../api/ressources/cooking'
+import { dressingOptions } from '../api/ressources/cooking-dressing'
 import { kitchenOptions, type Kitchen } from '../api/ressources/cooking-kitchen'
 import { storingKey } from '../api/ressources/cooking-storing'
 import { formatDuration } from '../recipes/format'
@@ -25,7 +26,8 @@ type CookingEnd = NonNullable<Kitchen['finished']>
  * étape faite (`finished`, toutes les étapes faites), une seule fois : l'écran gardé est oublié aussitôt, si bien qu'y revenir, ou
  * recharger la page, ne le remontre pas. Un arrêt, ou « Terminer quand même », laisse des étapes pas faites : rien à fêter, on dresse.
  * Viennent ensuite le dressage et le rangement, puis la fin de ce qu'il a rangé. Une session rangée sans lui (l'autre téléphone, une
- * adresse rouverte) n'a plus rien à ranger : il mène à l'entrée du monde.
+ * adresse rouverte) n'a plus rien à ranger : il mène à l'entrée du monde. Pendant « C'est cuit ! », l'écran relit le dressage comme au
+ * rangement : rangée par l'autre, la session passe à l'étape qui dit ce qu'il a rangé.
  */
 export function StoringScreen() {
   const { id } = route.useParams()
@@ -40,10 +42,13 @@ export function StoringScreen() {
     return kitchen.finished
   })
   useEffect(() => queryClient.removeQueries({ queryKey: kitchenOptions(id, null).queryKey }), [queryClient, id])
+  const cooked = finished !== null
+  const storedWhileCooked =
+    useQuery({ ...dressingOptions(id), enabled: cooked, select: (read) => read.dressing.stored !== null }).data === true || state === 'stored'
 
   if (stored !== null) return <StoredEnd id={id} stored={stored} />
-  if (state === 'stored' && !storing) return <Navigate to="/cuisiner" replace />
-  if (finished === null) return <DressingStep id={id} onStored={setStored} />
+  if (state === 'stored' && !storing && !cooked) return <Navigate to="/cuisiner" replace />
+  if (!cooked || storedWhileCooked) return <DressingStep id={id} onStored={setStored} />
   return <Cooked finished={finished} onNext={() => setFinished(null)} />
 }
 

@@ -159,8 +159,10 @@ export function HomeScreen() {
   const offerSpeaks = offeredSince !== null && offeredSince === latest
   const choreLast = choreSince > -Infinity && choreSince === latest
   // « C'est annulé. » confirme, puis rend la parole pour de bon : la chose à faire réglée ailleurs ne le ferait pas revenir. Le mot d'un
-  // repas noté ne la cède qu'à une chose à faire.
-  const reactionOver = reaction !== null && reacted && (reaction.name === 'cancelled' || state?.chore != null)
+  // repas noté ne la cède qu'à une chose à faire. Une annulation qui dit où sont passées les parts (un repas qu'elles ne retrouvent pas)
+  // est une nouvelle, trop longue pour 2,3 s et dite nulle part ailleurs : elle garde la parole jusqu'au geste suivant (WCAG 2.2.1).
+  const news = reaction?.name === 'cancelled' && reaction.lostMeals.length > 0
+  const reactionOver = reaction !== null && reacted && !news && (reaction.name === 'cancelled' || state?.chore != null)
   const eatenSpeaks = eaten.step !== null && !choreLast && !offerSpeaks && !reactionOver
   const said =
     state &&

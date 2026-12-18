@@ -236,6 +236,8 @@ export const kitchen = {
     /** Après la phrase d'un plan refait (proposé : la spec dit seulement « puis la nouvelle heure de fin »). */
     finishAfter: (time: string) => `Fin vers ${time}.`,
     skipped: { strong: 'Remise à plus tard.' } satisfies Phrase,
+    /** Proposé : l'étape passée revient aussitôt quand le cuisinier n'a plus rien d'autre à faire. */
+    skippedComesBack: { strong: 'Rien d’autre à faire avant elle\u202f:', after: ' la revoici.' } satisfies Phrase,
     /** Proposé : sans réseau, l'écran sait seulement qu'une étape l'attend. */
     notSkippable: (titles: readonly string[]): Phrase => ({
       strong: 'On ne peut pas la passer\u202f:',

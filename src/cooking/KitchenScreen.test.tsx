@@ -175,6 +175,27 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(screen.queryByRole('list', { name: ingredientsOf('Curry') })).not.toBeInTheDocument()
   })
 
+  it('au dos, une ligne sans aliment reconnu se dit comme la recette l’écrit, mais sans ses nombres : une seule quantité, celle de la session', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1', { text: 'Égouttez les artichauts, puis arrosez d’huile de noix et ajoutez le sel.', recipe_ids: [CURRY] }) }) },
+      sheets: [
+        sheet(CURRY, 'Curry', [
+          { rank: 1, text: '80 g Artichauts marinés', quantity: 320, unit: 'g', state: 'not_recognized', food: null },
+          { rank: 2, text: '2 c. à soupe d’huile de noix', quantity: 8, unit: 'c. à soupe', state: 'not_recognized', food: null },
+          { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+        ]),
+      ],
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Retourner la carte' }))
+    const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
+
+    const [artichokes, oil, salt] = within(curry).getAllByRole('listitem')
+    expect(artichokes).toHaveTextContent(/^Artichauts marinés320 g$/)
+    expect(oil).toHaveTextContent(/^Huile de noix8 c. à soupe$/)
+    expect(salt).toHaveTextContent(/^sel$/)
+  })
+
   it('au dos, les lignes que l’étape demande, portées par la carte : sans lire la fiche, même sans réseau ; une recette sans ligne liée montre sa fiche', async () => {
     const { api, user } = open({
       screens: {

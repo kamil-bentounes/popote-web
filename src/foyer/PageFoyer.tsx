@@ -9,6 +9,7 @@ import { invitationsOptions, useInvitation, useInvitations, type Invitation } fr
 import { useMoi } from '../api/ressources/moi'
 import type { components } from '../api/schema'
 import { estUneAdresse } from '../entrer/adresse'
+import { isFirstNameTooLong } from '../entrer/first-name'
 import { Enveloppe } from '../entrer/Enveloppe'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { entrer } from '../textes/entrer'
@@ -31,9 +32,6 @@ import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { couleurDeLaPlace, invitationSuivie, placesDuFoyer, type Place } from './places'
 import { SuiviDeLInvitation } from './SuiviDeLInvitation'
-
-/** Le prénom que l'API accepte : 30 caractères au plus (elle juge le reste : lettres, espaces, tirets, apostrophes). */
-const PRENOM_MAX = 30
 
 const nomDeLInvitee = (invitation: Invitation) => invitation.first_name ?? invitation.email ?? textes.sansPrenom
 
@@ -341,7 +339,10 @@ function FormulaireDInvitation({ surEnvoyee }: { surEnvoyee: (invitation: Invita
     const prenom = String(saisie.get('prenom') ?? '').trim()
     const email = String(saisie.get('email') ?? '').trim()
     setAlerte(undefined)
-    const ici: Refus = { prenom: prenom === '' ? textes.prenomRefuse : undefined, email: estUneAdresse(email) ? undefined : entrer.emailMalForme }
+    const ici: Refus = {
+      prenom: prenom === '' ? textes.prenomRefuse : isFirstNameTooLong(prenom) ? textes.prenomTropLong : undefined,
+      email: estUneAdresse(email) ? undefined : entrer.emailMalForme,
+    }
     if (ici.prenom || ici.email) return refuse(ici)
     setRefus({})
     enCours.current = true
@@ -363,7 +364,7 @@ function FormulaireDInvitation({ surEnvoyee }: { surEnvoyee: (invitation: Invita
 
   return (
     <form noValidate onSubmit={(evenement) => void envoie(evenement)} className="mt-4 flex flex-col gap-3">
-      <Field ref={champPrenom} name="prenom" label={textes.sonPrenom} autoComplete="off" maxLength={PRENOM_MAX} erreur={refus.prenom} />
+      <Field ref={champPrenom} name="prenom" label={textes.sonPrenom} autoComplete="off" erreur={refus.prenom} />
       <Field ref={champEmail} name="email" type="email" label={textes.sonEmail} autoComplete="off" erreur={refus.email} />
       {alerte && (
         <p role="alert" className="text-erreur">

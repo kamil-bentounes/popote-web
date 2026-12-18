@@ -45,7 +45,7 @@ function open(script?: Parameters<typeof fakePlan>[1], options?: Parameters<type
   // « C'est parti ! » mène à la cuisine ; le foyer du plan, posé après, passe devant le sien.
   fakeKitchen(server, { screens: { me: kitchen() } })
   const api = fakePlan(server, { onStart: () => cooking.change(ID, { state: 'cooking' }), ...script })
-  return { api, ...mount(`/cuisiner/session/${ID}/plan`, options) }
+  return { api, cooking, ...mount(`/cuisiner/session/${ID}/plan`, options) }
 }
 
 const card = (name: string) => screen.findByRole('button', { name })
@@ -302,7 +302,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(api.writes.filter((write) => write.method === 'PUT').map((write) => write.ifMatch)).toEqual(['"v3"', '"v4"', '"v5"'])
   })
 
-  it('un appareil éteint dont une recette a besoin : « Je rallume le four » le rallume, garde le focus sur sa pastille et relance ; « Je l’enlève » mène au menu', async () => {
+  it('un appareil éteint dont une recette a besoin : « Je rallume le four » le rallume, garde le focus sur sa pastille et relance', async () => {
     const { api, user } = open({ crew: crew({ source: 'session' }) })
     api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [LASAGNES] }))
     await card('Sam')
@@ -310,7 +310,6 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await user.click(prepare())
 
     await untilSaid('Sans four, pas de « Lasagnes ». Je rallume le four, ou je l’enlève ?')
-    expect(screen.getByRole('link', { name: 'Je l’enlève' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
     await user.click(screen.getByRole('button', { name: 'Je rallume le four' }))
     // Le bouton disparaît avec le refus : le focus va à la pastille qu'il vient d'allumer, non au corps de la page.
     expect(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true })).toHaveFocus()
@@ -319,20 +318,40 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(puts.at(-1)!.body).toMatchObject({ appliances: [{ code: 'four', available: true }, {}, {}] })
   })
 
-  it('deux recettes sans l’appareil : « je les enlève » ; rallumé par sa pastille, le refus quitte la bulle', async () => {
+  it('« Je l’enlève » retire la recette du menu, à la version lue, et le dit ; le plan attend « Préparer le plan »', async () => {
+    const { api, cooking, user } = open({ crew: crew({ source: 'session' }) })
+    api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [LASAGNES] }))
+    await card('Sam')
+    await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true }))
+    await user.click(prepare())
+    await untilSaid('Sans four, pas de « Lasagnes ». Je rallume le four, ou je l’enlève ?')
+
+    await user.click(screen.getByRole('button', { name: 'Je l’enlève' }))
+
+    await untilSaid('« Lasagnes » n’est plus au menu.')
+    expect(cooking.writes.filter((write) => write.method === 'DELETE')).toEqual([expect.objectContaining({ path: `recipes/${LASAGNES}`, ifMatch: '"v3"' })])
+    expect(screen.queryByRole('button', { name: 'Je rallume le four' })).not.toBeInTheDocument()
+    // Le bouton part avec le refus : le focus va à ce qui suit, « Préparer le plan ».
+    expect(prepare()).toHaveFocus()
+    expect(planOf(api.writes)).toHaveLength(1)
+  })
+
+  it('deux recettes sans l’appareil, tout le menu : « je les enlève » mène au menu ; rallumé par sa pastille, le refus quitte la bulle', async () => {
     const { api, user } = open({ crew: crew({ source: 'session' }) })
     api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [CURRY, LASAGNES] }))
     await card('Sam')
     await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true }))
     await user.click(prepare())
     await untilSaid('Sans four, pas de « Curry » et « Lasagnes ». Je rallume le four, ou je les enlève ?')
-    expect(screen.getByRole('link', { name: 'Je les enlève' })).toBeInTheDocument()
+    // Retirer tout le menu laisserait une session sans rien à cuisiner : on va le changer.
+    expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
+    expect(screen.queryByRole('button', { name: 'Je les enlève' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: false }))
 
     expect(said()).toHaveTextContent('Qui cuisine ?')
     expect(screen.queryByRole('button', { name: 'Je rallume le four' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Je les enlève' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Voir le menu' })).not.toBeInTheDocument()
     expect(planOf(api.writes)).toHaveLength(1)
   })
 

@@ -206,6 +206,23 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${api.readings[0]!.id}`)
   })
 
+  it('un texte lu ouvre son récapitulatif même quand le navigateur retire l’entrée de la feuille après la lecture', async () => {
+    const api = fakeApi()
+    const { user, routeur } = await opens()
+    // Le navigateur joue le retour plus tard (WebKit, parfois après la réponse de l'API) ; l'historique en mémoire, aussitôt.
+    const back = routeur.history.back
+    const played: Array<() => void> = []
+    routeur.history.back = () => played.push(() => back())
+
+    await paste(user, RECIPE)
+    await waitFor(() => expect(read(bubble())).not.toBe('Je lis…'))
+    expect(played).toHaveLength(1)
+    act(() => played.forEach((play) => play()))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${api.readings[0]!.id}`))
+    expect(routeur.history.location.state.__TSR_index).toBe(1)
+  })
+
   it.each([
     ['trop court', 'Des pâtes au beurre.', 'C’est un peu court pour une recette : colle-la en entier.'],
     ['trop long', 'a'.repeat(24_001), 'C’est trop long pour une seule recette : colle-la seule.'],

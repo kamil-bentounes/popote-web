@@ -74,7 +74,9 @@ export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, ou
       setRefused(false)
       return value
     }
-    const asked = /^\d+$/.test(typed) ? Number(typed) : Number.NaN
+    // « 1 850,7 » comme « 1850.7 » : un nombre à virgule dans les bornes se ramène au pas, comme un entier.
+    const decimal = typed.replace(',', '.')
+    const asked = /^\d+(?:\.\d+)?$/.test(decimal) ? Number(decimal) : Number.NaN
     if (!(asked >= min && asked <= max)) {
       setRefused(true)
       return null

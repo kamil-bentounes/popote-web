@@ -99,6 +99,12 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
   const takenBy = ({ scope }: Operation, label: Label) =>
     scope === 'personal' ? texts.write.takenByMe(labelAfterIn(label)) : texts.write.taken(labelAfterIn(label))
 
+  // Validée, l'opération dit qui l'a validée : moi d'un autre onglet, ou l'autre ; sans prénom, personne n'est nommé.
+  const validatedBy = ({ validated_by: by }: Operation, label: Label) => {
+    if (by?.is_me) return texts.write.validatedByMe(labelAfterIn(label))
+    return by?.first_name ? texts.write.validatedBy(by.first_name, labelAfterIn(label)) : texts.write.validated(labelAfterIn(label))
+  }
+
   const check = async (write: LabelWrite, before: Operation | undefined) => {
     fail({ status: 'checking', write })
     try {
@@ -130,9 +136,14 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
         // L'autre range peut-être toute la liste : relue, elle ne laisse pas un refus attendre chaque ligne.
         void queryClient.invalidateQueries({ queryKey: optionsOf(write.list).queryKey })
         if (current.label !== null && sameLabel(current.label, write.label)) written(before, { operation: current, retained_rule: null }, write)
-        else if (current.label !== null && (!before?.label || !sameLabel(current.label, before.label)))
+        else if (write.list === 'to_sort' && current.status === 'validated' && current.label !== null) {
+          // Validée entre-temps, elle quitte la liste à ranger : « Les dernières opérations », relues, la montrent avec sa ligne.
+          if (month !== undefined) void queryClient.invalidateQueries({ queryKey: validatedOptions(month).queryKey })
+          fail({ status: 'taken', write, said: validatedBy(current, current.label) })
+        } else if (current.label !== null && (!before?.label || !sameLabel(current.label, before.label)))
           fail({ status: 'taken', write, said: takenBy(current, current.label) })
-        // Rien de rangé entre-temps (validée, répondue) : la reprise est un nouvel envoi, avec la version à jour et une clé neuve.
+        // Rien de rangé entre-temps (une réponse, une validation sans autre étiquette) : la reprise est un nouvel envoi, avec la version
+        // à jour et une clé neuve.
         else fail({ status: 'refused', write: { ...write, key: nouvelleCle() } })
       } else if (error instanceof ErreurReseau) {
         await check(write, before)

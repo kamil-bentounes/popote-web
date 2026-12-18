@@ -34,6 +34,7 @@ import { toneAmong } from '../ui/memberTone'
 import { COURBES, DUREES } from '../ui/mouvement'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { DecorEntree } from './DecorEntree'
+import { isFirstNameTooLong } from './first-name'
 import { oublieLeJeton } from './jeton-d-invitation'
 import { origineDesConfettis } from './origine-des-confettis'
 import { Renvoi } from './Renvoi'
@@ -49,8 +50,6 @@ const LONGUEUR_DU_CODE = 6
  * 60 secondes (elle rend la même demande, sans mail). Le bouton attend donc ce temps-là : il ne promet pas un mail qui ne partirait pas.
  */
 const RENVOI_APRES_S = 60
-/** La limite de l'API (`prenom_valide`) : 30 caractères. */
-const PRENOM_MAX = 30
 
 /** Les refus de l'acceptation qui ont leur écran (`409`), et le lien qui ne mène plus au foyer. */
 const REFUS = ['compte_existant', 'foyer_complet', 'deja_dans_un_foyer', 'session_differente'] as const
@@ -201,10 +200,15 @@ function Rejoindre({ lien }: { lien: LienValable }) {
   async function rejoins(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     if (enCours.current || fini.current || renvoi.isPending || (avecCode && code.length < LONGUEUR_DU_CODE)) return
+    const corrige = prenom.trim()
+    if (isFirstNameTooLong(corrige)) {
+      setErreurDuPrenom(textes.prenomRefuse)
+      champ.current?.focus()
+      return
+    }
     enCours.current = true
     setAlerte(undefined)
     setNouveau(false)
-    const corrige = prenom.trim()
     try {
       await acceptation.mutateAsync({
         token: jeton,
@@ -277,7 +281,6 @@ function Rejoindre({ lien }: { lien: LienValable }) {
             label={textes.prenom}
             name="prenom"
             autoComplete="given-name"
-            maxLength={PRENOM_MAX}
             value={prenom}
             readOnly={rejoint}
             onChange={(evenement) => {

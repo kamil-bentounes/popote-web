@@ -377,7 +377,7 @@ function BlockView({
         {texts.day.blocks[block]}
       </h2>
       {nothingEaten && <NothingEaten meal={block} entry={writable ? read.blocks[block].nothing_entry : null} busy={busy} actions={actions} />}
-      {shownPlan !== null && <p className="wrap-anywhere">{texts.day.planned(planName(shownPlan), plannedState)}</p>}
+      {shownPlan !== null && <p className="wrap-anywhere hyphens-auto">{texts.day.planned(planName(shownPlan), plannedState)}</p>}
       {lines.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {lines.map((line) => (

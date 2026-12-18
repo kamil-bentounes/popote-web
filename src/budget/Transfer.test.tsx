@@ -584,7 +584,7 @@ describe('le virement du mois', () => {
         ['on_account', 'awaiting_both_transfers', /Sur le compte joint/, 'Il attend vos deux virements de décembre.'],
         ['on_account', 'missing_other_transfer', /Sur le compte joint/, 'Il manque le virement de Léa.'],
         ['on_account', 'other_paid_missing_mine', /Sur le compte joint/, 'Léa a versé sa part. Il manque la tienne.'],
-        ['whole_month', 'both_received_covered', /Pour tout décembre/, 'Vos charges sont couvertes.'],
+        ['whole_month', 'both_received_covered', /Pour tout décembre/, 'Vos 3 charges sont couvertes.'],
       ] as const
       for (const [mode, note, heading, line] of notes) {
         const { unmount } = await opens(due({}, {}, { to_finish: { ...base.to_finish!, mode, note, amount: euros(37_200), per_day: null, balance: null } }))

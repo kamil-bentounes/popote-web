@@ -278,8 +278,15 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
         {/* Partant de son mot le plus long, le nom passe sous la vignette plutôt que de couper un mot quand la carte est étroite ; seul un mot plus
             large que la carte s'y coupe (`max-w-full`, `min-w-0` : sans eux, le nom garderait la largeur du mot). Le trait d'union, partout dans la
             grille du PC aux colonnes étroites ; sur téléphone, seulement dans un mot long (`Name`) : ailleurs, il rétrécirait le mot le plus long et
-            couperait « Lasagnes » à côté de sa vignette. */}
-        <span className={classes('flex max-w-full min-w-0 grow basis-[min-content] flex-col', hasLongWord(entry.text) && 'max-[900px]:basis-full')}>
+            couperait « Lasagnes » à côté de sa vignette. Un nom de plusieurs mots ne reste à côté d'elle que s'il y a 7rem, deux mots courts
+            par ligne : dans la demi-colonne du téléphone, il s'y empilait un mot par ligne (« Tarte au / jambon / et / fromage… »). */}
+        <span
+          className={classes(
+            'flex max-w-full grow basis-[min-content] flex-col',
+            hasSeveralWords(entry.text) ? 'min-w-[min(100%,7rem)]' : 'min-w-0',
+            hasLongWord(entry.text) && 'max-[900px]:basis-full',
+          )}
+        >
           <span className="flex items-center gap-1 leading-tight font-extrabold">
             <span className="min-w-0 min-[900px]:hyphens-auto">
               <Name text={entry.text} />
@@ -322,6 +329,8 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
 const LONG_WORD = /(\S{9,})/
 
 const hasLongWord = (text: string) => LONG_WORD.test(text)
+
+const hasSeveralWords = (text: string) => /\S\s+\S/.test(text)
 
 /**
  * Un mot long se coupe avec un trait d'union, et seulement s'il ne tient pas sur une ligne : en bloc dans la ligne (`inline-block`), il passe

@@ -145,7 +145,7 @@ function Counter({ shelf, eatMore }: { shelf: ShelfDish; eatMore: EatMoreState }
         <span id={id} className="font-extrabold break-words">
           {name}
         </span>{' '}
-        <span className="text-note text-gris">{`${word}, ${texts.meal.portions(shelf.dish.portions)}`}</span>
+        <span className="text-note text-gris">{`${word}, ${texts.meal.portions(shelf.portions)}`}</span>
       </span>{' '}
       <button type="button" className={COUNTER} aria-label={texts.eatMore.less(name)} aria-disabled={shelf.count === 0 || undefined} onClick={() => eatMore.less(shelf)}>
         −

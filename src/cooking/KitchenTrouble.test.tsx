@@ -77,17 +77,31 @@ describe('« Passer » (§ 11.2)', () => {
     expect(api.gestures).toHaveLength(1)
   })
 
+  it('l’étape passée qui revient aussitôt, faute d’autre chose à faire, ne se dit pas remise à plus tard', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onGesture: (_, change) => change('me', { current: card('c1'), finish_at: LATER }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(button('Passer'))
+
+    await waitFor(() => expect(said()).toBe('Rien d’autre à faire avant elle : la revoici. Fin vers 12 h 30.'))
+  })
+
   it('le « Passer » d’un cuisinier sans compte ajouté ici porte son cook_id et se nomme par lui', async () => {
+    const salad = card('t1', { text: 'Lave la salade.' })
     const { api, user } = open({
-      screens: {
-        me: kitchen({ current: card('c1'), others: [tom] }),
-        [TOM]: kitchen({ current: card('t1', { text: 'Lave la salade.' }) }),
+      screens: { me: kitchen({ current: card('c1'), others: [tom] }), [TOM]: kitchen({ current: salad }) },
+      onGesture: (_, change) => {
+        change(TOM, { current: salad })
+        change('me', { finish_at: LATER })
       },
     })
     await gesture('Lave la salade.')
     await user.click(button('Passer, pour Tom'))
 
     await waitFor(() => expect(api.gestures).toEqual([expect.objectContaining({ kind: 'skip', target_id: 't1', cook_id: TOM })]))
+    await waitFor(() => expect(said()).toBe('Rien d’autre à faire avant elle : la revoici. Fin vers 12 h 30.'))
   })
 })
 

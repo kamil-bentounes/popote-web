@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecipeSheet } from '../api/ressources/recipes'
-import { addressesPopote, lineFor, linesNamedIn, understood } from './kitchenVoice'
+import { addressesPopote, lineFor, linesNamedIn, understood, writtenLabel } from './kitchenVoice'
 
 describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
   it.each([
@@ -125,6 +125,14 @@ describe('linesNamedIn', () => {
     expect(ranks('Saler et poivrer, puis servir en riant.')).toEqual([])
   })
 
+  it('un produit tiré d’un aliment ne nomme pas l’aliment par son premier mot : l’huile d’olive n’est pas l’olive', () => {
+    const vinaigrette = [line(1, '60 g d’olives noires', 'olive noire', 'g'), line(2, '2 c. à café de moutarde', 'moutarde'), line(3, '20 g de cidre brut', 'cidre brut', 'g')]
+    const named = (text: string) => linesNamedIn(text, vinaigrette).map(({ rank }) => rank)
+
+    expect(named('Dans un bol, mélangez : la moutarde, le vinaigre de cidre et une cuillère à soupe d’huile d’olive par personne.')).toEqual([2])
+    expect(named('Ajoutez les olives, puis un filet d’huile d’olive.')).toEqual([1])
+  })
+
   it('une ligne sans aliment reconnu se nomme par son texte, sans sa quantité ni son unité', () => {
     const cheese = [
       line(1, '800 g de pommes de terre', 'pomme de terre, crue', 'g'),
@@ -136,5 +144,19 @@ describe('linesNamedIn', () => {
 
     expect(named('Coupez le laguiole AOP en fines lamelles.')).toEqual([2])
     expect(named('Arrosez d’huile de noix.')).toEqual([3])
+  })
+})
+
+describe('une ligne sans aliment reconnu, sans ses nombres', () => {
+  it('ôte la quantité, l’unité et son « de », garde la casse de la recette ; un mot qui commence comme l’unité reste', () => {
+    expect(writtenLabel({ text: '80 g Artichauts marinés', unit: 'g' })).toBe('Artichauts marinés')
+    expect(writtenLabel({ text: '1/2 L de lait ribot', unit: 'l' })).toBe('lait ribot')
+    expect(writtenLabel({ text: '2 c. à soupe d’huile de noix', unit: 'c. à soupe' })).toBe('huile de noix')
+    expect(writtenLabel({ text: '2 Gros sel', unit: 'g' })).toBe('Gros sel')
+    expect(writtenLabel({ text: '3 échalotes', unit: null })).toBe('échalotes')
+  })
+
+  it('une ligne qui n’est qu’un nombre se garde telle quelle', () => {
+    expect(writtenLabel({ text: '200', unit: 'g' })).toBe('200')
   })
 })
