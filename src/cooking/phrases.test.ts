@@ -108,4 +108,27 @@ describe('le nom d’une session (§ 4.2)', () => {
       'Session de dimanche',
     ])
   })
+
+  it('deux sessions nées dans la même minute prennent en plus leur rang de naissance, quel que soit l’ordre de la liste', () => {
+    const open = (id: string, created_at: string) => ({ id, day: null, created_on: '2026-11-13', created_at })
+    const first = open('b', '2026-11-13T20:12:03Z')
+    const second = open('a', '2026-11-13T20:12:41Z')
+    const earlier = open('c', '2026-11-13T18:00:00Z')
+
+    const nameOf = sessionNames([second, earlier, first], TODAY)
+
+    expect([first, second, earlier].map((session) => plain(nameOf(session)))).toEqual([
+      'Session du 13 nov., 21 h 12 (1)',
+      'Session du 13 nov., 21 h 12 (2)',
+      'Session du 13 nov., 19 h',
+    ])
+  })
+
+  it('nées au même instant, deux sessions se rangent par leur identifiant', () => {
+    const open = (id: string) => ({ id, day: null, created_on: '2026-11-13', created_at: '2026-11-13T20:12:00Z' })
+
+    const nameOf = sessionNames([open('b'), open('a')], TODAY)
+
+    expect(['a', 'b'].map((id) => plain(nameOf(open(id))))).toEqual(['Session du 13 nov., 21 h 12 (1)', 'Session du 13 nov., 21 h 12 (2)'])
+  })
 })

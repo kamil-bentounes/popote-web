@@ -80,6 +80,8 @@ export const cooking = {
   sessionOf: (day: string) => `Session du ${day}`,
   /** Deux sessions du même nom : l'heure où chacune est née. */
   sessionAt: (name: string, time: string) => `${name}, ${time}`,
+  /** Deux sessions du même nom nées dans la même minute : leur rang de naissance. */
+  sessionRank: (name: string, rank: number) => `${name} (${rank})`,
   /** L'état d'une session sur sa carte : les mots de la spec, § 4.2. */
   state: {
     menu: 'Menu',

@@ -62,19 +62,39 @@ export function sessionName({ day, created_on }: Pick<OpenSession, 'day' | 'crea
 type NamedSession = Pick<OpenSession, 'id' | 'day' | 'created_on' | 'created_at'>
 
 /**
- * Le nom de chaque session d'une liste : deux sessions du même nom y prennent l'heure où elles sont nées, que leur rang, rangé par
- * étape, ne donnerait pas de façon stable. Une session hors de la liste (annulée entre-temps) garde son nom seul.
+ * Le nom de chaque session d'une liste : deux sessions du même nom y prennent l'heure où elles sont nées, et deux nées dans la même
+ * minute leur rang de naissance, que leur ordre dans la liste, rangée par étape, ne donnerait pas de façon stable. Une session hors
+ * de la liste (annulée entre-temps) garde son nom seul.
  */
 export function sessionNames(sessions: readonly NamedSession[], today: string): (session: NamedSession) => string {
-  const counts = new Map<string, number>()
-  for (const session of sessions) {
-    const name = sessionName(session, today)
-    counts.set(name, (counts.get(name) ?? 0) + 1)
-  }
-  return (session) => {
-    const name = sessionName(session, today)
-    return (counts.get(name) ?? 0) > 1 ? texts.sessionAt(name, formatTime(session.created_at)) : name
-  }
+  const born = [...sessions].sort(byBirth).map((session) => ({ session, name: sessionName(session, today) }))
+  const timed = distinguish(born, ({ session, name }) => texts.sessionAt(name, formatTime(session.created_at)))
+  const ranked = distinguish(timed, ({ name }, rank) => texts.sessionRank(name, rank))
+  const nameById = new Map(ranked.map(({ session, name }) => [session.id, name]))
+  return (session) => nameById.get(session.id) ?? sessionName(session, today)
+}
+
+interface Named {
+  session: NamedSession
+  name: string
+}
+
+/** Par instant de naissance ; au même instant, par identifiant, pour que le rang ne change pas d'une lecture à l'autre. */
+function byBirth(first: NamedSession, second: NamedSession): number {
+  return Date.parse(first.created_at) - Date.parse(second.created_at) || first.id.localeCompare(second.id)
+}
+
+/** Renomme chaque session dont le nom est aussi celui d'une autre, `rank` comptant à partir de 1 dans l'ordre de la liste. */
+function distinguish(named: readonly Named[], rename: (entry: Named, rank: number) => string): Named[] {
+  const totals = new Map<string, number>()
+  for (const { name } of named) totals.set(name, (totals.get(name) ?? 0) + 1)
+  const ranks = new Map<string, number>()
+  return named.map((entry) => {
+    if (totals.get(entry.name) === 1) return entry
+    const rank = (ranks.get(entry.name) ?? 0) + 1
+    ranks.set(entry.name, rank)
+    return { ...entry, name: rename(entry, rank) }
+  })
 }
 
 /** Ce que dit la bulle (§ 5), lue à l'instant `now`. */
