@@ -203,6 +203,7 @@ describe('maintenir pour parler', () => {
     const coconut = (quantity: number) => ({
       rank: 2,
       text: 'lait de coco',
+      name: 'lait de coco',
       quantity,
       unit: 'cl',
       state: 'recognized' as const,
@@ -213,7 +214,7 @@ describe('maintenir pour parler', () => {
         screens: { me: kitchen({ current: card('c1', { recipe_ids: [LASAGNES] }) }) },
         sheets: [
           {
-            ...sheet(CURRY, 'Curry', [coconut(40), { ...coconut(200), text: 'farine', unit: 'g', food: { id: 'a3', name: 'Farine de blé tendre ou froment T55', everyday_name: 'farine' } }]),
+            ...sheet(CURRY, 'Curry', [coconut(40), { ...coconut(200), text: 'farine', name: 'farine', unit: 'g', food: { id: 'a3', name: 'Farine de blé tendre ou froment T55', everyday_name: 'farine' } }]),
             servings: null,
           },
           { ...sheet(LASAGNES, 'Lasagnes', [coconut(60)]), servings: 6 },
@@ -240,8 +241,8 @@ describe('maintenir pour parler', () => {
       screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY] }) }) },
       sheets: [
         sheet(CURRY, 'Curry', [
-          { rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
-          { rank: 2, text: 'du beurre', quantity: null, unit: null, state: 'no_quantity', food: butter },
+          { rank: 1, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 2, text: 'du beurre', name: 'beurre', quantity: null, unit: null, state: 'no_quantity', food: butter },
         ]),
       ],
     })

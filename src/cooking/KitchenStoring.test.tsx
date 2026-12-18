@@ -589,7 +589,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('un liquide du placard se lit et se corrige en centilitres, et part en millilitres', async () => {
-    const coconutMilk = { food_id: 'f-coco', label: 'Lait de coco', measure: 'mass' as const, before: 800, after: 400, volume: true }
+    const coconutMilk = { food_id: 'f-coco', label: 'Lait de coco', measure: 'mass' as const, before: 800, after: 400, unit: null, volume: true }
     const pantry = { items: [coconutMilk], uncountable: 0 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))

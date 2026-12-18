@@ -119,7 +119,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
         path: '/budget/charges',
         ifMatch: null,
         key: KEY,
-        body: { id: UUID, scope: 'shared', owner_seat_id: null, label: 'Électricité', code: 'electricity', theme: 1, amount: euros(6_000), period: 'month', nature: 'fixed' },
+        body: { id: UUID, scope: 'shared', owner_seat_id: null, label: 'Électricité', code: 'electricity', theme: 1, amount: euros(6_000), period: 'month', nature: 'fixed', from_forgotten: false },
       },
     ])
   })
