@@ -103,15 +103,27 @@ interface NamedLine {
 
 /**
  * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte sans sa quantité
- * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »).
+ * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »), sauf quand ce mot dit
+ * de quoi est fait un produit (« olive noire » : pas « l'huile d'olive »).
  */
 export function linesNamedIn<Line extends NamedLine>(text: string, lines: readonly Line[]): Line[] {
   const said = ` ${singular(normalized(text))} `
   return lines.filter((line) => {
     const name = nameOf(line)
     const [first = ''] = name.split(' ')
-    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && said.includes(` ${first} `))
+    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && namesAFood(said, first))
   })
+}
+
+/** Ce qu'on tire d'un aliment sans qu'il soit cet aliment : « huile d'olive », « vinaigre de cidre », « fond de veau ». */
+const MADE_FROM = / (?:huile|vinaigre|lait|creme|beurre|bouillon|fond|sirop) de?$/
+
+/** Le mot est dit au moins une fois pour lui-même, pas seulement pour dire de quoi est fait un produit. */
+function namesAFood(said: string, word: string) {
+  for (let at = said.indexOf(` ${word} `); at >= 0; at = said.indexOf(` ${word} `, at + 1)) {
+    if (!MADE_FROM.test(said.slice(0, at))) return true
+  }
+  return false
 }
 
 /** Les lignes que nomme le texte d'une étape, ou toutes quand il n'en nomme aucune (une étape « Mélanger le tout. »). */
@@ -121,6 +133,14 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
 }
 
 const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(line.food.everyday_name))
+
+/** Une ligne sans aliment reconnu comme la recette l'écrit, sans sa quantité ni son unité : « 80 g Artichauts marinés », « Artichauts marinés ». */
+export function writtenLabel({ text, unit }: { text: string; unit: string | null }) {
+  const unmeasured = text.replace(/^[\d\s.,/½¼¾⅓⅔]+/, '')
+  const measure = unit === null ? null : `${unit.toLocaleLowerCase('fr')} `
+  const named = measure !== null && unmeasured.toLocaleLowerCase('fr').startsWith(measure) ? unmeasured.slice(measure.length) : unmeasured
+  return named.replace(/^(?:de |d['’]|du |des )/i, '') || text
+}
 
 /** Le texte d'une ligne sans aliment reconnu, sans sa quantité ni son unité : « 100 g de Laguiole AOP » se nomme « laguiole aop ». */
 function writtenName({ text, unit }: NamedLine) {
