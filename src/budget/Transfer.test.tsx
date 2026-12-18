@@ -244,6 +244,31 @@ describe('le virement du mois', () => {
     expect(writeLine()).toBe('')
   })
 
+  // L'API refuse le rappel d'un virement annoncé (`409 virement_deja_annonce`), même reçu en partie depuis : le bouton n'y est pas.
+  it('le virement de Léa reçu en partie : « Lui rappeler » seulement tant qu’elle ne l’a pas annoncé', async () => {
+    const partly = { state: 'partly_received' as const, received: euros(30_000) }
+    const { unmount } = await opens(receivedOtherPending({ ...partly, announced_at: '2026-12-01T20:00:00Z', announced_source: 'declared' }))
+    expect(bubbleText()).toBe('691 € bien reçus. Léa a versé 300 € sur 372 €.')
+    expect(button('Lui rappeler')).toBeNull()
+    unmount()
+    await opens(receivedOtherPending(partly))
+    expect(button('Lui rappeler')).not.toBeNull()
+  })
+
+  it.each(['virement_deja_annonce', 'virement_recu'])(
+    'Léa a annoncé ou versé le sien entre-temps (`409 %s`) : rien n’est parti, le budget relu le dit, sans « Pas noté »',
+    async (code) => {
+      const { api, user } = await opens(receivedOtherPending())
+      api.status.set('reminders', 409)
+      api.codes.set('reminders', code)
+      api.state = receivedOtherPending({ state: 'announced', announced_at: '2026-12-02T07:00:00Z', announced_source: 'declared' })
+      await user.click(button('Lui rappeler')!)
+      await waitFor(() => expect(bubbleText()).toBe('691 € bien reçus. Léa a annoncé le sien : je regarde ce soir s’il est arrivé.'))
+      expect(button('Lui rappeler')).toBeNull()
+      expect(writeLine()).toBe('')
+    },
+  )
+
   it('un rappel sans réponse : la relecture le trouve noté si le budget dit le rappel du jour', async () => {
     const { api, user } = await opens(receivedOtherPending())
     api.status.set('reminders', 'down')

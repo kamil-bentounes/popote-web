@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
 import type { Proposal, ProposedChange } from '../api/ressources/budget-proposals'
-import { bubble, budgetState, charge, euros, LEA_SEAT, SAM_SEAT } from '../test/budget'
+import { bubble, budgetState, charge, euros, LEA_SEAT, SAM_SEAT, transfer } from '../test/budget'
 import { chargeJson, proposal } from '../test/budget-settings'
 import { bubblePhrase, tilePhrase } from './phrases'
 import { refusedChange, type ProposalDetail } from './proposalChanges'
@@ -71,6 +71,29 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
   it('dit « Bonjour » à celle qui doit verser quand l’autre a déjà versé', () => {
     const state = budgetState({ bubble: bubble({ situation: 'transfer_due', amount: euros(37_200), month: '2026-12', since: 'month_start', other_already_paid: true }) })
     expect(text(state, 'Léa')).toBe('[Bonjour Léa !] À toi : 372 € à verser.')
+  })
+
+  describe('un virement reçu en partie (§ 7) : ce qui est arrivé et ce qui manque, jamais « pas encore versé »', () => {
+    const lea = { first_name: 'Léa', is_me: false, color_slot: 2 as const }
+    const partly = { state: 'partly_received' as const, amount: euros(131_499), received: euros(130_000), received_on: null }
+
+    it('chez celle qui l’a annoncé : la bulle dit la somme reçue et le manque, au lieu de « Je regarde ce soir »', () => {
+      const state = budgetState({
+        bubble: bubble({ situation: 'transfer_announced', amount: euros(1_499), month: '2026-11' }),
+        transfers: [transfer({ ...partly, person: { ...lea, is_me: true }, announced_at: '2026-11-01T09:00:00Z', announced_source: 'declared' }), transfer({ person: { first_name: 'Sam', is_me: false, color_slot: 1 } })],
+      })
+      expect(text(state, 'Léa')).toBe('[1 300 € reçus sur 1 314,99 €.] Il manque 14,99 €.')
+    })
+
+    it('chez l’autre : son virement est arrivé en partie, annoncé ou non', () => {
+      for (const announcedAt of [null, '2026-11-01T09:00:00Z']) {
+        const state = budgetState({
+          bubble: bubble({ situation: 'transfer_received_other_pending', amount: euros(88_100), month: '2026-11' }),
+          transfers: [transfer({ amount: euros(88_100), received: euros(88_100) }), transfer({ ...partly, person: lea, announced_at: announcedAt })],
+        })
+        expect(text(state)).toBe('[881 € bien reçus.] Léa a versé 1 300 € sur 1 314,99 €.')
+      }
+    })
   })
 
   it('dit un changement proposé par l’autre', () => {

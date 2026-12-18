@@ -37,8 +37,11 @@ function monthPaid(state: BudgetState): Phrase | null {
   return texts.monthPaid(formatAmount(block.amount.amount_cents))
 }
 
+/** Comme l'API (`409 virement_deja_annonce`) : pas de rappel pour un virement annoncé, même reçu en partie depuis. */
 function reminderTarget(state: BudgetState) {
-  return state.bubble?.situation === 'transfer_received_other_pending' ? transferFor(state, false, ['to_pay', 'late', 'partly_received']) : undefined
+  if (state.bubble?.situation !== 'transfer_received_other_pending') return undefined
+  const partner = transferFor(state, false, ['to_pay', 'late', 'partly_received'])
+  return partner?.announced_at === null ? partner : undefined
 }
 
 /** Le rappel du jour (un seul, § 7) : celui que cet écran vient d'envoyer, ou un parti avant (page rechargée, autre appareil). */
