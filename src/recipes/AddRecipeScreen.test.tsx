@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Reading, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { plain } from '../test/plain'
 import { FakeRecognition } from '../test/recognition'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -152,6 +153,36 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     expect(screen.getByRole('link', { name: 'Invente-moi une recette' })).toBeVisible()
     expect(button('L’écrire moi-même')).toBeEnabled()
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each(['Coller un texte', 'Prendre en photo', 'Un lien', 'La dicter'])(
+    'le retour arrière du navigateur ferme « %s » et laisse sur « Ajouter une recette »',
+    async (way) => {
+      fakeApi()
+      const { user, routeur } = await opens()
+      await expectBackCloses(routeur, async () => {
+        await user.click(button(way))
+        return screen.findByRole('dialog', { name: way })
+      })
+      expect(routeur.state.location.pathname).toBe('/recettes/ajouter')
+    },
+  )
+
+  it('« Coller un texte » ouvert depuis la dictée garde une seule entrée : le retour le ferme et laisse sur l’écran', async () => {
+    fakeApi()
+    const { user, routeur } = await opens()
+    const entry = () => routeur.history.location.state.__TSR_index
+    await user.click(button('La dicter'))
+    const dictation = await screen.findByRole('dialog', { name: 'La dicter' })
+    await waitFor(() => expect(entry()).toBe(1))
+    await user.click(within(dictation).getByRole('button', { name: 'Coller un texte' }))
+    await screen.findByRole('dialog', { name: 'Coller un texte' })
+
+    act(() => routeur.history.back())
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(entry()).toBe(0)
+    expect(routeur.state.location.pathname).toBe('/recettes/ajouter')
   })
 
   it('« Invente-moi une recette » mène à l’invention', async () => {

@@ -40,7 +40,11 @@ export function BudgetScreen() {
   const { data: me } = useMoi()
   // La couleur choisie dans « Notre foyer » change l'avatar partout (spec « Foyer et réglages », § 8) ; avant la lecture, celle par défaut.
   const myColorSlot = useQuery(foyerOptions).data?.members.find((member) => member.is_me)?.color_slot
-  const { data: state, isFetching: stateRereading } = useBudget()
+  const { data: stateRead, isFetching: stateRereading } = useBudget()
+  // Un budget « à poser » gardé d'une lecture passée peut avoir été posé depuis, sur « Poser le budget » même : l'écran attend sa
+  // relecture avant d'y renvoyer, sinon les deux écrans se renverraient l'un à l'autre sur ce qu'ils ont gardé.
+  const toPose = stateRead !== undefined && (stateRead.setup.state === 'not_posed' || stateRead.setup.state === 'drafting')
+  const state = toPose ? undefined : stateRead
   // Le retour de « Tout valider » (§ 8) : la bulle le fête et le focus va au bloc du haut, qui dit ce que le rangement a changé. Le
   // drapeau se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
   const router = useRouter()
@@ -60,7 +64,7 @@ export function BudgetScreen() {
   const proposal = usePendingProposal(state, stateRereading)
   const refused = useRefusedChange(state)
   const wide = useWideScreen()
-  if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
+  if (toPose && !stateRereading) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
   const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined, refused) : null
   const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
