@@ -217,6 +217,9 @@ export const week = {
     notFreezable: 'Ce plat ne se congèle pas.',
     /** Cuites il y a plus de deux jours (§ 4.2) : « Congeler » n'est plus offert, sans que la recette y soit pour rien. */
     tooLateToFreeze: (count: number) => (isOne(count) ? 'Trop tard pour la congeler.' : 'Trop tard pour les congeler.'),
+    /** Sorties du congélateur : la raison de la fiche (`meal.ineligible.taken_out`), au pluriel proposé. */
+    takenOut: (count: number) =>
+      isOne(count) ? 'Elle a déjà été décongelée\u202f: elle ne se recongèle pas.' : 'Elles ont déjà été décongelées\u202f: elles ne se recongèlent pas.',
   },
 
   /** Changer un repas (§ 5.2) : sa feuille, puis ce que Popote dit du changement ou de son refus. */
