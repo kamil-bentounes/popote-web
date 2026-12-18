@@ -6,6 +6,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { BubbleCatchUp, type CatchUpTarget } from '../fridge/BubbleActions'
 import { gesturePhrase } from '../fridge/phrases'
 import { useBubbleGesture } from '../fridge/useBubbleGesture'
+import { useReader } from '../fridge/useReader'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Avatar } from '../ui/Avatar'
@@ -119,6 +120,7 @@ export function HomeScreen() {
   const second = isSecondColor(state)
   const eaten = useEaten(state)
   const chores = useChore()
+  const reader = useReader(state?.chore, chores.chore)
   const resting = usePopoteResting()
   const nothingToSay = useNothingToSay(null)
   const column = useRef<HTMLDivElement>(null)
@@ -166,7 +168,7 @@ export function HomeScreen() {
       ? offerPhrase(state.journey)
       : eatenSpeaks
         ? bubblePhrase(state, eaten)
-        : (gesturePhrase(gesture, state.day) ?? choreSaid(state, chores, arrived, resting) ?? greetingPhrase(state)))
+        : (gesturePhrase(gesture, state.day) ?? choreSaid(state, chores, arrived, resting, reader) ?? greetingPhrase(state)))
 
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const celebrate = (picture: HTMLElement) => {

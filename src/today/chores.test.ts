@@ -4,6 +4,16 @@ import { chorePhrase, invitationPhrase, resolvedPhrase } from './chores'
 
 // Vendredi 13 novembre 2026 : le jour que rend P1 dans `todayState`.
 const FRIDAY = '2026-11-13'
+// Sam lit l'accueil ; Léa est l'autre membre du foyer.
+const SAM = '00000000-0000-4000-8000-0000000000c1'
+const LEA = '00000000-0000-4000-8000-0000000000c2'
+const SAM_READS = {
+  me: SAM,
+  members: [
+    { id: SAM, first_name: 'Sam', role: 'owner' as const, is_me: true, color_slot: 1 },
+    { id: LEA, first_name: 'Léa', role: 'member' as const, is_me: false, color_slot: 2 },
+  ],
+}
 const text = ({ before = '', strong, after = '' }: { before?: string; strong: string; after?: string }) => `${before}${strong}${after}`
 
 const CHILI = '00000000-0000-4000-8000-0000000000a2'
@@ -37,15 +47,15 @@ describe('la chose à faire, dans la bulle (§ 4.2)', () => {
     ['plus loin dans la semaine : son jour', takeOut(2, '2026-11-19', 'lunch'), 'Sors 2 parts de chili pour jeudi midi.'],
     ['au-delà d’une semaine : son jour et sa date', takeOut(2, '2026-11-26', 'dinner'), 'Sors 2 parts de chili pour jeudi 26 soir.'],
   ])('%s', (_case, chore, phrase) => {
-    expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
+    expect(text(chorePhrase(chore, FRIDAY, SAM_READS))).toBe(phrase)
   })
 
   it('« demain » se compte en jours du calendrier, d’un mois à l’autre', () => {
-    expect(text(chorePhrase(takeOut(2, '2026-12-01', 'lunch'), '2026-11-30'))).toBe('Sors 2 parts de chili pour demain midi.')
+    expect(text(chorePhrase(takeOut(2, '2026-12-01', 'lunch'), '2026-11-30', SAM_READS))).toBe('Sors 2 parts de chili pour demain midi.')
   })
 
   it('un nom court qui contient du HTML reste du texte', () => {
-    expect(text(chorePhrase({ ...discard(1), dish_short_name: '<b>chili</b>' }, FRIDAY))).toBe('Une part de <b>chili</b> décongelée depuis le 5 novembre\u202f: à jeter.')
+    expect(text(chorePhrase({ ...discard(1), dish_short_name: '<b>chili</b>' }, FRIDAY, SAM_READS))).toBe('Une part de <b>chili</b> décongelée depuis le 5 novembre\u202f: à jeter.')
   })
 })
 
@@ -57,16 +67,21 @@ describe('les choses à faire de la bulle du frigo, reprises au mot près (§ 4.
     ['une part sortie du congélateur', { ...LASAGNES, kind: 'discard', origin: 'taken_out', due_on: '2026-11-12', taken_out_on: '2026-11-10' }, 'Une part de lasagnes décongelée depuis le 10 novembre\u202f: à jeter.'],
     [
       'une part à jeter encore liée à un repas passé pas noté',
-      { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: 'p1', slot_version: 3 },
+      { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: SAM, slot_version: 3 },
       'Tu l’as mangée mercredi soir\u202f? Ta part de lasagnes est à jeter.',
     ],
     [
       'une part prévue qu’on n’a pas mangée',
-      { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'eaten_other', freeze: 'yes', freeze_refusal: null },
+      { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: SAM, portion_version: 2, noted: 'eaten_other', freeze: 'yes', freeze_refusal: null },
       'Et ta part de lasagnes\u202f? Tu as mangé autre chose.',
     ],
+    [
+      'la part du repas passé de l’autre membre : la question le nomme',
+      { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: LEA, slot_version: 3 },
+      'Léa l’a mangée mercredi soir\u202f? Sa part de lasagnes est à jeter.',
+    ],
   ])('%s', (_case, chore, phrase) => {
-    expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
+    expect(text(chorePhrase(chore, FRIDAY, SAM_READS))).toBe(phrase)
   })
 })
 
@@ -119,6 +134,6 @@ describe('les choses à faire du monde Cuisiner (monde Cuisiner, § 14)', () => 
     // Le jour de la pause est celui de Paris : 0 h 30 le mercredi 11 à Paris, c'est encore mardi en UTC.
     ['le jour de la pause se lit à l’heure de Paris', paused('2026-11-10T23:30:00Z'), 'En pause depuis mercredi. On reprend, ou on arrête\u202f?'],
   ])('%s', (_case, chore, phrase) => {
-    expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
+    expect(text(chorePhrase(chore, FRIDAY, SAM_READS))).toBe(phrase)
   })
 })

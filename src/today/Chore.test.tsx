@@ -15,7 +15,7 @@ import { SAM as SAM_ID, week } from '../test/week'
 
 configure({ asyncUtilTimeout: 3000 })
 
-const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const SAM = { id: SAM_ID, email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 const portion = (index: number) => `00000000-0000-4000-8000-0000000000c${index}`
 const SLOW = 15_000
 
@@ -220,6 +220,26 @@ describe('la chose à faire', () => {
     expect(bubbleButtons()).toEqual(['Annuler le jet'])
     expect(document.activeElement).toBe(bubble())
     expect(fridgeTile()).toBe('Frigo : 18 parts, 2 plats')
+  })
+
+  it('la part d’un repas de Léa, que l’API sert aussi à Sam : la question nomme Léa, elle ne demande pas à Sam s’il l’a mangée', async () => {
+    const LEA_ID = '00000000-0000-4000-8000-0000000000a2'
+    server.use(
+      http.get(`${API}/household`, () =>
+        HttpResponse.json({
+          id: 'f1',
+          name: 'Foyer de Sam et Léa',
+          members: [
+            { id: SAM_ID, first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 },
+            { id: LEA_ID, first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 },
+          ],
+        }),
+      ),
+    )
+    const leas: Chore = { ...ASK_EATEN, person_id: LEA_ID }
+    await opens([{ chore: leas, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }, ...ANSWERED], { reduced: true })
+    await says('Léa l’a mangée mercredi soir ? Sa part de lasagnes est à jeter.')
+    expect(bubbleButtons()).toEqual(['Oui', 'Non'])
   })
 
   it('« Tu l’as mangée ? » : « Oui » ouvre le rattrapage de ce repas sur l’accueil, sans rien écrire', async () => {
