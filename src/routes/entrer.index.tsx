@@ -1,7 +1,7 @@
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { moiDeLaSession } from '../etats/session-vue'
+import { ecouteLesOuvertures, moiDeLaSession } from '../etats/session-vue'
 import { Porte } from '../entrer/Porte'
 import { navigation } from '../textes/navigation'
 
@@ -21,10 +21,13 @@ function PorteDeLaRoute() {
   const { retour, raison } = Route.useSearch()
   const { capacite } = Route.useRouteContext()
   const naviguer = useNavigate()
+  const routeur = useRouter()
   // La raison ne vit pas dans l'adresse : elle est dite une fois, puis retirée (un rechargement, un lien copié ne la rejouent pas). Gardée ici, elle reste à l'écran.
   const [raisonDite] = useState(raison)
   useEffect(() => {
     if (raison !== undefined) void naviguer({ to: '/entrer', search: { retour }, replace: true })
   }, [raison, retour, naviguer])
+  // Entré dans un autre onglet (ils partagent le cookie) : la porte repasse par `beforeLoad`, qui relit `moi` et mène où l'on allait.
+  useEffect(() => ecouteLesOuvertures(() => void routeur.invalidate()), [routeur])
   return <Porte retour={retour} raison={raisonDite} capacite={capacite} />
 }

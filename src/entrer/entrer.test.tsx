@@ -12,6 +12,7 @@ import { entrer } from '../textes/entrer'
 import { legal } from '../textes/legal'
 import { legalLinks } from '../textes/legal-links'
 import { navigation } from '../textes/navigation'
+import { session } from '../textes/session'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
 import { navigateurAvecCles, navigateurRefuse, OPTIONS_DE_CONNEXION, OPTIONS_DE_CREATION, PREUVE, PREUVE_ENVOYEE } from '../test/navigateur-cles'
@@ -888,6 +889,45 @@ describe('la porte, une session vue sur cet appareil', () => {
     expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
     expect(routeur.state.location.search).toEqual({ retour: '/budget' })
     expect(lectures).toBe(1)
+  })
+})
+
+describe('la porte, une session ouverte dans un autre onglet', () => {
+  afterEach(() => oublieLaSession())
+
+  /** Ce que voit cet onglet quand un autre onglet de l'appareil écrit (ou efface) le drapeau de la session : l'évènement `storage`. */
+  const autreOngletEcrit = (cle: string, valeur: string | null) => {
+    if (valeur === null) localStorage.removeItem(cle)
+    else localStorage.setItem(cle, valeur)
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: cle, newValue: valeur, storageArea: localStorage }))
+    })
+  }
+
+  it('la porte, restée sur « Cet appareil a été déconnecté », la suit : elle relit `moi` et mène à l’adresse demandée', async () => {
+    serveur.use(
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+      http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())),
+    )
+    const { routeur, history } = monte('/entrer?retour=%2Fbudget&raison=fermee')
+    expect(await screen.findByText(session.fermee)).toBeInTheDocument()
+
+    autreOngletEcrit('popote:session-vue', '1')
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    expect(history.length).toBe(1)
+  })
+
+  it('une session finie ailleurs, ou une autre clé du stockage : la porte reste, sans relire `moi`', async () => {
+    let lectures = 0
+    serveur.use(http.get(`${API}/me`, () => ((lectures += 1), HttpResponse.json(MOI))))
+    const { routeur } = monte('/entrer')
+    expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
+
+    autreOngletEcrit('popote:session-vue', null)
+    autreOngletEcrit('popote:autre-chose', '1')
+    await act(() => new Promise((fin) => setTimeout(fin, 50)))
+    expect(routeur.state.location.pathname).toBe('/entrer')
+    expect(lectures).toBe(0)
   })
 })
 

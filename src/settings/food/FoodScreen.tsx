@@ -189,8 +189,17 @@ function AllergiesCard({ me }: { me: MemberFood }) {
   }
   const failure = save.error ?? withdraw.error
 
+  // Chaque étape se pose à la place de la précédente : le second clic d'une double tape (`detail` 2 et plus) cocherait l'allergène ou
+  // répondrait à la question qui vient d'apparaître. Il ne va à aucun bouton de la carte ; le clavier (`detail` 0) et un appui simple, si.
   return (
-    <section ref={card} aria-labelledby={headingId} className={CARD}>
+    <section
+      ref={card}
+      aria-labelledby={headingId}
+      className={CARD}
+      onClickCapture={(event) => {
+        if (event.detail > 1) event.stopPropagation()
+      }}
+    >
       <h2 id={headingId} className="titre text-titre-s">
         {textes.allergies.title}
       </h2>
