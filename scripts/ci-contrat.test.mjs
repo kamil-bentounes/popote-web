@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { condition } from './actions-expressions.mjs'
 
 const lis = (nom) => readFileSync(new URL(`../.github/workflows/${nom}`, import.meta.url), 'utf8')
 const ci = lis('ci.yml')
@@ -54,9 +55,11 @@ describe('la CI légère d’un brouillon', () => {
     expect(ci).toMatch(/^ {2}pull_request:\n(?: {4}#.*\n)* {4}types: \[opened, synchronize, reopened, ready_for_review\]$/m)
   })
 
-  it('joue « front » et « secrets », les contrôles requis, sur un brouillon', () => {
-    expect(conditionDuJob(job('front'))).toBeUndefined()
-    expect(conditionDuJob(job('secrets'))).toBeUndefined()
+  // En dépôt privé, un brouillon s'allège encore (scripts/private-mode.test.mjs) ; en public, il joue les deux.
+  it('joue « front » et « secrets », les contrôles requis, sur un brouillon public', () => {
+    const brouillonPublic = { github: { event_name: 'pull_request', event: { repository: { private: false }, pull_request: { draft: true } } } }
+    expect(condition(conditionDuJob(job('front')), brouillonPublic)).toBe(true)
+    expect(condition(conditionDuJob(job('secrets')), brouillonPublic)).toBe(true)
   })
 
   it.each(['banc', 'contrat-amont', 'resultat'])('saute « %s » sur un brouillon', (nom) => {
@@ -132,7 +135,7 @@ function scriptDeLEtape(texte, nom) {
 
 describe('le workflow deploie-prod.yml', () => {
   it('ne part qu’à la main : jamais sur un envoi, une demande de fusion ni un horaire', () => {
-    expect(prod).toMatch(/^on:\n {2}workflow_dispatch:\n(?! )/m)
+    expect(prod).toMatch(/^on:\n {2}workflow_dispatch:\n(?: {4}.*\n)*(?! )/m)
     expect(prod).not.toMatch(/^ {2}(push|pull_request|pull_request_target|schedule|workflow_run):/m)
   })
 

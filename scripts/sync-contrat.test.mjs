@@ -266,6 +266,44 @@ describe('verifie', () => {
   })
 })
 
+// Dépôt privé : `popote-api` ne se lit plus sans jeton. Le jeton de lecture passe par l'API (le SHA de main, la comparaison
+// et le contrat), jamais par raw.githubusercontent.com ni par git.
+describe('avec le jeton de lecture de popote-api', () => {
+  const CONTENTS = (sha) => `https://api.github.com/repos/kamil-bentounes/popote-api/contents/openapi.json?ref=${sha}`
+  const MAIN = 'https://api.github.com/repos/kamil-bentounes/popote-api/commits/main'
+  const readOptions = (fetch) => ({ racine, fetch, pauseMs: 0, readToken: 'jeton-de-lecture' })
+  const headersOf = (inits, index) => inits[index]?.headers ?? {}
+
+  it('résout « main » puis copie le contrat par l’API, avec le jeton de lecture', async () => {
+    const { fetch, appels, inits } = faussePile({ [MAIN]: { corps: SHA }, [CONTENTS(SHA)]: { corps: CONTRAT } })
+    await synchronise('main', readOptions(fetch))
+    expect(appels).toEqual([MAIN, CONTENTS(SHA)])
+    expect(headersOf(inits, 0)).toMatchObject({ Accept: 'application/vnd.github.sha', Authorization: 'Bearer jeton-de-lecture' })
+    expect(headersOf(inits, 1)).toMatchObject({ Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer jeton-de-lecture' })
+    expect(lis('contrat/openapi.json')).toBe(CONTRAT)
+    expect(lis('contrat/AMONT')).toBe(`${SHA}\n`)
+  })
+
+  it('refuse une tête de main qui n’est pas un SHA', async () => {
+    const { fetch } = faussePile({ [MAIN]: { corps: 'pas-un-sha' } })
+    await expect(synchronise('main', readOptions(fetch))).rejects.toThrow(/SHA/)
+  })
+
+  it('refuse une tête de main introuvable en le disant', async () => {
+    const { fetch } = faussePile({ [MAIN]: { statut: 404, corps: '' } })
+    await expect(synchronise('main', readOptions(fetch))).rejects.toThrow(/main.*404/)
+  })
+
+  it('vérifie avec le jeton de lecture, jamais avec celui du run', async () => {
+    writeFileSync(join(racine, 'contrat/openapi.json'), CONTRAT)
+    writeFileSync(join(racine, 'contrat/AMONT'), `${SHA}\n`)
+    const { fetch, appels, inits } = faussePile({ [COMPARE(SHA)]: ancetre('ahead'), [CONTENTS(SHA)]: { corps: CONTRAT } })
+    expect(await verifie({ ...readOptions(fetch), token: 'jeton-du-run' })).toEqual({ ok: true })
+    expect(appels.map((url) => new URL(url).hostname)).toEqual(['api.github.com', 'api.github.com'])
+    expect(inits.map((init) => init.headers.Authorization)).toEqual(['Bearer jeton-de-lecture', 'Bearer jeton-de-lecture'])
+  })
+})
+
 describe('normalise', () => {
   it('rend LF et un seul saut de ligne final', () => {
     expect(normalise('a\r\nb')).toBe('a\nb\n')
