@@ -2,6 +2,7 @@ import type { CompletionMode, ShoppingLine } from '../api/ressources/shopping'
 import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 
 interface FinishSheetProps {
   /** Ce qui reste à prendre pour les sessions : au moins une ligne. */
@@ -14,6 +15,7 @@ interface FinishSheetProps {
 
 /** « Il en reste 3. On en fait quoi ? » (§ 9.5) : les articles qui restent sont déjà là, attendront, ou quittent la liste. */
 export function FinishSheet({ left, open, onClose, afterClose, onChoose }: FinishSheetProps) {
+  useBackCloses('finishShopping', open, onClose)
   const choose = (mode: CompletionMode) => () => {
     onClose()
     onChoose(mode)

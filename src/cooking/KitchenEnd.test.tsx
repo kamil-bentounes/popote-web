@@ -7,6 +7,7 @@ import type { CookingBubble } from '../api/ressources/cooking'
 import type { PantryCard } from '../api/ressources/cooking-end'
 import type { Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { bubble, bubbleText, plain } from '../test/home'
 import { fakeDressing, recipe } from '../test/dressing'
@@ -249,6 +250,20 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     ],
     pantry: NO_PANTRY,
   }
+
+  it('le retour arrière du navigateur ferme « … », puis la feuille qu’il ouvre, et laisse en cuisine', async () => {
+    const { user, routeur } = open({ screens: { me: kitchen({ current: card('c1') }) }, stopPreview: () => questions })
+    await gesture('Émince 3 oignons.')
+    await expectBackCloses(routeur, async () => {
+      await user.click(more())
+      return screen.findByRole('dialog', { name: 'En cuisine' })
+    })
+    await expectBackCloses(routeur, async () => {
+      await fromMore(user, 'Arrêter la session')
+      return screen.findByRole('dialog', { name: 'Arrêter la session' })
+    })
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+  })
 
   it('demande chaque recette pas finie, puis arrête : les cuites vont au rangement, les autres non', async () => {
     const { api, cooking, routeur, user } = open({

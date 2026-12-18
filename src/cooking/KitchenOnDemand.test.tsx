@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { KITCHEN_POLL_MS, type KitchenTimer } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { card, CURRY, fakeKitchen, kitchen } from '../test/kitchen'
 
@@ -60,6 +61,17 @@ async function startTimer(user: ReturnType<typeof open>['user'], minutes: string
 }
 
 describe('un minuteur à la demande (§ 11.3)', () => {
+  it('le retour arrière du navigateur ferme « Un minuteur » et laisse en cuisine', async () => {
+    const { user, routeur } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+    await expectBackCloses(routeur, async () => {
+      await user.click(more())
+      await user.click(await screen.findByRole('button', { name: 'Un minuteur' }))
+      return screen.findByRole('dialog', { name: 'Un minuteur' })
+    })
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+  })
+
   it('se lance depuis « … » : l’API le reçoit avec l’identifiant tiré par l’écran, il rejoint « Pendant ce temps », la bulle le dit', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ current: card('c1') }) },

@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { variantesBrique, type PlaceDeBrique } from '../ui/mouvement'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { recipeColor } from './recipeColor'
 
@@ -44,6 +45,7 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
   // L'étape montrée reste là pendant que sa feuille redescend.
   const [shown, setShown] = useState<NumberedStep | null>(null)
   const [open, setOpen] = useState(false)
+  useBackCloses('timeline', open, () => setOpen(false))
   const show = (step: TimelineStep, number: number) => {
     setShown({ step, number })
     setOpen(true)

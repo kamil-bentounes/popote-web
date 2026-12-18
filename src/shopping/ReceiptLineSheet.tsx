@@ -4,6 +4,7 @@ import { receipt as texts } from '../textes/receipt'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 
 /** Les 80 caractères d'un libellé, que l'API compte après avoir resserré ses espaces. */
@@ -38,6 +39,7 @@ interface ReceiptLineSheetProps {
 
 /** Corriger une ligne lue (§ 13) : ce qui est écrit et son prix ; ou la retirer, si ce n'est pas un achat. */
 export function ReceiptLineSheet({ line, open, onClose, onChange, onRemove, afterClose }: ReceiptLineSheetProps) {
+  useBackCloses('receiptLine', open, onClose)
   // Chaque ouverture repart de la ligne telle qu'elle est lue.
   const [opening, setOpening] = useState(0)
   return (

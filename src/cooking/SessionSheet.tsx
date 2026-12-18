@@ -6,6 +6,7 @@ import { cooking as texts } from '../textes/cooking'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useCancellation, useDayChange } from './useSessionWrites'
 
 type View = 'actions' | 'cancel' | 'day'
@@ -25,6 +26,7 @@ interface SessionSheetProps {
  * pose le focus sur son premier geste : le bouton touché vient de disparaître.
  */
 export function SessionSheet({ session, name, open, close, afterCancel }: SessionSheetProps) {
+  useBackCloses('session', open, close)
   const [view, setView] = useState<View>('actions')
   const [cancelled, setCancelled] = useState(false)
   const reset = () => setView('actions')

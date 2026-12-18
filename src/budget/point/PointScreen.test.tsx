@@ -239,6 +239,11 @@ describe('le point du mois', () => {
     await verifieAxe(container)
   })
 
+  it('un « Le reprendre » jamais fait : la ligne du coussin dit ce qu’elle en compte (verif-monde-budget, l.740)', async () => {
+    await opens({ point: review({ cushion: euros(153_706), untaken_to_cushion: euros(153_500) }) })
+    expect(textOf('Dans le coussin : 1 537,06 €, dont 1 535 € du reste pas repris')).toBeTruthy()
+  })
+
   it('« C’est noté » valide le point avec sa version et une clé ; la question du reste que l’API ouvre alors a trois réponses', async () => {
     const { api, user } = await opens({ born: question() })
     await user.click(bottom())
