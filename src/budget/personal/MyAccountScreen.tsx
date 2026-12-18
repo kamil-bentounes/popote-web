@@ -13,12 +13,13 @@ import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
+import { toneAmong, type MemberTone } from '../../ui/memberTone'
 import { useWideScreen } from '../../ui/useWideScreen'
 import { formatAmount, formatSignedAmount } from '../amount'
 import { BudgetColumn } from '../BudgetColumn'
 import { formatOperationDay } from '../calendar'
 import { SignedAmount } from '../operations/OperationRow'
-import { CorrectHint, HolderAvatar, OperationLabel, OperationsTable } from '../operations/OperationsTable'
+import { CorrectHint, HolderAvatar, OperationLabel, OperationsTable, type Holder } from '../operations/OperationsTable'
 import { nameOf } from '../phrases'
 import { PostRow } from '../Posts'
 import { StrongPhrase } from '../StrongPhrase'
@@ -47,6 +48,7 @@ export function MyAccountScreen() {
   const seat = selected && setup?.places.find((place) => place.is_me === (selected === 'mine'))
   const partner = setup?.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
   const phrase = seat ? (selected === 'mine' ? texts.bubble : texts.partnerBubble(partner)) : null
+  const month = seat && <Month key={seat.id} seatId={seat.id} tone={toneAmong(seat.color_slot, setup?.places.map((place) => place.color_slot) ?? [])} wide={wide} />
   return (
     <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
@@ -65,14 +67,14 @@ export function MyAccountScreen() {
           </Bubble>
         </div>
         <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">
-          {selected && seat ? (
+          {selected && month ? (
             // Un seul compte branché : le titre dit déjà à qui il est, un onglet seul aurait l'air d'un bouton qui ne fait rien.
             owners.length > 1 ? (
               <OwnerTabs owners={owners} selected={selected} partner={partner} onSelect={setChosen}>
-                <Month key={seat.id} seatId={seat.id} wide={wide} />
+                {month}
               </OwnerTabs>
             ) : (
-              <Month key={seat.id} seatId={seat.id} wide={wide} />
+              month
             )
           ) : (
             <div aria-hidden="true" className="squelette h-48" />
@@ -142,15 +144,15 @@ function OwnerTabs({ owners, selected, partner, onSelect, children }: OwnerTabsP
 
 /**
  * Le mois perso d'une place : par thème, les charges fixes attendues, « Pas prévu », puis les dernières opérations, en tableau sur PC
- * (§ 14).
+ * (§ 14). `tone` : la couleur de membre de la place, celle de l'avatar chez l'autre.
  */
-function Month({ seatId, wide }: { seatId: string; wide: boolean }) {
+function Month({ seatId, tone, wide }: { seatId: string; tone: MemberTone; wide: boolean }) {
   const { data: overview } = usePersonalOverview(seatId)
   const hintId = useId()
   const { data: catalog } = useCatalog()
   if (overview === undefined || catalog === undefined) return <div aria-hidden="true" className="squelette h-48" />
   // L'avatar du titulaire ne se pose que chez l'autre : sur mon propre compte, il ne dirait rien.
-  const holder = overview.owner.is_me ? null : (overview.owner.first_name ?? budget.partnerWithoutName)
+  const holder = overview.owner.is_me ? null : { name: overview.owner.first_name ?? budget.partnerWithoutName, tone }
   // Mes opérations se rangent dans « À ranger » : chaque étiquette y mène ; celles de l'autre se lisent seulement.
   const hint = overview.owner.is_me ? hintId : undefined
   return (
@@ -234,7 +236,7 @@ function OperationLine({
 }: {
   operation: PersonalOperation
   month: string
-  holder: string | null
+  holder: Holder | null
   hint: string | undefined
 }) {
   return (

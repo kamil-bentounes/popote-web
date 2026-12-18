@@ -10,10 +10,10 @@ import type { BudgetState } from '../../api/ressources/budget'
 import type { PersonalOperation, PersonalOverview } from '../../api/ressources/budget-personal'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
-import { budgetState, catalog, euros, LEA_SEAT, SAM_SEAT, setupDraft } from '../../test/budget'
+import { budgetState, catalog, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
 import { API, plain, SAM } from '../../test/budget-setup'
 import { todayState } from '../../test/today'
-import { DESKTOP, setViewport } from '../../test/viewport'
+import { DESKTOP, PHONE, setViewport } from '../../test/viewport'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const PHARMACY = '00000000-0000-4000-8000-0000000000d1'
@@ -236,6 +236,19 @@ describe('« Mon compte »', () => {
     expect(within(screen.getByRole('region', { name: 'Les dernières opérations' })).getAllByRole('img', { name: 'compte de Léa' })).toHaveLength(3)
     expect(within(panel()).queryAllByRole('button')).toEqual([])
     expect(asked).toEqual([SAM_SEAT, LEA_SEAT])
+  })
+
+  it.each([
+    ['au téléphone', PHONE, () => screen.getByRole('region', { name: 'Les dernières opérations' })],
+    ['sur PC', DESKTOP, () => screen.getByRole('table', { name: 'Les dernières opérations' })],
+  ])('l’avatar de Léa porte sa couleur de membre, %s', async (_, viewport, section) => {
+    setViewport(viewport)
+    serveur.use(http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft({ state: 'posed', places: [seat({ color_slot: 2 }), partnerSeat({ color_slot: 4 })] }))))
+    const user = userEvent.setup()
+    await shows(connected(true, true))
+    await user.click(screen.getByRole('tab', { name: 'Léa' }))
+    await waitFor(() => expect(within(section()).getAllByRole('img', { name: 'compte de Léa' })).toHaveLength(3))
+    for (const avatar of within(section()).getAllByRole('img', { name: 'compte de Léa' })) expect(avatar).toHaveClass('avatar--rose')
   })
 
   it('passe d’un onglet à l’autre au clavier, comme des onglets', async () => {

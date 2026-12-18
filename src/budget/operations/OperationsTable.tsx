@@ -7,18 +7,25 @@ import { Avatar } from '../../ui/Avatar'
 import { Badge } from '../../ui/Badge'
 import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
+import type { MemberTone } from '../../ui/memberTone'
 import { Table, type TableColumn } from '../../ui/Table'
 import { formatOperationDay } from '../calendar'
 import { labelText } from './labels'
 import { SignedAmount } from './OperationRow'
 
+/** Le titulaire d'un compte perso qui n'est pas le mien : son prénom, et sa couleur de membre, celle qu'il a partout ailleurs. */
+export interface Holder {
+  name: string
+  tone: MemberTone
+}
+
 /** L'avatar du titulaire d'un compte perso, tel qu'il ouvre chacune de ses lignes. */
-export function HolderAvatar({ holder }: { holder: string }) {
+export function HolderAvatar({ holder }: { holder: Holder }) {
   return (
     <Avatar
-      name={budgetPersonal.accountOf(holder)}
-      letter={holder.charAt(0).toUpperCase()}
-      tone="menthe"
+      name={budgetPersonal.accountOf(holder.name)}
+      letter={holder.name.charAt(0).toUpperCase()}
+      tone={holder.tone}
       className="size-7 shrink-0 rounded-[10px] text-note shadow-none"
     />
   )
@@ -38,11 +45,11 @@ export function CorrectHint({ id }: { id: string }) {
  * dire » sur le compte de Léa (`holder`), que je ne range pas. Avec `hint` (l'identifiant d'un `CorrectHint`), elle mène à son
  * opération dans « À ranger », ses choix ouverts, pour la corriger (§ 8).
  */
-export function OperationLabel({ operation, hint, holder = null }: { operation: Operation; hint?: string; holder?: string | null }) {
+export function OperationLabel({ operation, hint, holder = null }: { operation: Operation; hint?: string; holder?: Holder | null }) {
   const pill = classes('pastille px-2.75 py-1.25 text-note font-extrabold', operation.label === null ? 'bg-tomate-pale' : 'bg-papier')
   const content = (
     <>
-      {operation.label !== null ? labelText(operation.label) : holder === null ? texts.label.unknown : texts.label.unknownFor(holder)}
+      {operation.label !== null ? labelText(operation.label) : holder === null ? texts.label.unknown : texts.label.unknownFor(holder.name)}
       {operation.status === 'validated' && (
         <>
           <Coche className="ml-1 size-4" />
@@ -75,7 +82,7 @@ export function OperationLabel({ operation, hint, holder = null }: { operation: 
   )
 }
 
-const columnsWith = (hint: string | undefined, holder: string | null, month: string): readonly TableColumn<Operation>[] => [
+const columnsWith = (hint: string | undefined, holder: Holder | null, month: string): readonly TableColumn<Operation>[] => [
   { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month, month), className: 'whitespace-nowrap texte-doux' },
   { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'wrap-anywhere text-pastille font-extrabold tracking-wide' },
   { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} hint={hint} holder={holder} /> },
@@ -101,7 +108,7 @@ export function OperationsTable({
   operations: readonly Operation[]
   /** Le mois du budget : une opération d'un autre mois dit le sien. */
   month: string
-  holder?: string | null
+  holder?: Holder | null
   correctable?: boolean
 }) {
   const hintId = useId()

@@ -16,7 +16,6 @@ import {
   type OperationList,
 } from '../../api/ressources/budget-operations'
 import { useEnLigne } from '../../etats/reseau'
-import { budget as budgetTexts } from '../../textes/budget'
 import { operations as texts } from '../../textes/budget-operations'
 import { labelAfterIn, sameLabel } from './labels'
 
@@ -95,13 +94,10 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
     onWritten(before, change, write)
   }
 
-  // Le joint se range à deux : l'autre l'a rangée ; mon compte perso, moi seul, d'un autre appareil.
-  const takenBy = ({ scope }: Operation, label: Label) => {
-    const named = labelAfterIn(label)
-    if (scope === 'personal') return texts.write.takenByMe(named)
-    const partner = queryClient.getQueryData(budgetOptions.queryKey)?.partner.first_name
-    return texts.write.takenBy(partner ?? budgetTexts.partnerWithoutName, named)
-  }
+  // Mon compte perso, moi seul l'ai rangé, d'un autre appareil. Le joint, l'autre ou moi d'un autre onglet : l'API ne dit pas qui,
+  // et nommer l'autre serait faux quand c'était moi.
+  const takenBy = ({ scope }: Operation, label: Label) =>
+    scope === 'personal' ? texts.write.takenByMe(labelAfterIn(label)) : texts.write.taken(labelAfterIn(label))
 
   const check = async (write: LabelWrite, before: Operation | undefined) => {
     fail({ status: 'checking', write })

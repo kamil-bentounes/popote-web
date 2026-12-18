@@ -69,7 +69,7 @@ function ruleOf(label: Label): string {
   }
 }
 
-/** L'étiquette dans « Léa vient de la ranger en … » : un poste ou une charge par son nom, les autres entre guillemets. */
+/** L'étiquette dans « Elle vient d'être rangée en … » : un poste ou une charge par son nom, les autres entre guillemets. */
 export const labelAfterIn = (label: Label): string =>
   label.kind === 'post' || label.kind === 'fixed' ? labelText(label) : texts.labelAfterIn(labelText(label))
 
@@ -79,12 +79,12 @@ export const toSay = (list: OperationList): number => [...list.household, ...lis
 
 /**
  * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon », ou la question de la première opération qu'elle ne devine pas),
- * la question de l'opération qu'on touche, la règle qu'elle retient d'une correction, que tout a son étiquette, la charge « à moi »
- * qu'elle vient d'ajouter ou l'avance qu'elle vient de noter.
+ * la question de l'opération qu'on touche ou dont on arrive, la règle qu'elle retient d'une correction, que tout a son étiquette, la
+ * charge « à moi » qu'elle vient d'ajouter ou l'avance qu'elle vient de noter.
  */
 export type Said =
   | { kind: 'look' }
-  | { kind: 'question'; operation: Operation }
+  | { kind: 'question'; operationId: string }
   | { kind: 'understood'; pattern: string; label: Label }
   | { kind: 'ready' }
   | { kind: 'added'; name: string }
@@ -94,6 +94,10 @@ export type Said =
 export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
   rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
+/** Une charge avancée qui passe aussi sur le joint ne se demande pas « pour quoi » : sa question est « Payée deux fois ? » (§ 9). */
+const questionAbout = ({ bank_label: bankLabel, question }: Operation): Phrase =>
+  question === 'double_payment' ? texts.bubble.paidTwice(bankLabel) : texts.bubble.question(bankLabel)
+
 /**
  * « Regarde si j'ai bon » ne vaut que s'il reste une étiquette devinée à vérifier ; sinon Popote demande la première opération qu'elle
  * ne devine pas et que je peux dire (du joint, ou de mon compte perso).
@@ -102,7 +106,7 @@ function nextPhrase(list: OperationList): Phrase {
   const all = [...list.household, ...list.personal]
   const toCheck = all.some((operation) => operation.label !== null && !operation.chosen)
   const unguessed = all.find((operation) => operation.label === null && (operation.scope === 'household' || operation.owner?.is_me === true))
-  return toCheck || unguessed === undefined ? texts.bubble.look : texts.bubble.question(unguessed.bank_label)
+  return toCheck || unguessed === undefined ? texts.bubble.look : questionAbout(unguessed)
 }
 
 export function bubblePhrase(list: OperationList, said: Said, jointConnected: boolean): Phrase {
@@ -114,8 +118,8 @@ export function bubblePhrase(list: OperationList, said: Said, jointConnected: bo
       return nextPhrase(list)
     case 'question': {
       // L'autre a pu la ranger entre-temps (un 412 relit la liste) : la bulle ne la demande plus.
-      const asked = [...list.household, ...list.personal].find((operation) => operation.id === said.operation.id)
-      return asked?.label === null ? texts.bubble.question(asked.bank_label) : nextPhrase(list)
+      const asked = [...list.household, ...list.personal].find((operation) => operation.id === said.operationId)
+      return asked?.label === null ? questionAbout(asked) : nextPhrase(list)
     }
     case 'understood':
       return texts.bubble.understood(said.pattern, ruleOf(said.label))
