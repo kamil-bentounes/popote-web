@@ -157,7 +157,8 @@ export const today = {
     moment: (meal: Meal) => moment[meal],
     tomorrow: (meal: Meal) => `demain ${meal === 'lunch' ? 'midi' : 'soir'}`,
     weekday: (weekday: string, meal: Meal) => `${weekday} ${meal === 'lunch' ? 'midi' : 'soir'}`,
-    discarded: { strong: 'Merci\u202f!', after: ' Frigo propre.' } satisfies Phrase,
+    /** `toDiscard` : les parts encore à jeter, que la tuile Frigo dit juste dessous ; tant qu'il en reste, le frigo n'est pas propre. */
+    discarded: (toDiscard: number): Phrase => (toDiscard > 0 ? { strong: 'Merci\u202f!' } : { strong: 'Merci\u202f!', after: ' Frigo propre.' }),
     takenOut: (count: number, when: string): Phrase => ({
       strong: `${capitalized(portions(count))} ${single(count) ? 'sortie' : 'sorties'}\u202f!`,
       after: ` ${single(count) ? 'Prête' : 'Prêtes'} pour ${when}.`,

@@ -346,6 +346,19 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
     expect(new Set(posts.map(({ key }) => key)).size).toBe(2)
   })
 
+  it('« Jeté » quand une autre part reste à jeter : « Merci ! » seul, le frigo n’est pas encore propre', async () => {
+    const leftToDiscard = { chore: null, worlds: { fridge: { state: 'to_discard', portions: 21, dishes: 3, to_take_out: 0, to_discard: 1, single_dish: null } }, outcome: 'done' }
+    fridgeApi(DISCARD, {
+      resolve: () => HttpResponse.json({ resolved: 1, skipped: 0, resolution_id: 'r1', undo_until: '2026-11-15T19:00:30Z', patch: leftToDiscard }),
+    })
+    await opens()
+
+    await press('Jeté')
+
+    await says('Merci !')
+    expect(screen.getByRole('button', { name: 'Annuler le jet' })).toHaveTextContent('Annuler')
+  })
+
   it('« Annuler » reste offert 6 secondes, pas plus ; la bulle revient ensuite à ce que dit le frigo', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
