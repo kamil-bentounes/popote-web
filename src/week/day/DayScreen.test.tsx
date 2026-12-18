@@ -1203,6 +1203,8 @@ describe('Ce que le jour offre encore', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
     const more = await within(sheet).findByRole('button', { name: texts.eatMore.more('gratin') })
     expect(within(sheet).queryByRole('button', { name: texts.eatMore.more('curry') })).toBeNull()
+    await waitFor(() => expect(more).not.toHaveAttribute('aria-disabled'))
+    expect(plain(within(sheet).getByRole('group', { name: 'gratin' }).textContent)).toBe('gratin encore 4 jours, 1 part − 0 +')
     await user.click(more)
     await waitFor(() => expect(more).toHaveAttribute('aria-disabled', 'true'))
     await tap(user, sheet, texts.eatMore.done)
@@ -1212,6 +1214,30 @@ describe('Ce que le jour offre encore', () => {
     expect(entries).toEqual([
       { id: expect.any(String), day: YESTERDAY, meal: 'dinner', items: [{ type: 'chosen_portion', portion_id: GRATIN_PART, portion_version: 1, expired_ok: false }] },
     ])
+  })
+
+  it('« + Manger autre chose en plus » sur le repas d’hier ne propose pas un plat dont seule une part à jeter est d’avant lui', async () => {
+    dayApi()
+    eatMoreApi({
+      dishes: [dish('dahl', { dish_id: CURRY, portions: 2, to_discard: 1, cooked_on: day(-5) })],
+      details: [
+        dishDetail('dahl', {
+          dish: { dish_id: CURRY, cooked_on: day(-5) },
+          portions: [
+            dishPortion({ cooked_on: day(-5), state: 'to_discard', allowed: { ...dishPortion().allowed, eat: false } }),
+            dishPortion({ cooked_on: day(0) }),
+            dishPortion({ cooked_on: day(0) }),
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.eatMore.open }))
+    const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
+
+    expect(await within(sheet).findByText(texts.eatMore.allCookedAfter)).toBeVisible()
+    expect(within(sheet).queryByRole('group', { name: 'dahl' })).toBeNull()
   })
 
   it('« + Manger autre chose en plus » sur le repas d’hier, quand tout le frigo a été cuit après, le dit', async () => {

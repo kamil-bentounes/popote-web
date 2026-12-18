@@ -42,6 +42,8 @@ export interface ShelfDish {
   key: string
   place: Place
   dish: FridgeDish
+  /** Les parts que l'étagère annonce : celles de la carte, ou, sur un repas passé, celles qu'on peut prendre. */
+  portions: number
   count: number
   max: number
   loading: boolean
@@ -120,9 +122,13 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   )
   const onShelves = stocked.filter(({ dish }) => !cookedAfter(dish.cooked_on))
   const wanted = [...new Set(onShelves.filter(({ key }) => (counts.get(key) ?? 0) > 0).map(({ dish }) => dish.dish_id))]
-  const details = useQueries({ queries: wanted.map((dishId) => dishOptions(dishId)) })
+  // Sur un repas passé, la carte ne dit que le jour de la plus ancienne part du plat, même à jeter : ses parts se lisent d'emblée,
+  // et l'étagère ne montre que celles qu'on peut prendre.
+  const past = target.day < target.today
+  const read = past ? [...new Set(onShelves.map(({ dish }) => dish.dish_id))] : wanted
+  const details = useQueries({ queries: read.map((dishId) => dishOptions(dishId)) })
   const selections = useQueries({
-    queries: wanted.map((dishId, index) => {
+    queries: read.map((dishId, index) => {
       const portions = details[index]?.data?.portions.length ?? 1
       return { ...selectionOptions(dishId, 'eat', Math.min(SELECTION_MAX, Math.max(1, portions))), enabled: details[index]?.data !== undefined }
     }),
@@ -130,7 +136,7 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
 
   const thisMeal = ({ planned_on: planned }: DishPortion) => planned?.day === target.day && planned.meal === target.meal && planned.person_id === target.me
   const partsOf = (dishId: string, place: Place): Chosen[] | undefined => {
-    const index = wanted.indexOf(dishId)
+    const index = read.indexOf(dishId)
     const detail = details[index]?.data
     const selection = selections[index]?.data
     if (detail === undefined || selection === undefined) return undefined
@@ -143,24 +149,26 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     })
   }
 
-  const shelves = onShelves.map(({ place, dish, key }) => {
-    const index = wanted.indexOf(dish.dish_id)
+  const shelves = onShelves.flatMap(({ place, dish, key }) => {
+    const index = read.indexOf(dish.dish_id)
     const detail = details[index]
     const selection = selections[index]
     const parts = partsOf(dish.dish_id, place)
+    if (past && parts?.length === 0) return []
     const max = parts?.length ?? dish.portions
     const unread = detail?.isError === true || selection?.isError === true
     const shelf: ShelfDish = {
       key,
       place,
       dish,
+      portions: past ? max : dish.portions,
       count: Math.min(counts.get(key) ?? 0, max),
       max,
       loading: index >= 0 && parts === undefined && !unread,
       unread,
       retry: () => void (detail?.isError === true ? detail.refetch() : selection?.refetch()),
     }
-    return { shelf, parts: parts?.slice(0, shelf.count) ?? [] }
+    return [{ shelf, parts: parts?.slice(0, shelf.count) ?? [] }]
   })
   const chosen = shelves.flatMap(({ parts }) => parts)
   const counted = shelves.map(({ shelf }) => shelf)
@@ -249,8 +257,8 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   return {
     fridge,
     shelves: counted,
-    /** Le frigo a des parts, toutes cuites après le repas visé. */
-    allCookedAfter: onShelves.length === 0 && stocked.length > 0,
+    /** Le frigo a des parts, mais aucune d'avant le repas visé qu'on puisse y prendre. */
+    allCookedAfter: counted.length === 0 && stocked.length > 0,
     step,
     /** Ce que Popote dit de la dernière écriture : `null`, rien. */
     said,
