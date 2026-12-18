@@ -649,11 +649,15 @@ mardi soir »).
 - **Les parts choisies sont montrées avant de confirmer.** Après « Combien ? », l'écran montre les jetons pris :
   pour « Jeter », les parts à jeter d'abord, puis les plus pressées ; pour les autres gestes, les plus pressées
   **encore bonnes**, les miennes d'abord ; pour « En manger une », les parts **libres** d'abord, puis celles
-  prévues sur un repas, le plus lointain d'abord. On peut toucher un jeton pour en changer. Le geste envoie **les
+  prévues sur un repas, le plus lointain d'abord ; pour « Sortir », les libres, puis celles dont le repas tombe avant
+  qu'elles soient à jeter une fois sorties, le plus proche d'abord (§ 4.6 ; vérification du monde Semaine, tour 6).
+  On peut toucher un jeton pour en changer. Le geste envoie **les
   identifiants et les versions** de ces parts ; si l'une a changé entre-temps (l'autre vient de la manger, de la
   jeter), le serveur refuse tout, rien n'est écrit, et l'écran se met à jour.
 - Toucher un jeton montre cette part seule, avec les mêmes gestes pour elle.
-- Une part prévue sur un repas qu'on jette, congèle ou retire quitte ce repas, et la fiche le dit avant.
+- Une part prévue sur un repas qu'on jette, congèle ou retire quitte ce repas, et la fiche le dit avant. Une part
+  sortie ne quitte que le repas qu'elle ne tiendrait pas (à jeter avant lui) ; la fiche le dit avant, pour chaque
+  part (`take_out_releases_meal`), choisie par le serveur ou touchée.
 - Le lien « Voir la recette » mène à la fiche de la recette (« Cuisiner », § 7.2), pour un plat d'une session.
 
 ## 10. Sortir, jeter, annuler

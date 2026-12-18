@@ -258,8 +258,16 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
       land({ on: 'question' })
     } else send(false)
   }
-  // Un geste qui vide des repas prévus le dit avant : ceux de ses parts, ou ceux que la correction rendrait à jeter ; congeler le demande.
-  const leaving = opening.gesture === 'correct' ? (preview.data ?? []) : opening.gesture === 'eat' || opening.gesture === 'discard' || opening.gesture === 'remove' ? planned : []
+  // Un geste qui vide des repas prévus le dit avant : ceux de ses parts, ceux que la correction rendrait à jeter, ou ceux qu'une part
+  // sortie ne tiendrait pas (le serveur le dit de chaque part) ; congeler le demande.
+  const leaving =
+    opening.gesture === 'correct'
+      ? (preview.data ?? [])
+      : opening.gesture === 'take_out'
+        ? choice.chosenPortions.flatMap(({ planned_on, take_out_releases_meal }) => (take_out_releases_meal && planned_on !== null ? [planned_on] : []))
+        : opening.gesture === 'eat' || opening.gesture === 'discard' || opening.gesture === 'remove'
+          ? planned
+          : []
   const failed =
     choice.selection.isError && choice.chosen === undefined
       ? { text: texts.unread, retry: () => void choice.selection.refetch() }
