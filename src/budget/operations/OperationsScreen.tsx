@@ -124,7 +124,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
         </Bubble>
       </div>
       {/* Sans opération à ranger, rien ne couvre le trait du sol : ce qui suit se pose dessous, courbe des bords comprise. */}
-      <div className={classes('relative z-10 flex flex-col gap-2.75 px-4 pb-6', list && isEmpty(list) ? 'pt-14' : 'pt-3')}>
+      <div className={classes('relative z-10 flex flex-col gap-2.75 px-4 pb-6', list && isEmpty(list) ? 'pt-16' : 'pt-3')}>
         {list === undefined ? (
           <div aria-hidden="true" className="squelette h-64" />
         ) : (
