@@ -32,17 +32,19 @@ export function AdvanceLine({ entry, month, onCancelled }: { entry: AdvanceEntry
     opener.current?.focus()
   }
   const who = entry.payer.is_me ? null : nameOf(entry.payer)
+  const amount = formatAmount(entry.amount.amount_cents)
+  const day = formatOperationDay(entry.incurred_on, null, month)
   return (
     <li className="border-t-[2.5px] border-filet py-2.25 first:border-t-0">
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate text-pastille font-extrabold tracking-wide texte-doux">
           {entry.kind === 'expense' ? texts.cancel.expense : texts.cancel.advance}
         </span>{' '}
-        <span className="titre shrink-0 text-champ font-semibold">{formatAmount(entry.amount.amount_cents)}</span>
+        <span className="titre shrink-0 text-champ font-semibold">{amount}</span>
       </div>{' '}
       <div className="mt-1.25 flex flex-wrap items-center gap-1.5">
         <span className="mr-auto text-pastille texte-doux">
-          {formatOperationDay(entry.incurred_on, null, month)} · {entry.label}, {texts.cancel.byWho(who)}
+          {day} · {entry.label}, {texts.cancel.byWho(who)}
           {entry.state === 'pending_confirmation' && `, ${texts.cancel.toConfirm}`}
         </span>{' '}
         {entry.can_cancel && (
@@ -50,7 +52,7 @@ export function AdvanceLine({ entry, month, onCancelled }: { entry: AdvanceEntry
             ref={opener}
             variant="blanc"
             size="petit"
-            aria-label={texts.cancel.openFor(entry.label)}
+            aria-label={texts.cancel.openFor(entry.label, amount, day)}
             aria-expanded={asking}
             pause={cancel.busy}
             onClick={() => setAsking(!asking)}

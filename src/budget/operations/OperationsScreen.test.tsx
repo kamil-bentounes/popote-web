@@ -1741,7 +1741,7 @@ describe('les avances dans « À ranger » (§ 9)', () => {
     expect(plain(line.textContent)).toBe('Avance 102,40 € mardi 10 · Électricité, Internet, Assurance habitation, payée par toi Annuler')
     await verifieAxe(container)
 
-    const cancel = within(line).getByRole('button', { name: 'Annuler\u202f: Électricité, Internet, Assurance habitation' })
+    const cancel = within(line).getByRole('button', { name: 'Annuler\u202f: Électricité, Internet, Assurance habitation, 102,40\u00a0€, mardi 10' })
     await user.click(cancel)
     expect(plain(within(line).getByText('L’annuler ?').parentElement!.textContent)).toBe(
       'L’annuler ? Le poste et ton prochain virement reviennent comme avant.',
@@ -1769,14 +1769,29 @@ describe('les avances dans « À ranger » (§ 9)', () => {
     await waitFor(() => expect(within(section).queryByText('Avance')).toBeNull())
   })
 
+  it('deux avances du même poste se distinguent au lecteur d’écran par leur montant et leur jour', async () => {
+    await opens({
+      advances: [
+        advance({ id: '00000000-0000-4000-8000-0000000000a4', label: 'Courses', amount: { amount_cents: 3_000, currency: 'EUR' }, incurred_on: '2026-11-12' }),
+        advance({ id: '00000000-0000-4000-8000-0000000000a5', label: 'Courses', amount: { amount_cents: 601, currency: 'EUR' }, incurred_on: '2026-11-11' }),
+      ],
+    })
+    const section = await latest()
+    expect(within(section).getAllByRole('button', { name: /^Annuler/ }).map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Annuler\u202f: Courses, 30\u00a0€, jeudi 12',
+      'Annuler\u202f: Courses, 6,01\u00a0€, mercredi 11',
+    ])
+  })
+
   it('une seconde annulation rend elle aussi le focus au message', async () => {
     const second = advance({ id: '00000000-0000-4000-8000-0000000000a3', kind: 'expense', label: 'Courses' })
     const { user } = await opens({ advances: [advance(), second] })
     const section = await latest()
     for (const label of [advance().label, second.label]) {
-      await user.click(within(section).getByRole('button', { name: `Annuler\u202f: ${label}` }))
+      const cancel = new RegExp(`^Annuler\u202f: ${label},`)
+      await user.click(within(section).getByRole('button', { name: cancel }))
       await user.click(within(section).getByRole('button', { name: 'Oui, l’annuler' }))
-      await waitFor(() => expect(within(section).queryByRole('button', { name: `Annuler\u202f: ${label}` })).toBeNull())
+      await waitFor(() => expect(within(section).queryByRole('button', { name: cancel })).toBeNull())
       await waitFor(() => expect(document.activeElement).toBe(within(section).getByText('C’est annulé.').closest('[tabindex="-1"]')))
     }
   })
