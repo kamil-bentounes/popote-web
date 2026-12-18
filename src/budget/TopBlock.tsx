@@ -13,6 +13,7 @@ import { canRefresh, refreshLine, useRefresh } from './useRefresh'
 type ToFinish = NonNullable<BudgetState['to_finish']>
 
 const partsList = new Intl.ListFormat('fr', { type: 'conjunction' })
+const NAMED_KEPT = 2
 
 /** Le bloc du haut (spec du monde Budget, § 6) : « Pour finir novembre » et ses variantes, tels que l'API les rend. */
 export function TopBlock({ state, block, focusOnArrival = false }: { state: BudgetState; block: ToFinish; focusOnArrival?: boolean }) {
@@ -105,10 +106,17 @@ function noteLine(block: ToFinish, partner: string, month: string): string | nul
   }
 }
 
-/** « 80 € gardés pour « Copropriété » et 60 € à décider » : chaque somme mise de côté, telle que l'API la rend, sans en additionner aucune. */
+/**
+ * « 80 € gardés pour « Copropriété » et 60 € à décider » : chaque somme mise de côté, telle que l'API la rend, sans en additionner
+ * aucune. La spec nomme une ou deux charges gardées ; au-delà, la phrase ne se lirait plus d'un coup d'œil : elles se disent par le
+ * total de l'API.
+ */
 function setAsideParts(state: BudgetState, block: ToFinish): string | null {
+  const kept = block.reserved.items.filter((item) => item.amount.amount_cents > 0)
   const parts = [
-    ...block.reserved.items.filter((item) => item.amount.amount_cents > 0).map((item) => texts.top.keptFor(formatAmount(item.amount.amount_cents), item.label)),
+    ...(kept.length > NAMED_KEPT
+      ? [texts.top.keptForCharges(formatAmount(block.reserved.total.amount_cents), kept.length)]
+      : kept.map((item) => texts.top.keptFor(formatAmount(item.amount.amount_cents), item.label))),
     ...(block.cushion.amount_cents > 0 ? [texts.top.cushion(formatAmount(block.cushion.amount_cents))] : []),
     ...setAsideSums(state),
   ]

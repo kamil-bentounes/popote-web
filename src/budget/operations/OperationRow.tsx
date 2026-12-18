@@ -13,7 +13,7 @@ import { formatSignedAmount } from '../amount'
 import { formatOperationDay } from '../calendar'
 import { ChargeSuggestion } from './ChargeSuggestion'
 import { HouseholdAdvanceDraft } from './HouseholdAdvanceDraft'
-import { asksToAdd, fitsDirection, labelText, offersForHousehold, personalQuestionOf, sameLabel, type Said } from './labels'
+import { fitsDirection, labelText, offersForHousehold, personalQuestionOf, sameLabel, type Said } from './labels'
 import { PersonalQuestion } from './PersonalQuestion'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
@@ -31,6 +31,8 @@ interface RowProps {
   onSay?: (said: Said) => void
   /** Arrivée depuis cette opération (l'écran Budget, « Mon compte ») : ses choix s'ouvrent, le focus sur son étiquette. */
   arrived?: boolean
+  /** C'est à elle que Popote demande « Je l'ajoute à tes charges ? » : une seule à la fois sur l'écran (`useSuggestionTurn`). */
+  suggests?: boolean
 }
 
 /**
@@ -38,7 +40,7 @@ interface RowProps {
  * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé pendant que l'écran est
  * ouvert, l'API refuse la correction, et la ligne le dit.
  */
-export function OperationRow({ operation, list, month, writes, celebrated = false, onOpen, onSay, arrived = false }: RowProps) {
+export function OperationRow({ operation, list, month, writes, celebrated = false, onOpen, onSay, arrived = false, suggests = false }: RowProps) {
   const [open, setOpen] = useState(arrived)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
@@ -175,7 +177,7 @@ export function OperationRow({ operation, list, month, writes, celebrated = fals
       {onSay && list === 'to_sort' && !celebrated && question && (
         <PersonalQuestion operation={operation} question={question} labelRef={labelRef} onAdvanced={(advance) => onSay({ kind: 'advanced', advance })} />
       )}
-      {onSay && !celebrated && asksToAdd(operation) && (
+      {onSay && !celebrated && suggests && (
         <ChargeSuggestion operation={operation} onAdded={(name) => onSay({ kind: 'added', name })} onDismissed={() => labelRef.current?.focus()} />
       )}
     </li>

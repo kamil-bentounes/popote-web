@@ -239,9 +239,14 @@ function Posts({ review }: { review: MonthReview }) {
   )
 }
 
-function cushionLine({ cushion, untaken_to_cushion: untaken }: MonthReview): string {
+/**
+ * Le coussin est un solde, pas celui du mois : avant la validation, il compte le reste pas repris en plus de ce qu'il tenait, qui en
+ * est une part ; validé, un manque a pu en sortir depuis, et la part dépasserait le tout. Il se dit alors à part.
+ */
+function cushionLine({ cushion, untaken_to_cushion: untaken, state }: MonthReview): string {
   const amount = formatAmount(cushion.amount_cents)
-  return untaken.amount_cents > 0 ? texts.cushionWithUntaken(amount, formatAmount(untaken.amount_cents)) : texts.cushion(amount)
+  if (untaken.amount_cents === 0) return texts.cushion(amount)
+  return (state === 'due' ? texts.cushionWithUntaken : texts.cushionThenUntaken)(amount, formatAmount(untaken.amount_cents))
 }
 
 /**
