@@ -353,6 +353,25 @@ describe('le lien du mail', () => {
     expect(champDuPrenom()).not.toHaveAttribute('aria-invalid')
   })
 
+  it('« -\' » n’a que des signes permis mais aucune lettre : la phrase du refus (`422`) dit la règle manquée', async () => {
+    const user = userEvent.setup()
+    apiDuLien()
+    serveur.use(
+      http.post(`${API}/invitations/acceptances`, () =>
+        HttpResponse.json(
+          { title: 'x', code: 'donnees_invalides', errors: [{ message: 'Un prénom : …', pointer: '/first_name', parameter: null }] },
+          { status: 422, headers: PROBLEME },
+        ),
+      ),
+    )
+    monte()
+    await screen.findByRole('heading', { name: textes.salut('Léa') })
+    await user.clear(champDuPrenom())
+    await user.type(champDuPrenom(), "-'")
+    await user.click(rejoindre())
+    expect(await screen.findByRole('alert')).toHaveTextContent(/au moins une lettre/i)
+  })
+
   it('un prénom de plus de 30 caractères (la limite de l’API) n’est pas coupé : il ne part pas, et le champ le dit', async () => {
     const user = userEvent.setup()
     const releve = apiDuLien()
