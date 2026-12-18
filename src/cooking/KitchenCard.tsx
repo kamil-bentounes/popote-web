@@ -37,7 +37,7 @@ interface KitchenCardProps {
  * retourne : le texte entier de l'étape (le recto peut le couper) et, aux parts de la session, les lignes que l'étape demande, que
  * la carte porte (gardées sans réseau). Une recette dont l'étape n'est liée à aucune ligne (les recettes héritées) montre celles de
  * sa fiche que le texte de l'étape nomme, ou toutes quand il n'en nomme aucune. Une carte d'avance qui attend une cuisson dit l'heure,
- * au plus tôt, que l'API lui a donnée : sans réseau, « Fait » la montre avant que le minuteur ait sonné.
+ * au plus tôt, que l'API lui a donnée, ou que le « Fait » sans réseau lui donne : « Fait » la montre avant que la cuisson soit finie.
  */
 export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardProps) {
   const [flipped, setFlipped] = useState(false)

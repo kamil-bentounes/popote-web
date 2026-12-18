@@ -67,10 +67,16 @@ type Food = NonNullable<CardIngredient['food']>
 type StoredIngredient = Omit<CardIngredient, 'food'> & { food: (Omit<Food, 'everyday_name'> & Partial<Pick<Food, 'everyday_name'>>) | null }
 type StoredCard<Card extends { ingredients: CardIngredient[] }> = Omit<Card, 'ingredients'> & { ingredients: StoredIngredient[] }
 
-/** Ce qu'une version d'avant a pu garder : une cuisine sans `undoable_dones`, des aliments sans leur nom de tous les jours. */
+/**
+ * Ce qu'une version d'avant a pu garder : une cuisine sans `undoable_dones`, des cartes d'avance sans `after_done_min`, des aliments
+ * sans leur nom de tous les jours.
+ */
 type StoredKitchen = Omit<KeptKitchen, 'kitchen'> & {
   kitchen: Omit<Kitchen, 'undoable_dones' | 'current' | 'ahead'> &
-    Partial<Pick<Kitchen, 'undoable_dones'>> & { current: StoredCard<CurrentCard> | null; ahead: StoredCard<CardAhead>[] }
+    Partial<Pick<Kitchen, 'undoable_dones'>> & {
+      current: StoredCard<CurrentCard> | null
+      ahead: (Omit<StoredCard<CardAhead>, 'after_done_min'> & Partial<Pick<CardAhead, 'after_done_min'>>)[]
+    }
 }
 
 /** La cuisine gardée d'une session, la plus récente si deux comptes en avaient une (`forgetKitchens` l'empêche). */
@@ -84,7 +90,7 @@ export async function keptKitchenOf(session: string): Promise<KeptKitchen | null
     kitchen: {
       ...latest.kitchen,
       current: current === null ? null : { ...current, ingredients: current.ingredients.map(everydayNamed) },
-      ahead: ahead.map((card) => ({ ...card, ingredients: card.ingredients.map(everydayNamed) })),
+      ahead: ahead.map((card) => ({ ...card, after_done_min: card.after_done_min ?? null, ingredients: card.ingredients.map(everydayNamed) })),
       // Sans la liste de l'API, aucun « Fait » ne se dit annulable : la prochaine lecture la rend.
       undoable_dones: undoable_dones ?? [],
     },
@@ -171,6 +177,7 @@ const cardAhead = (card: CardAhead): CardAhead => ({
   recipe_ids: [...card.recipe_ids],
   passable: card.passable,
   not_before: card.not_before,
+  after_done_min: card.after_done_min,
   ingredients: card.ingredients.map(ingredient),
 })
 

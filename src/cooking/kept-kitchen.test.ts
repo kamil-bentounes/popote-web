@@ -80,7 +80,7 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } }
     const widened = { ...line, food: { ...line.food, kcal: 40 }, stock: 2 }
     const { given_at: _givenAt, ...ahead } = card('c2', { ingredients: [widened] })
-    const screen = screenOf({ current: card('c1', { ingredients: [widened] }), ahead: [{ ...ahead, not_before: null }] })
+    const screen = screenOf({ current: card('c1', { ingredients: [widened] }), ahead: [{ ...ahead, not_before: null, after_done_min: null }] })
     await keepKitchen({ ...keptKitchen('s1'), kitchen: screen })
 
     const found = await keptKitchenOf('s1')
@@ -94,6 +94,21 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     await keepKitchen({ ...keptKitchen('s1'), labels: widened })
 
     expect((await keptKitchenOf('s1'))?.labels).toEqual({ day: null, created_on: '2026-11-13', recipes: [recipe] })
+  })
+
+  it('garde ce qu’une carte d’avance attend après le « Fait » de la carte en cours', async () => {
+    const { given_at: _givenAt, ...ahead } = card('c2')
+    await keepKitchen({ ...keptKitchen('s1'), kitchen: screenOf({ ahead: [{ ...ahead, not_before: null, after_done_min: 20 }] }) })
+
+    expect((await keptKitchenOf('s1'))?.kitchen.ahead[0]?.after_done_min).toBe(20)
+  })
+
+  it('une carte d’avance gardée par une version d’avant se relit sans rien attendre après le « Fait »', async () => {
+    const { given_at: _givenAt, ...ahead } = card('c2')
+    await keepKitchen(keptKitchen('s1'))
+    await putAsBefore({ ...keptKitchen('s1'), kitchen: { ...screenOf(), ahead: [{ ...ahead, not_before: null }] } })
+
+    expect((await keptKitchenOf('s1'))?.kitchen.ahead[0]?.after_done_min).toBeNull()
   })
 
   it('une cuisine gardée par une version d’avant les « Fait » annulables se relit sans aucun, et se garde de nouveau', async () => {
@@ -112,7 +127,7 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     const { everyday_name: _everydayName, ...food } = line.food
     const before = { ...line, food }
     const { given_at: _givenAt, ...ahead } = card('c2')
-    const screen = screenOf({ current: card('c1'), ahead: [{ ...ahead, not_before: null }] })
+    const screen = screenOf({ current: card('c1'), ahead: [{ ...ahead, not_before: null, after_done_min: null }] })
     await keepKitchen(keptKitchen('s1'))
     await putAsBefore({
       ...keptKitchen('s1'),

@@ -286,7 +286,7 @@ export function kitchen(
       appliances_out: [],
       current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
       waiting_for: [],
-      ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
+      ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null, after_done_min: null })),
       progress: { done: done.size, total: steps.size },
       finish_at: new Date(START + Math.max(...[...present].map(minutesOf)) * 60_000).toISOString(),
       replanning: false,
