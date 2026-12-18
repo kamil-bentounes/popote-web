@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
 import type { CatalogPill, Charge, ChargeChange, ChargeSaid, Period, Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
@@ -26,6 +26,12 @@ export type Opened =
   | { kind: 'edit'; charge: Charge; credit: LoanCodes | null; pastille: CatalogPill | null }
 export type LoanCodes = { code: string; label: string; rent: string }
 
+/** Ce que la carte demande à sa ligne ouverte avant de passer plus loin. */
+export type LineHandle = {
+  /** Une saisie ni notée ni en route : la ligne l'envoie, ou demande ce qui manque, et dit `true` ; `false` s'il n'y a rien à garder. */
+  keep: () => boolean
+}
+
 type Loan = 'rent' | 'credit'
 const LOANS = ['rent', 'credit'] as const satisfies readonly Loan[]
 
@@ -49,6 +55,7 @@ export function ChargeLine({
   writes,
   onDone,
   onAnother,
+  ref,
 }: {
   opened: Opened
   setup: Setup
@@ -57,6 +64,7 @@ export function ChargeLine({
   onDone: (charge: string | undefined) => void
   /** « En ajouter une autre » : la ligne d'une charge neuve de la même pastille. */
   onAnother: () => void
+  ref?: Ref<LineHandle>
 }) {
   const id = useId()
   const charge = opened.kind === 'edit' ? opened.charge : undefined
@@ -77,6 +85,7 @@ export function ChargeLine({
   const loanRef = useRef<HTMLInputElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
   const dueRef = useRef<HTMLInputElement>(null)
+  const firstOwnerRef = useRef<HTMLButtonElement>(null)
   const asksLoanFirst = initialLoan === null && credit !== null
   useEffect(() => (asksLoanFirst ? loanRef : amountRef).current?.focus(), [asksLoanFirst])
 
@@ -96,18 +105,21 @@ export function ChargeLine({
   const owners = opened.kind === 'new' ? freeOwners(opened.pastille) : everyOwner
   const another = opened.kind === 'edit' && opened.pastille !== null && freeOwners(opened.pastille).length > 0
   const current = charge ? ownerOf(charge) : null
+  // Le « à qui » d'une charge neuve déjà envoyée : un échec la laisse ouverte, et la garder la rejoue telle qu'elle était partie.
+  const [chosen, setChosen] = useState<Owner | null>(current)
   const failure = (charge && writes.failureOf({ kind: 'charge', id: charge.id })) || writes.failureOf({ kind: 'charge', id: newId })
 
-  const save = (owner: Owner | null) => {
+  const save = (owner: Owner | null, asked = false) => {
     const cents = parseCharge(typed)
     const dueMonth = period === 'month' ? null : due
     const next = { amount: cents === null, due: period !== 'month' && due === null, owner: owner === null, loan: credit !== null && loan === null }
     setErrors(next)
     if (cents === null || next.due || owner === null || next.loan) {
-      // « À qui » manquant ne déplace rien : le focus est déjà sur ses boutons.
-      ;(next.loan ? loanRef : next.amount ? amountRef : next.due ? dueRef : null)?.current?.focus()
+      // « À qui » manquant ne déplace rien après « Entrée » ; demandé par la carte, le focus va à ses boutons, que l'alerte nomme.
+      ;(next.loan ? loanRef : next.amount ? amountRef : next.due ? dueRef : asked ? firstOwnerRef : null)?.current?.focus()
       return
     }
+    setChosen(owner)
     const said = (): ChargeSaid => ({
       id: newId,
       scope: owner === 'shared' ? 'shared' : 'seat',
@@ -136,6 +148,20 @@ export function ChargeLine({
     send(writes, write, true, onDone)
   }
 
+  // Ce qui est tapé et que le brouillon n'a pas encore : une charge neuve dont le montant est écrit, une charge rouverte qui a changé.
+  const unsaved = () => {
+    if (writes.busy({ kind: 'charge', id: newId }) || (charge !== undefined && writes.busy({ kind: 'charge', id: charge.id }))) return false
+    if (charge === undefined) return typed.trim() !== ''
+    return typed !== formatAmount(charge.amount.amount_cents) || period !== charge.period || due !== shownDue || loan !== initialLoan
+  }
+  useImperativeHandle(ref, () => ({
+    keep: () => {
+      if (!unsaved()) return false
+      save(chosen, true)
+      return true
+    },
+  }))
+
   const choosePeriod = (next: Period) => {
     setPeriod(next)
     setDue((month) => upcomingDue(month, setup.month, next))
@@ -143,7 +169,7 @@ export function ChargeLine({
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    save(current)
+    save(chosen)
   }
 
   return (
@@ -189,9 +215,10 @@ export function ChargeLine({
           />
         )}
         <div className="flex overflow-hidden rounded-[12px] border-[length:var(--trait-fin)] border-encre">
-          {owners.map(({ owner, text }) => (
+          {owners.map(({ owner, text }, index) => (
             <button
               key={owner}
+              ref={index === 0 ? firstOwnerRef : undefined}
               type="button"
               aria-pressed={owner === current}
               onClick={() => save(owner)}
