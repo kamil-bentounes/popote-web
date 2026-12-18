@@ -478,6 +478,17 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(within(block('Soir')).getByText(plain(texts.day.planned('Resto')))).toBeVisible()
   })
 
+  it('« Prévu : … » d’un plat au nom d’un seul mot long se coupe avec un trait d’union, comme sa tuile et sa fiche', async () => {
+    const tomorrow = day(1)
+    const long = other('Anticonstitutionnellementpoêléedelégumes')
+    const planned = { lunch: mealBlock({ state: 'planned', plan: long }), dinner: mealBlock(), rest: { lines: [] } }
+    const plannedWeek = week({ meals: { 1: { lunch: [{ people: [SAM], state: 'planned', plan: long }] } } })
+    dayApi({ week: plannedWeek, days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: planned })] } })
+    await opens(tomorrow, 'Lundi 16 novembre')
+
+    expect(within(block('Midi')).getByText(plain(texts.day.planned('Anticonstitutionnellementpoêléedelégumes')))).toHaveClass('wrap-anywhere', 'hyphens-auto')
+  })
+
   it('« encore congelée » sur le soir d’aujourd’hui, et sur ma seule case quand l’autre mange autre chose', async () => {
     const soup = portion('soupe')
     const planned = { lunch: mealBlock(), dinner: mealBlock({ state: 'planned', plan: soup }), rest: { lines: [] } }
