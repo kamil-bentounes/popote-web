@@ -232,8 +232,8 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
       },
       sheets: [
         sheet(LASAGNES, 'Lasagnes', [
-          { rank: 1, text: '1 chou-fleur', quantity: 2, unit: null, state: 'recognized', food: { id: 'a4', name: 'Chou-fleur, cru', everyday_name: 'chou-fleur' } },
-          { rank: 2, text: '100 g d’emmental', quantity: 133, unit: 'g', state: 'recognized', food: { id: 'a3', name: 'Emmental', everyday_name: 'emmental' } },
+          { rank: 1, text: '1 chou-fleur', name: 'chou-fleur', quantity: 2, unit: null, state: 'recognized', food: { id: 'a4', name: 'Chou-fleur, cru', everyday_name: 'chou-fleur' } },
+          { rank: 2, text: '100 g d’emmental', name: 'emmental', quantity: 133, unit: 'g', state: 'recognized', food: { id: 'a3', name: 'Emmental', everyday_name: 'emmental' } },
         ]),
       ],
     })

@@ -116,7 +116,6 @@ export function dressingAndStoring(
     others: [],
     others_todo: [],
     timers: [],
-    without_food_ids: [],
     finished: { real_min: 112, planned_min: 105, delta_min: 7, proposals },
     forced_finish: null,
     undoable_dones: [],
