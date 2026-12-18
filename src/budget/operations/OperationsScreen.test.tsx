@@ -941,6 +941,28 @@ describe('l’écran « À ranger »', () => {
       expect(api.sent).toHaveLength(1)
     })
 
+    it('validée par l’autre entre-temps, avec l’étiquette devinée (412) : sa ligne passe aux dernières opérations, qui le disent', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household.filter((one) => one.id !== burger.id)
+      api.validated = [{ ...burger, version: 2, status: 'validated', validated_at: '2026-11-12T21:00:00Z', validated_by: { first_name: 'Léa', is_me: false } }]
+      await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
+      const latest = await screen.findByRole('region', { name: 'Les dernières opérations' })
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa l’a déjà validée en Restaurants.'))
+      expect(within(latest).getByText('CB BURGER EXPRESS 2341')).toBeTruthy()
+      expect(within(toSortList()).queryByText('CB BURGER EXPRESS 2341')).toBeNull()
+      expect(within(row('CB BURGER EXPRESS 2341')).queryByRole('button', { name: 'Réessayer' })).toBeNull()
+      expect(api.sent).toHaveLength(1)
+    })
+
+    it('validée d’un autre onglet entre-temps (412) : « Tu l’as déjà validée », sans nommer l’autre', async () => {
+      const { api, user } = await opens()
+      api.toSort.household = api.toSort.household.filter((one) => one.id !== burger.id)
+      api.validated = [{ ...burger, version: 2, status: 'validated', validated_at: '2026-11-12T21:00:00Z', validated_by: { first_name: 'Sam', is_me: true } }]
+      await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
+      await screen.findByRole('region', { name: 'Les dernières opérations' })
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Tu l’as déjà validée en Restaurants.'))
+    })
+
     it('un 412 dit la liste périmée : elle se relit, et les opérations que l’autre a rangées entre-temps s’en vont', async () => {
       const { api, user } = await opens()
       api.toSort.household = api.toSort.household
@@ -990,6 +1012,14 @@ describe('l’écran « À ranger »', () => {
         path: `/budget/operations/${lunch.id}`,
         ifMatch: '"v3"',
       })
+    })
+
+    it('plus rien à ranger, la correction dit encore la règle qu’elle fait retenir', async () => {
+      const lunch = validated({ id: '00000000-0000-4000-8000-000000000b29', bank_label: 'CB BURGER EXPRESS 1122' })
+      const { user } = await opens({ toSort: operationList({ household: [] }), validated: [lunch], pendingAtBank: 0 })
+      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé.'))
+      await choose(user, 'CB BURGER EXPRESS 1122', 'Fast-food à emporter')
+      await waitFor(() => expect(bubbleText()).toBe('Compris. « burger express », c’est fast-food à emporter : je m’en souviens.'))
     })
 
     it('montre les opérations validées du compte joint, dans le mois ouvert du budget, la plus récente en haut', async () => {

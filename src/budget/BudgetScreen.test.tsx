@@ -278,10 +278,25 @@ describe('l’écran Budget', () => {
     expect(plain(within(section('Les virements')).getAllByRole('listitem')[1]!.textContent)).toBe('LLéa, prévu372 €À verser')
   })
 
-  it('pour tout le mois : les charges couvertes', async () => {
+  it('pour tout le mois : les charges couvertes, comptées (spec : « Vos 8 charges sont couvertes. »)', async () => {
     const base = budgetState()
     await shows(budgetState({ to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null } }))
-    expect(plain(topBlock().textContent)).toBe('Pour tout novembre1 063 €Vos charges sont couvertes.Lu à 21 h')
+    expect(plain(topBlock().textContent)).toBe('Pour tout novembre1 063 €Vos 3 charges sont couvertes.Lu à 21 h')
+  })
+
+  it.each([
+    [1, 'Votre charge est couverte.'],
+    [0, 'Vos charges sont couvertes.'],
+  ])('pour tout le mois avec %i charge fixe : « %s »', async (total, line) => {
+    const base = budgetState()
+    const items = base.fixed.items.slice(0, total)
+    await shows(
+      budgetState({
+        to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null },
+        fixed: { passed: total, total, items },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe(`Pour tout novembre1 063 €${line}Lu à 21 h`)
   })
 
   it('dit le manque en gras, sur fond rouge clair, sans montant par jour', async () => {

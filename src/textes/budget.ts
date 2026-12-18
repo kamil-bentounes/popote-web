@@ -162,8 +162,9 @@ export const budget = {
     missingBothTransfers: (month: string) => `Il manque vos deux virements ${of(month)}.`,
     missingOtherTransfer: (partner: string) => `Il manque le virement ${of(partner)}.`,
     otherPaidMissingMine: (partner: string) => `${partner} a versé sa part. Il manque la tienne.`,
-    /** La spec dit « Vos 8 charges » : B1 ne rend pas ce nombre, la phrase s'en passe. */
-    chargesCovered: 'Vos charges sont couvertes.',
+    /** « Vos 8 charges sont couvertes. » : les charges fixes qui tombent ce mois ; sans aucune, la phrase ne compte pas. */
+    chargesCovered: (count: number) =>
+      count === 0 ? 'Vos charges sont couvertes.' : isOne(count) ? 'Votre charge est couverte.' : `Vos ${count} charges sont couvertes.`,
     startsOn: (day: string) => `Le budget commence le ${day}`,
     beforeStart: 'D’ici là, je range vos opérations.',
     /** Proposée : sans banque, aucune opération à ranger (§ 3). */
