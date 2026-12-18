@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, expectNoHorizontalScroll, test } from './garde.ts'
+import { anneauAuClavier, HALO_JAUNE } from './aides/anneau.ts'
 import { NO_GOALS } from './aides/objectifs.ts'
 import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
@@ -621,8 +622,14 @@ test('les notifications : la carte, les quatre sujets et la cuisine sans interru
   await page.goto('/reglages/notifications')
   const region = page.getByRole('region', { name: 'Ce que je t’envoie' })
   await expect(region.getByRole('switch')).toHaveCount(4)
-  await page.getByText('Rappel par rappel').click()
-  await expect(page.getByRole('table', { name: 'Rappel par rappel' }).getByRole('row')).toHaveCount(11)
+  // Ouvert au clavier : le halo jaune de l'anneau (11 px) déborde du résumé, et le tableau s'en écarte plutôt que d'y passer dessous.
+  const resume = page.locator('summary', { hasText: 'Rappel par rappel' })
+  expect((await anneauAuClavier(resume)).halo).toContain(HALO_JAUNE)
+  await page.keyboard.press('Enter')
+  const tableau = page.getByRole('table', { name: 'Rappel par rappel' })
+  await expect(tableau.getByRole('row')).toHaveCount(11)
+  const [boiteDuResume, boiteDuTableau] = [await resume.boundingBox(), await tableau.boundingBox()]
+  expect(boiteDuTableau!.y - (boiteDuResume!.y + boiteDuResume!.height)).toBeGreaterThanOrEqual(11)
   await verifieLaPage(page)
 
   const budget = region.getByRole('switch', { name: 'Budget' })

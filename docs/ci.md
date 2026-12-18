@@ -63,6 +63,11 @@ somme des durées d'essai varie de 20 % à réglage égal. Le gain de 3 workers 
 | **3 (retenu)** | **7 min 12 ; 8 min 33** | 19 min 27 ; 23 min 34 | **8 min 47 ; 9 min 45** |
 | 4 | 7 min 39 | 26 min 01 | 9 min 14 |
 
+**Délai de `front`** (18/12/2026) : sur la suite complète, `front` durait 9 min 33 sur `main` (c48c178, dont `npm test` 7 min 02) pour un
+délai de 10 min ; le train #1285, avec onze PR de plus, l'a dépassé deux fois de suite, coupé dans Lighthouse après 7 min 51 de
+`npm test`. Le délai passe à 15 min : la suite complète grandit à chaque PR, et un `front` coupé fait rougir `resultat` sans rien dire
+d'un test.
+
 **Délai du banc** : à 498 essais, les essais ont duré 13 min 40 (run du 12/12/2026) et le job 15 min 12 : le délai de 15 min coupait le banc
 au dernier essai, sur plusieurs PR de suite. À plus de 800 essais (13/12/2026), le banc d'un seul tenant durait de 18 à 25 min et dépassait
 même 25 min : il bloquait les fusions.

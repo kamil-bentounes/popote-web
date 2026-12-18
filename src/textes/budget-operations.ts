@@ -101,6 +101,10 @@ export const operations = {
     /** L'opération rangée autrement entre la lecture et l'écriture (`412`) : le choix déjà noté reste, rien ne l'écrase. */
     taken: (label: string) => `Elle vient d’être rangée en ${label}.`,
     takenByMe: (label: string) => `Tu l’as déjà rangée en ${label}.`,
+    /** Validée entre-temps (`412`) : elle a quitté la liste à ranger pour « Les dernières opérations », où sa ligne le dit. */
+    validated: (label: string) => `Elle vient d’être validée en ${label}.`,
+    validatedBy: (name: string, label: string) => `${name} l’a déjà validée en ${label}.`,
+    validatedByMe: (label: string) => `Tu l’as déjà validée en ${label}.`,
   },
   /** Une étiquette dans « ranger en … » : un poste par son nom, les autres entre guillemets. */
   labelAfterIn: (label: string) => `«\u202f${label}\u202f»`,

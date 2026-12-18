@@ -73,6 +73,9 @@ describe('Slider', () => {
       ['1 900{Enter}', 1900],
       ['1925{Enter}', 1950],
       ['4000{Enter}', 4000],
+      // Un nombre à virgule dans les bornes est une valeur comme une autre, pas une erreur : il est ramené au pas, lui aussi.
+      ['1 850,7{Enter}', 1850],
+      ['2200.5{Enter}', 2200],
     ])('« %s » donne %i (ramené au pas le plus proche)', async (typed, expected) => {
       const user = userEvent.setup()
       const { field, onChange } = energy()
@@ -90,7 +93,7 @@ describe('Slider', () => {
       expect(onChange).toHaveBeenCalledExactlyOnceWith(3000)
     })
 
-    it.each(['1150', '4050', 'beaucoup', '-1300', '2200.5'])('« %s » est refusé avec les bornes, sans rien changer : le champ garde la saisie', async (typed) => {
+    it.each(['1150', '4050', 'beaucoup', '-1300', '1199,9', '2,2,0'])('« %s » est refusé avec les bornes, sans rien changer : le champ garde la saisie', async (typed) => {
       const user = userEvent.setup()
       const { field, onChange } = energy()
       await user.clear(field)

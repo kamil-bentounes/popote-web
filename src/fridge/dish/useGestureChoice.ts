@@ -22,6 +22,13 @@ export const buttonOf = (opening: Opening): GestureButton => (opening.gesture ==
 /** Ce que la part permet, tel que le serveur le dit : l'écran ne déduit rien de l'état ni de la date (§ 9). */
 export const allows = (portion: DishPortion, gesture: Gesture) => (gesture === 'freeze' ? portion.allowed.freeze !== 'no' : portion.allowed[gesture])
 
+/**
+ * Ce que « Congèle-les » de la semaine fait congeler (§ 5) : les parts libres du plat. D'une proposition pas encore acceptée (§ 5.1),
+ * `wontLast` ne garde que les `count` parts qui ne tiendront pas jusqu'à `dueOn` : celles qu'elle place (`placed`) sont encore libres
+ * pour le serveur, et les congeler viderait les repas qu'elle propose.
+ */
+export type FreezeFree = { wontLast: { dueOn: string; count: number; placed: readonly string[] } | null }
+
 const sameCorrection = (left: Correction, right: Correction) =>
   'cooked_on' in left ? 'cooked_on' in right && left.cooked_on === right.cooked_on : 'for_person_id' in right && left.for_person_id === right.for_person_id
 
@@ -33,8 +40,8 @@ const chosenOf = (portions: readonly DishPortion[]): ChosenPortion[] => portions
  * « Corriger » passe d'abord par « Corriger quoi ? », et ne part qu'une fois choisi ce qu'il change. `freezeFree` (« Congèle-les » de la
  * semaine, § 5) ouvre « Congeler » sur les parts libres : la bulle les compte, et le serveur pourrait en prendre une prévue.
  */
-export function useGestureChoice(detail: DishDetail, freezeFree = false) {
-  const free = freezeFree ? detail.portions.filter((portion) => portion.planned_on === null && allows(portion, 'freeze')) : []
+export function useGestureChoice(detail: DishDetail, freezeFree: FreezeFree | null = null) {
+  const free = freeToFreeze(detail.portions, freezeFree)
   const [correcting, setCorrecting] = useState(false)
   const [choice, setChoice] = useState<(Opening & { count: number }) | null>(free.length === 0 ? null : { gesture: 'freeze', count: free.length })
   const [override, setOverride] = useState<readonly ChosenPortion[] | null>(free.length === 0 ? null : chosenOf(free))
@@ -117,3 +124,12 @@ export function useGestureChoice(detail: DishDetail, freezeFree = false) {
 }
 
 export type GestureChoice = ReturnType<typeof useGestureChoice>
+
+function freeToFreeze(portions: readonly DishPortion[], freezeFree: FreezeFree | null): DishPortion[] {
+  if (freezeFree === null) return []
+  const free = portions.filter((portion) => portion.planned_on === null && allows(portion, 'freeze'))
+  const { wontLast } = freezeFree
+  if (wontLast === null) return free
+  const placed = new Set(wontLast.placed)
+  return free.filter((portion) => portion.due_on === wontLast.dueOn && !placed.has(portion.portion_id)).slice(0, wontLast.count)
+}

@@ -20,16 +20,17 @@ export const settingsStateOptions = queryOptions({
 })
 
 /**
- * L'état des cartes, tant qu'elles sont à l'écran ; indéfini tant qu'il n'est pas lu, ou s'il est illisible. Toute écriture réussie
+ * L'état des cartes, tant qu'elles sont à l'écran ; indéfini tant qu'il n'est pas lu, ou s'il est illisible. Toute écriture finie
  * pendant ce temps le relit : le sujet ouvert à côté de la colonne des cartes change la sienne (objectifs, cuisine, notifications,
- * foyer, signalements), sans que chaque écriture ait à le savoir.
+ * foyer, signalements), sans que chaque écriture ait à le savoir. Un refus aussi : un `412` dit que l'autre a écrit entre-temps.
  */
 export function useSettingsState(): SettingsState | undefined {
   const queryClient = useQueryClient()
   useEffect(
     () =>
       queryClient.getMutationCache().subscribe((event) => {
-        if (event.type === 'updated' && event.action.type === 'success') void queryClient.invalidateQueries({ queryKey: settingsStateOptions.queryKey })
+        const settled = event.type === 'updated' && (event.action.type === 'success' || event.action.type === 'error')
+        if (settled) void queryClient.invalidateQueries({ queryKey: settingsStateOptions.queryKey })
       }),
     [queryClient],
   )

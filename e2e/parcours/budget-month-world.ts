@@ -150,6 +150,8 @@ export interface MonthStart {
   validated?: SeedOperation[]
   /** La banque du compte joint : lue la veille au soir (par défaut), qui ne répond plus depuis, ou jamais branchée. */
   bank?: 'read' | 'down' | 'none'
+  /** Les opérations que la banque montre encore en attente, pas encore à ranger. */
+  pendingAtBank?: number
   advances?: SeedAdvance[]
   personal?: SeedPersonal
   /** Les charges fixes à deux du Logement, en plus de l'électricité (60 €). */
@@ -170,6 +172,7 @@ export class MonthWorld {
   private readonly people: [Person, Person]
   private today: string
   private bank: NonNullable<MonthStart['bank']>
+  private readonly pendingAtBank: number
   private readonly connectionId = randomUUID()
   private readonly reservedId = randomUUID()
   private readonly posts: Post[]
@@ -200,13 +203,14 @@ export class MonthWorld {
   private paused = false
   private readonly threads: Thread[] = []
 
-  constructor({ day, toSort = [], validated = [], bank = 'read', advances = [], personal, fixed = [] }: MonthStart) {
+  constructor({ day, toSort = [], validated = [], bank = 'read', pendingAtBank = 0, advances = [], personal, fixed = [] }: MonthStart) {
     this.people = [
       { id: randomUUID(), firstName: 'Sam', email: 'sam@exemple.fr', seatId: randomUUID() },
       { id: randomUUID(), firstName: 'Léa', email: 'lea@exemple.fr', seatId: randomUUID() },
     ]
     this.today = `${MONTH}-${String(day).padStart(2, '0')}`
     this.bank = bank
+    this.pendingAtBank = pendingAtBank
     this.posts = [
       { id: randomUUID(), label: 'Courses', theme: 4, planned: 50_000, spent: 32_500 },
       { id: randomUUID(), label: 'Restaurants', theme: 4, planned: 20_000, spent: 11_800 },
@@ -1255,7 +1259,7 @@ export class MonthWorld {
         }
       }),
       fixed: { passed: 3, total: 3, items: [] },
-      to_sort: { count: toSort, pending_at_bank: 0, household, personal_mine: personalMine },
+      to_sort: { count: toSort, pending_at_bank: this.pendingAtBank, household, personal_mine: personalMine },
       set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
       leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposed_choice: null, proposed_always: null, proposer: null, effective_month: null, rule: 'ask' },
       personal: {

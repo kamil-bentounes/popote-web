@@ -118,7 +118,8 @@ export function QuietHours() {
         <summary id={captionId} className="lien inline-flex min-h-11 items-center">
           {textes.reminders.summary}
         </summary>
-        <table aria-labelledby={captionId} className="text-note">
+        {/* Le halo de l'anneau du résumé (11 px) passerait sur l'en-tête du tableau. */}
+        <table aria-labelledby={captionId} className="mt-3 text-note">
           <thead>
             <tr>
               <th scope="col" className="pr-3 text-left">

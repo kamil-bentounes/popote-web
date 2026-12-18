@@ -3,7 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CookingBubble } from '../api/ressources/cooking'
+import { sessionOptions, type CookingBubble } from '../api/ressources/cooking'
+import { DRESSING_POLL_MS } from '../api/ressources/cooking-dressing'
 import type { PantryCard } from '../api/ressources/cooking-end'
 import type { Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
@@ -12,6 +13,7 @@ import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from 
 import { bubble, bubbleText, plain } from '../test/home'
 import { fakeDressing, recipe } from '../test/dressing'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, MY_COOK, SYNC_TOKEN } from '../test/kitchen'
+import { fakeStoring } from '../test/storing'
 
 // La pause, l'arrêt et la fin (§ 11.6), la carte du placard (§ 12.4), sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -80,8 +82,7 @@ async function fromMore(user: ReturnType<typeof open>['user'], name: string) {
 /** Répondre « Oui » ou « Non » à chaque question de la feuille, dans l'ordre. */
 async function answer(user: ReturnType<typeof open>['user'], sheet: HTMLElement, answers: [string, 'Oui' | 'Non'][]) {
   for (const [question, said] of answers) {
-    await within(sheet).findByText(phrase(question))
-    await user.click(within(sheet).getByRole('button', { name: said }))
+    await user.click(within(await within(sheet).findByRole('group', { name: (name) => plain(name) === question })).getByRole('button', { name: said }))
   }
 }
 
@@ -299,6 +300,31 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     // Un arrêt ne fête rien : « C'est cuit ! » est la dernière étape faite. On dresse.
     await waitFor(() => expect(bubbleText()).toBe('On dresse ! 4 barquettes.'))
     expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
+  })
+
+  // Vérification finale du 18/12 : un double toucher sur « Non » répondait aussi à la question suivante, sans retour possible.
+  it('un double toucher ne répond qu’à la question lue, et chaque réponse se change jusqu’à l’arrêt', async () => {
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) }, stopPreview: () => questions })
+    await gesture('Émince 3 oignons.')
+
+    await fromMore(user, 'Arrêter la session')
+    const sheet = await screen.findByRole('dialog', { name: 'Arrêter la session' })
+    const lasagnes = await within(sheet).findByRole('group', { name: (name) => plain(name) === '« Lasagnes » : c’est cuit ?' })
+    await user.dblClick(within(lasagnes).getByRole('button', { name: 'Non' }))
+
+    const curry = await within(sheet).findByRole('group', { name: (name) => plain(name) === '« Curry » : c’est cuit ?' })
+    const pressed = (group: HTMLElement) => within(group).getAllByRole('button').map((button) => button.getAttribute('aria-pressed'))
+    expect(pressed(lasagnes)).toEqual(['false', 'true'])
+    expect(pressed(curry)).toEqual(['false', 'false'])
+    expect(within(sheet).queryByRole('button', { name: 'Arrêter la session' })).not.toBeInTheDocument()
+
+    await answer(user, sheet, [
+      ['« Curry » : c’est cuit ?', 'Non'],
+      ['« Lasagnes » : c’est cuit ?', 'Oui'],
+    ])
+    expect(pressed(lasagnes)).toEqual(['true', 'false'])
+    await user.click(within(sheet).getByRole('button', { name: 'Arrêter la session' }))
+    await waitFor(() => expect(api.stops.map(({ body }) => body.cooked)).toEqual([{ [LASAGNES]: true, [CURRY]: false }]))
   })
 
   it('sans aucune recette cuite, la session est arrêtée : retour à l’entrée de Cuisiner', async () => {
@@ -612,6 +638,38 @@ describe('« C’est cuit ! » (§ 11.6)', () => {
     await act(() => routeur.navigate({ to: '/cuisiner/session/$id/ranger', params: { id: ID } }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`))
     expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
+  })
+
+  /** L'autre téléphone range pendant que celui-ci fête. Posé après « C'est cuit ! » : ce faux rend aussi la cuisine, rangée. */
+  function storeElsewhere(opened: ReturnType<typeof lastStep>) {
+    fakeStoring(server, ID, { dressing: fakeDressing(server, ID, [recipe(LASAGNES)]), cooking: opened.cooking }).storeElsewhere()
+  }
+  const storedElsewhere = (_: string, element: Element | null) =>
+    element instanceof HTMLParagraphElement && plain(element.textContent).startsWith('Léa a déjà tout rangé : 4 parts, cuites')
+
+  it('l’autre range pendant « C’est cuit ! » : l’écran passe seul à ce qu’il a rangé', async () => {
+    const opened = lastStep(ENDED)
+    await opened.user.click(await screen.findByRole('button', { name: 'Fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'C’est cuit\u202f!' })
+
+    storeElsewhere(opened)
+    await act(() => vi.advanceTimersByTimeAsync(DRESSING_POLL_MS))
+
+    await screen.findByText(storedElsewhere)
+    expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
+    expect(opened.routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
+  })
+
+  it('la session relue rangée avant le dressage, pendant « C’est cuit ! » : l’écran dit ce que l’autre a rangé, sans partir', async () => {
+    const opened = lastStep(ENDED)
+    await opened.user.click(await screen.findByRole('button', { name: 'Fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'C’est cuit\u202f!' })
+
+    storeElsewhere(opened)
+    await act(() => opened.queryClient.refetchQueries({ queryKey: sessionOptions(ID).queryKey }))
+
+    await screen.findByText(storedElsewhere)
+    expect(opened.routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
   })
 
   it('n’a aucune violation axe', async () => {

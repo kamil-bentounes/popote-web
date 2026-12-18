@@ -358,7 +358,7 @@ describe('Popote place les parts (§ 5.1)', () => {
     await userEvent.setup().click(freeze)
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/frigo/plat/${DISHES.lasagnes.dish_id}`))
-    expect(router.state.location.state.freezeFree).toBe(true)
+    expect(router.state.location.state.freezeFree).toEqual({ wontLast: null })
     expect(api.sent).toEqual([])
   })
 
@@ -659,7 +659,10 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     await user.click(freeze)
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/frigo/plat/${DISHES.lasagnes.dish_id}`))
-    expect(router.state.location.state.freezeFree).toBe(true)
+    // Les parts que la proposition place sont encore libres tant qu'elle n'est pas acceptée : la fiche les laisse (verif-parcours, l.876).
+    const placed = proposal().assignments.filter((placedOne) => placedOne.dish.dish_id === DISHES.lasagnes.dish_id).map((placedOne) => placedOne.portion_id)
+    expect(placed).toHaveLength(4)
+    expect(router.state.location.state.freezeFree).toEqual({ wontLast: { dueOn: day(2), count: 2, placed } })
     expect(api.sent).toEqual([])
   })
 
