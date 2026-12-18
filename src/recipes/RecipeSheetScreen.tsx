@@ -1,8 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type Ref } from 'react'
 import {
   isRecipeGone,
   isTooMany,
+  listedRecipeTitle,
   SERVINGS_MAX,
   SERVINGS_MIN,
   useRecipeSheet,
@@ -88,7 +90,9 @@ export function RecipeSheetScreen() {
         <header>
           <BackLink />
         </header>
-        {sheet.data === undefined || oversized ? (
+        {sheet.data === undefined && sheet.fetchStatus === 'paused' ? (
+          <Awaited id={id} />
+        ) : sheet.data === undefined || oversized ? (
           <div aria-hidden="true" className="squelette h-120 rounded-bloc" />
         ) : (
           // Une clé par recette : ce qui a été dit sur une fiche ne passe pas à la suivante (l'écran reste monté de l'une à l'autre).
@@ -96,6 +100,17 @@ export function RecipeSheetScreen() {
         )}
       </div>
     </Screen>
+  )
+}
+
+/** Hors ligne, une fiche pas encore lue attend le réseau : elle dit ce qu'elle attend, sous le titre de sa vignette s'il est connu. */
+function Awaited({ id }: { id: string }) {
+  const title = listedRecipeTitle(useQueryClient(), id)
+  return (
+    <div className="flex flex-col gap-2">
+      {title !== null && <h1 className="titre text-titre-l break-words">{title}</h1>}
+      <p className="text-texte">{texts.offline}</p>
+    </div>
   )
 }
 

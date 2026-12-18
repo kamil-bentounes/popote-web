@@ -1,15 +1,28 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { onlineManager } from '@tanstack/react-query'
+import { act, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { etats } from '../textes/etats'
 import { Chargement } from './Chargement'
 
 describe('Chargement', () => {
+  afterEach(() => onlineManager.setOnline(true))
+
   it('a une région `status` avec le texte « Un instant… », dite après le montage (une région montée avec son texte n’est pas annoncée de façon fiable)', async () => {
     const { container } = render(<Chargement />)
     const region = screen.getByRole('status')
     expect(region).toHaveTextContent(etats.chargement)
     expect(container.querySelectorAll('[role="status"], output')).toHaveLength(1)
+  })
+
+  // Une page rouverte sans réseau attend sa lecture sans fin : « Un instant… » mentirait (verif-monde-recettes, tour 10).
+  it('hors ligne, dit que la page s’ouvrira au retour du réseau, et « Un instant… » quand il revient', () => {
+    onlineManager.setOnline(false)
+    const { container } = render(<Chargement />)
+    expect(screen.getByRole('status')).toHaveTextContent('J’ouvrirai la page quand le réseau revient.')
+    expect(container.querySelector('p')).toHaveTextContent('J’ouvrirai la page quand le réseau revient.')
+    act(() => onlineManager.setOnline(true))
+    expect(screen.getByRole('status')).toHaveTextContent(etats.chargement)
   })
 
   it('rend la région vide au rendu serveur, avant tout effet', async () => {

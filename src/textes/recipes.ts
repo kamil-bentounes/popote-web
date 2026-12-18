@@ -28,6 +28,7 @@ export const recipes = {
   forYou: (duration: string) => `${duration} pour toi`,
   missing: (count: number) => (count === 0 ? 'tout est là' : `il manque ${ingredients(count)}`),
   more: 'Voir la suite',
+  offline: 'Je lirai les recettes quand le réseau revient.',
   // Ce que la bulle dit d'une liste vide dépend de ce qui l'a vidée : aucun filtre ni recherche, c'est que le foyer n'a aucune recette.
   nothing: {
     filtered: { strong: 'Rien ne correspond.', after: ' Enlève un filtre, ou demande-moi d’inventer.' },
@@ -136,6 +137,7 @@ export const recipeSheet = {
     seeCopy: 'Voir votre version',
   },
   remove: 'Supprimer',
+  offline: 'Je la lirai quand le réseau revient.',
   // Proposé : supprimée par l'autre membre, ou un lien vers une recette d'un autre foyer.
   gone: {
     title: 'Cette recette n’existe plus',

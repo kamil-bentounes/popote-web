@@ -13,13 +13,15 @@ export const QUANTITY: NumberBounds = { low: 0, lowExcluded: true, high: 100_000
 
 // « 1/2 », « 1 1/2 » : une fraction comme une recette l'écrit, sur des entiers.
 const FRACTION = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/
+// Des chiffres, et une virgule ou un point : `Number` lirait aussi « 1e3 », « 0x10 » ou « Infinity ».
+const DECIMAL = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/
 
 /** « 1,5 » comme « 1.5 », « 1/2 » comme « 0,5 » ; un champ vide ou qui n'est pas un nombre ne l'est pas. */
 export function parseNumber(text: string): number {
   const trimmed = text.trim()
-  if (trimmed === '') return Number.NaN
+  if (DECIMAL.test(trimmed)) return Number(trimmed.replace(',', '.'))
   const fraction = FRACTION.exec(trimmed)
-  if (fraction === null) return Number(trimmed.replace(',', '.'))
+  if (fraction === null) return Number.NaN
   const [, whole = '0', numerator, denominator] = fraction
   return Number(whole) + Number(numerator) / Number(denominator)
 }

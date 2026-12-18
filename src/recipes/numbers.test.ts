@@ -12,7 +12,8 @@ describe('parseNumber', () => {
     expect(parseNumber(text)).toBe(value)
   })
 
-  it.each(['', '  ', 'un demi', '1/', '/2', '1 1/2/3', '1,5/2'])('« %s » n’est pas un nombre', (text) => {
+  // « 1e3 » se lisait 1 000 pièces (verif-monde-recettes, tour 10) : un nombre de cuisine s'écrit en chiffres.
+  it.each(['', '  ', 'un demi', '1/', '/2', '1 1/2/3', '1,5/2', '1e3', '0x10', 'Infinity', '1,5,2'])('« %s » n’est pas un nombre', (text) => {
     expect(parseNumber(text)).toBeNaN()
   })
 

@@ -90,6 +90,25 @@ export function formatQuantity(quantity: number, unit: string | null): string {
   return unit === null ? written : `${written}${NBSP}${agreedUnit(unit, value)}`
 }
 
+// L'unité du dessus et combien elle en vaut.
+const LARGER_UNITS: Readonly<Record<string, readonly [number, string]>> = {
+  g: [1000, 'kg'],
+  ml: [1000, 'l'],
+  cl: [100, 'l'],
+  dl: [10, 'l'],
+}
+
+/**
+ * La quantité d'une ligne de recette : passé le kilo ou le litre (une recette portée à 20 parts), l'unité du dessus, « 1,2 kg »
+ * plutôt que « 1 200 g » et « 1 l » plutôt que « 100 cl ». Une quantité qui s'écrirait « 1 000 g » une fois arrondie passe aussi.
+ */
+export function formatLineQuantity(quantity: number, unit: string | null): string {
+  const larger = unit === null ? undefined : LARGER_UNITS[unit]
+  if (larger === undefined || Math.round(quantity) < larger[0]) return formatQuantity(quantity, unit)
+  const [factor, largerUnit] = larger
+  return formatQuantity(quantity / factor, largerUnit)
+}
+
 /**
  * « 480 kcal », « 36 g » ; « 480 à 540 kcal » quand l'estimation a une fourchette (un poids tiré d'une pièce, spec § 4.4) : on
  * écrit alors ses bornes, pas la valeur du milieu. Les grammes au dixième, l'énergie à l'unité.

@@ -33,6 +33,8 @@ export function useRecipeBrowser(search: RecipeSearch, show: ShowRecipes) {
       clearTimeout(settle.current)
       settle.current = setTimeout(() => show({ q: value }), SETTLE_MS)
     },
+    // Hors ligne, une recherche sans réponse attend le réseau : la liste d'avant n'est pas sa réponse.
+    waiting: recipes.fetchStatus === 'paused' && (recipes.data === undefined || recipes.isPlaceholderData),
     nothing: recipes.isSuccess && !recipes.isPlaceholderData && items.length === 0 ? emptyReason(search) : null,
     failure: recipes.isFetchNextPageError ? phraseDErreur(recipes.error).phrase : null,
   }

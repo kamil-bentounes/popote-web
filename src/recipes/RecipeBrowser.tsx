@@ -9,6 +9,7 @@ import { PAGE_SIZE, type RecipeBrowser } from './useRecipeBrowser'
 
 /** Le champ de recherche et les filtres, qui se cumulent ; « Tout effacer » quand un filtre est posé. */
 export function RecipeControls({ browser: { search, show, typed, type } }: { browser: RecipeBrowser }) {
+  const filters = useRef<HTMLFieldSetElement>(null)
   const toggle = (filter: RecipeFilter) =>
     show({ filters: search.filters.includes(filter) ? search.filters.filter((other) => other !== filter) : [...search.filters, filter] })
 
@@ -23,7 +24,7 @@ export function RecipeControls({ browser: { search, show, typed, type } }: { bro
         value={typed}
         onChange={(event) => type(event.target.value)}
       />
-      <fieldset className="flex flex-wrap gap-2">
+      <fieldset ref={filters} className="flex flex-wrap gap-2">
         <legend className="sr-seul">{texts.filtersLabel}</legend>
         {RECIPE_FILTERS.map((filter) => {
           const on = search.filters.includes(filter)
@@ -34,7 +35,15 @@ export function RecipeControls({ browser: { search, show, typed, type } }: { bro
           )
         })}
         {search.filters.length > 0 && (
-          <button type="button" className="lien" onClick={() => show({ filters: [] })}>
+          <button
+            type="button"
+            className="lien"
+            onClick={() => {
+              show({ filters: [] })
+              // Le bouton disparaît avec les filtres : le focus, sinon perdu sur la page, revient au premier.
+              filters.current?.querySelector('button')?.focus()
+            }}
+          >
             {texts.clearFilters}
           </button>
         )}
@@ -48,7 +57,7 @@ export function RecipeControls({ browser: { search, show, typed, type } }: { bro
  * en plus (« + » au menu).
  */
 export function RecipeGrid({
-  browser: { recipes, items },
+  browser: { recipes, items, waiting },
   className,
   action,
 }: {
@@ -80,7 +89,9 @@ export function RecipeGrid({
 
   return (
     <>
-      {recipes.isPending ? (
+      {waiting ? (
+        <p className="text-texte">{texts.offline}</p>
+      ) : recipes.isPending ? (
         <div aria-hidden="true" className={className}>
           {Array.from({ length: 4 }, (_, index) => (
             <div key={index} className="squelette aspect-3/4" />
