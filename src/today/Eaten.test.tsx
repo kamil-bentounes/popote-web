@@ -6,6 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { EntryCancellation, MealEntryCancelled, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
+import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER } from '../test/foyer'
 import { API, bubble, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
@@ -563,14 +564,55 @@ describe('« Annuler » la saisie montrée', () => {
     await cancelled()
   })
 
-  it('la part mangée en plus ne retrouve pas son repas prévu (pris entre-temps, ou plus loin que, sortie du congélateur, elle ne tient) : elle revient au frigo, libre, et la bulle le dit (§ 6.1, § 10)', async () => {
+  it('sortie du congélateur, la part mangée en plus ne tient plus jusqu’à son repas prévu : elle revient au frigo, libre, et la bulle le dit (§ 6.1, § 10)', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 1))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
-    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id }]
+    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id, reason: 'expires_before' }]
 
     await user.click(undo('Annuler la part en plus'))
     await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.'))
+  })
+
+  it('le repas prévu de la part mangée en plus a pris autre chose entre-temps : la bulle dit à qui il était et qu’il a changé, pas le congélateur (§ 10)', async () => {
+    server.use(http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM_MEMBER, LEA))))
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 1))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: LEA_ID, reason: 'taken' }]
+
+    await user.click(undo('Annuler la part en plus'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Le repas de demain soir de Léa a changé entre-temps : la part revient libre au frigo.'))
+  })
+
+  it('des repas pris entre-temps et un que la part sortie n’atteint plus : chacun avec sa raison, le mien sans prénom', async () => {
+    server.use(http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM_MEMBER, LEA))))
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 3))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    api.lostMeals = [
+      { day: '2026-11-14', meal: 'dinner', person_id: SAM_MEMBER.id, reason: 'expires_before' },
+      { day: '2026-11-16', meal: 'dinner', person_id: LEA_ID, reason: 'taken' },
+      { day: '2026-11-17', meal: 'lunch', person_id: SAM_MEMBER.id, reason: 'taken' },
+    ]
+
+    await user.click(undo('Annuler les 3 parts en plus'))
+    await waitFor(() =>
+      expect(bubbleText()).toBe(
+        'C’est annulé. Le lundi soir de Léa et ton mardi midi ont changé entre-temps : les parts reviennent libres au frigo. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.',
+      ),
+    )
+  })
+
+  it('le foyer illisible : le repas pris entre-temps se dit sans prénom', async () => {
+    server.use(http.get(`${API}/household`, () => problem(500, 'erreur_interne')))
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 1))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: LEA_ID, reason: 'taken' }]
+
+    await user.click(undo('Annuler la part en plus'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Le repas de demain soir a changé entre-temps : la part revient libre au frigo.'))
   })
 
   it('la part qui ne retrouve pas son repas : la nouvelle garde la parole jusqu’au geste suivant, le temps de la lire, même devant une chose à faire', async () => {
@@ -578,7 +620,7 @@ describe('« Annuler » la saisie montrée', () => {
     const meal = eaten(before({ chore: chili }), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 1))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
-    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id }]
+    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id, reason: 'expires_before' }]
     const news = 'C’est annulé. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.'
 
     await user.click(undo('Annuler la part en plus'))
@@ -596,9 +638,9 @@ describe('« Annuler » la saisie montrée', () => {
     const { api, user } = await opens(withExtraPortions(meal, 3))
     api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
     api.lostMeals = [
-      { day: '2026-11-14', meal: 'dinner', person_id: SAM.id },
-      { day: '2026-11-14', meal: 'dinner', person_id: 'p2' },
-      { day: '2026-11-17', meal: 'lunch', person_id: SAM.id },
+      { day: '2026-11-14', meal: 'dinner', person_id: SAM.id, reason: 'expires_before' },
+      { day: '2026-11-14', meal: 'dinner', person_id: 'p2', reason: 'expires_before' },
+      { day: '2026-11-17', meal: 'lunch', person_id: SAM.id, reason: 'expires_before' },
     ]
 
     await user.click(undo('Annuler les 3 parts en plus'))

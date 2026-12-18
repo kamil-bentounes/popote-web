@@ -692,7 +692,7 @@ describe('La feuille d’une ligne', () => {
   })
 
   it('« Retirer » une part dont le repas prévu a été pris entre-temps : elle revient libre, et l’écran le dit (§ 10)', async () => {
-    const lost = { ...restored(false), lost_meals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }] }
+    const lost = { ...restored(false), lost_meals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'taken' as const }] }
     dayApi({ days: { [SAM]: [dayRead(), withoutLunch] }, remove: () => HttpResponse.json(lost) })
     const { user } = await opens()
     const sheet = await openLine(user, 'lasagnes')
@@ -712,19 +712,25 @@ describe('La feuille d’une ligne', () => {
     { dueOn: '2026-11-15', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie.' },
     {
       dueOn: '2026-11-21',
-      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }],
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'taken' as const }],
       sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger d’ici vendredi.',
     },
     // Sortie, elle ne tient plus jusqu'au repas où elle était prévue : rien n'a changé entre-temps, c'est sa date (§ 10).
     {
       dueOn: '2026-11-17',
-      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }],
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'expires_before' as const }],
       sentence: 'Retiré : lasagnes. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue jeudi soir, à manger demain.',
     },
     {
       dueOn: '2026-11-19',
-      lostMeals: [{ day: '2026-11-19', meal: 'lunch' as const, person_id: SAM }],
+      lostMeals: [{ day: '2026-11-19', meal: 'lunch' as const, person_id: SAM, reason: 'expires_before' as const }],
       sentence: 'Retiré : lasagnes. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue jeudi midi, à manger d’ici mercredi.',
+    },
+    // Pris entre-temps, le repas l'emporte sur la date : l'API le dit, l'écran ne le devine pas.
+    {
+      dueOn: '2026-11-17',
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'taken' as const }],
+      sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger demain.',
     },
   ])('« Retirer » une part revenue sortie du congélateur le dit : « $sentence »', async ({ dueOn, lostMeals, sentence }) => {
     const out = { ...restored(false, { taken_out: true, due_on: dueOn }), lost_meals: lostMeals }
