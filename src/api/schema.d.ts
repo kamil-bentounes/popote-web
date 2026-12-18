@@ -5477,6 +5477,22 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * AddedQuantity
+         * @description Ce qu'on dit en ajoutant un article : au dixième, comme la liste l'écrit.
+         *
+         *     « 0,0001 g » s'y lirait « 0 g ». Ce qu'on a pris (`taken`) reprend la quantité calculée de la ligne :
+         *     elle n'est pas bornée ainsi.
+         */
+        AddedQuantity: {
+            /** Amount */
+            amount: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "g" | "cl" | "piece" | "pot" | "boîte" | "conserve" | "sachet" | "paquet" | "bouteille" | "bocal";
+        };
         /** AdjustmentResult */
         AdjustmentResult: {
             /**
@@ -13783,8 +13799,8 @@ export interface components {
              * @description Le nom dit, gardé tel quel une fois ses espaces resserrés, avec une majuscule s'il n'en porte aucune : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
              */
             name: string;
-            /** @description Sans quantité dite, la ligne n'en porte pas (« du sopalin »). */
-            quantity?: components["schemas"]["TakenQuantity"] | null;
+            /** @description Au dixième, à partir de 0,1 (« Safran 0,1 g »), au plus 100 000 g, 10 000 cl, 1 000 pièces ou contenants. Sans quantité dite, la ligne n'en porte pas (« du sopalin »). */
+            quantity?: components["schemas"]["AddedQuantity"] | null;
         };
         /** NewMealEntry */
         NewMealEntry: {

@@ -531,6 +531,30 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await waitFor(() => expect(shop.writes).toHaveLength(1))
   })
 
+  it.each([
+    ['0,0001', 'g', '0,1', { amount: 0.1, unit: 'g' }, 'Au dixième près, à partir de 0,1 g.'],
+    ['0,05', 'cl', '0,5', { amount: 0.5, unit: 'cl' }, 'Au dixième près, à partir de 0,1 cl.'],
+    ['12,34', 'g', '12,3', { amount: 12.3, unit: 'g' }, 'Au dixième près, à partir de 0,1 g.'],
+  ])('plus fin que la liste ne l’écrit (%s %s) : la feuille reste ouverte, le champ gardé, et dit le dixième', async (amount, unit, fixed, quantity, error) => {
+    // Banc (l.947) : « Sel », 0,0001 g entrait dans la liste, qui l'écrivait « Sel 0 g ».
+    const shop = fakeShopping(server, shoppingList({}))
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Sel')
+    const field = sheet.getByRole('textbox', { name: 'Combien\u202f? (facultatif)' })
+    await user.type(field, amount)
+    await user.click(sheet.getByRole('radio', { name: unit }))
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    expect(await sheet.findByRole('alert')).toHaveTextContent(plain(error))
+    expect(field).toHaveValue(amount)
+    expect(shop.writes).toEqual([])
+    await user.clear(field)
+    await user.type(field, fixed)
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(shop.writes[0]?.body).toEqual({ id: expect.any(String), name: 'Sel', quantity }))
+  })
+
   it('un article déjà à acheter : « C’est déjà sur la liste. », sans ligne de plus', async () => {
     fakeShopping(server, shoppingList({ cleaning: [PAPER] }))
     const { user } = await opens()

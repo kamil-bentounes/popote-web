@@ -152,6 +152,8 @@ export const shopping = {
     noName: 'Dis-moi quoi acheter.',
     badQuantity: 'Une quantité en chiffres, plus grande que zéro, ou rien.',
     wholePieces: 'Un nombre entier de pièces.',
+    /** « Au dixième près, à partir de 0,1 g. » : ce que la liste écrit, et l'API prend, au plus fin. */
+    tooFine: (unit: string) => `Au dixième près, à partir de 0,1 ${unit}.`,
     /** « Au plus 100 000 g. » : le plafond de l'API, pour une unité. */
     tooMuch: (limit: string) => `Au plus ${limit}.`,
   },
