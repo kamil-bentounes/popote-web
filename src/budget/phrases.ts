@@ -17,8 +17,15 @@ const unsigned = (cents: number) => formatAmount(Math.abs(cents))
 /**
  * `proposal` : la proposition que la bulle attend, lue en entier (`usePendingProposal`) ; sans elle, la bulle n'en dit que l'auteur.
  * `refused` : ce que l'autre a refusé dans ma proposition (`useRefusedChange`) ; sans lui, la bulle dit seulement qui a dit non.
+ * `resting` : Popote se repose (`usePopoteResting`) ; la bulle n'invite pas à lui dire ses dépenses.
  */
-export function bubblePhrase(state: BudgetState, myName: string | null, proposal?: ProposalDetail, refused: string | null = null): Phrase | null {
+export function bubblePhrase(
+  state: BudgetState,
+  myName: string | null,
+  proposal?: ProposalDetail,
+  refused: string | null = null,
+  resting = false,
+): Phrase | null {
   const bubble = state.bubble
   if (bubble === null) return null
   const partner = nameOf(state.partner)
@@ -69,7 +76,7 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
     case 'bank_unreachable':
       return texts.bubble.bankUnreachable(figuresFrom(state))
     case 'all_sorted':
-      return allSortedPhrase(state)
+      return allSortedPhrase(state, resting)
   }
 }
 
@@ -120,15 +127,17 @@ export function leftoverProposalPhrase(
   )
 }
 
-function allSortedPhrase(state: BudgetState): Phrase {
+function allSortedPhrase(state: BudgetState, resting: boolean): Phrase {
   const block = state.to_finish
   const month = formatMonth(state.month)
   const withBank = isJointConnected(state.bank)
-  if (block?.mode !== 'finish' || block.amount === null) return withBank ? texts.bubble.allSorted : texts.bubble.withoutBank
+  if (block?.mode !== 'finish' || block.amount === null) return withBank ? texts.bubble.allSorted : texts.bubble.withoutBank(resting)
   if (block.state === 'negative') {
-    return (withBank ? texts.bubble.allSortedShortfall : texts.bubble.withoutBankShortfall)(unsigned(block.amount.amount_cents), month)
+    const amount = unsigned(block.amount.amount_cents)
+    return withBank ? texts.bubble.allSortedShortfall(amount, month) : texts.bubble.withoutBankShortfall(amount, month, resting)
   }
-  return (withBank ? texts.bubble.allSortedRemaining : texts.bubble.withoutBankRemaining)(formatAmount(block.amount.amount_cents), month)
+  const amount = formatAmount(block.amount.amount_cents)
+  return withBank ? texts.bubble.allSortedRemaining(amount, month) : texts.bubble.withoutBankRemaining(amount, month, resting)
 }
 
 export function tilePhrase(tile: BudgetState['tile']): string {
