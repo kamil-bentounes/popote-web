@@ -4,6 +4,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { SEARCH_FAILED, type Replacement } from './useShoppingWrites'
 import { writtenQuantities } from './written'
 
@@ -26,6 +27,7 @@ interface NotFoundSheetProps {
  * premier le prend.
  */
 export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement, onAccept, onLater, onWithout }: NotFoundSheetProps) {
+  useBackCloses('notFound', open, onClose)
   const [searching, setSearching] = useState(false)
   const [answer, setAnswer] = useState<Replacement | null>(null)
   const [failed, setFailed] = useState(false)

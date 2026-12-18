@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CookingBubble } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, fakeCooking, householdRecipe, mount, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
 import { bubbleText } from '../test/home'
 
@@ -313,6 +314,28 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
       await waitFor(() => expect(sheet).toHaveTextContent('Elle a changé entre-temps : voici ce qui est posé.'))
       await waitFor(() => expect(field).toHaveValue('2026-11-22'))
       expect(api.writes[0]).toMatchObject({ ifMatch: '"v3"' })
+    })
+  })
+
+  describe('le retour arrière du navigateur, une feuille ouverte', () => {
+    it('ferme le « … » d’une carte et laisse sur l’entrée de Cuisiner', async () => {
+      fakeCooking(server, [SUNDAY])
+      const { user, routeur } = await opens()
+      await expectBackCloses(routeur, async () => {
+        await user.click(more('session de dimanche'))
+        return dialog('Session de dimanche')
+      })
+      expect(more('session de dimanche')).toBeInTheDocument()
+    })
+
+    it('ferme « Un menu est déjà en cours. » et laisse sur l’entrée de Cuisiner', async () => {
+      fakeCooking(server, [session(1, { state: 'menu' })], { bubble: { situation: 'menu', session_id: sessionId(1), servings: 4, target: 10 } })
+      const { user, routeur } = await opens()
+      await expectBackCloses(routeur, async () => {
+        await user.click(screen.getByRole('button', { name: 'Nouvelle session' }))
+        return dialog('Un menu est déjà en cours.')
+      })
+      expect(screen.getByRole('button', { name: 'Nouvelle session' })).toBeInTheDocument()
     })
   })
 

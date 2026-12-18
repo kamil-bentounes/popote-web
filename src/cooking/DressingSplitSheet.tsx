@@ -6,6 +6,7 @@ import { recipes as recipeTexts } from '../textes/recipes'
 import { Button } from '../ui/Button'
 import { Minus, Plus } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { memberName } from './phrases'
 
 const texts = kitchen.dressing
@@ -29,6 +30,7 @@ interface DressingSplitSheetProps {
  * change le dressage pendant qu'elle est ouverte, l'API refuse ces comptes au lieu de les poser par-dessus (§ 12.3).
  */
 export function DressingSplitSheet({ open, onClose, recipe, version, members, onChange }: DressingSplitSheetProps) {
+  useBackCloses('dressingSplit', open, onClose)
   const [counts, setCounts] = useState(() => startingCounts(recipe, members))
   const [openedOn] = useState(version)
   const total = counts.reduce((sum, count) => sum + count, 0)

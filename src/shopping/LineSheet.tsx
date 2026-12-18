@@ -3,6 +3,7 @@ import type { Aisle, ShoppingLine } from '../api/ressources/shopping'
 import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 
 const AISLES = Object.keys(texts.aisles) as Aisle[]
 
@@ -26,6 +27,7 @@ interface LineSheetProps {
  * un article ajouté à la main, le remettre à chaque fois. Chaque geste referme la feuille : la ligne dit ensuite qu'il est en cours.
  */
 export function LineSheet({ line, aisle, open, onClose, afterClose, onNotFound, onRemove, onMove, onRecurring }: LineSheetProps) {
+  useBackCloses('shoppingLine', open, onClose)
   const [choosingAisle, setChoosingAisle] = useState(false)
   const notFound = useRef(false)
   const then = (gesture: () => void) => () => {

@@ -5,6 +5,7 @@ import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { HoldMicrophone } from './HoldMicrophone'
 import { useHoldToTalk, type Heard } from './useHoldToTalk'
 import { PHRASE_MAX } from './useProposedMenu'
@@ -24,6 +25,7 @@ interface MenuTalkBarProps {
 export function MenuTalkBar({ say, heard }: MenuTalkBarProps) {
   useHidesTalkBar()
   const [open, setOpen] = useState(false)
+  useBackCloses('menuTalk', open, () => setOpen(false))
   // Chaque ouverture repart d'une phrase vide.
   const [opening, setOpening] = useState(0)
   const hold = useHoldToTalk(heard)
