@@ -173,6 +173,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
     measure: 'count',
     before: 5,
     after: 2,
+    unit: null,
     volume: false,
   } as const
   const stop = stopping(

@@ -73,6 +73,9 @@ function agreedUnit(unit: string, written: number): string {
   return [IRREGULAR_PLURALS[first] ?? `${first}s`, ...rest].join(' ')
 }
 
+/** « boîtes », « bocaux » : l'unité d'un compte, au pluriel. */
+export const unitPlural = (unit: string): string => agreedUnit(unit, 2)
+
 /**
  * « 800 g », « 12,5 cl », « ¾ c. à soupe », « 3 » (des pièces : l'API ne donne pas d'unité). L'API rend la quantité à l'échelle au
  * centième ; l'écran garde ce qui se mesure en cuisine : pour ce qui se pèse ou se verse, le gramme près au-delà de 100, le

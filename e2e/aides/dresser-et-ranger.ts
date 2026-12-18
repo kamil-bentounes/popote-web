@@ -148,7 +148,7 @@ export function dressingAndStoring(
         placements: placements(),
         warnings: [],
         pantry: {
-          items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass', volume: false }],
+          items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass', unit: null, volume: false }],
           uncountable: 0,
         },
       } satisfies StoragePreview),

@@ -398,7 +398,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('l’autre range pendant que celui-ci choisit « Cuit le » et corrige le placard : l’écran passe à « rangé » et dit ce qui est perdu', async () => {
-    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }], uncountable: 0 }
+    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, unit: null, volume: false }], uncountable: 0 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     const card = await places()
     await within(card).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
@@ -482,7 +482,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('« Ne touche pas au placard » : rien n’est retiré, aucune correction ne part', async () => {
-    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, unit: null, volume: false }
     const pantry = { items: [onions], uncountable: 0 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
@@ -500,7 +500,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('« Ne touche pas au placard » : la carte dit qu’elle laisse tout, et le lecteur d’écran l’entend', async () => {
-    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, unit: null, volume: false }
     const { user } = open([LASAGNES_4], { pantry: { items: [onions], uncountable: 0 } })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
     const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
@@ -517,8 +517,24 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     expect(card).toHaveAccessibleName('Je retire du placard ce que la session a pris.')
   })
 
+  it('une ligne du placard dit en quoi elle compte : « 2 boîtes », et se corrige en boîtes', async () => {
+    // Banc du 18/12 (692) : « Voir » écrivait « Pois chiche : 2, il en reste 0 », sans dire deux quoi.
+    const chickpeas = { food_id: 'f-pois-chiche', label: 'Pois chiche', measure: 'count' as const, before: 2, after: 0, unit: 'boîte', volume: false }
+    const { user } = open([LASAGNES_4], { pantry: { items: [chickpeas], uncountable: 0 } })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    await user.click(within(card).getByRole('button', { name: 'Pois chiche\u202f: 2\u00a0boîtes, il en reste 0\u00a0boîte' }))
+
+    expect(within(card).getByLabelText('Pois chiche : il en reste combien, en boîtes ?')).toHaveValue('0')
+    await user.clear(within(card).getByLabelText('Pois chiche : il en reste combien, en boîtes ?'))
+    await user.type(within(card).getByLabelText('Pois chiche : il en reste combien, en boîtes ?'), '3')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(within(card).getByRole('alert')).toHaveTextContent('Au plus 2 boîtes, ce que le placard avait.')
+  })
+
   it('une ligne du placard corrigée part avec les barquettes', async () => {
-    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }
+    const onions = { food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, unit: null, volume: false }
     const pantry = { items: [onions], uncountable: 1 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
@@ -538,7 +554,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 
   it('le placard a baissé entre-temps (`correction_au_dela_du_placard`) : rien n’est rangé, la carte se relit sans la correction', async () => {
-    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }], uncountable: 0 }
+    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, unit: null, volume: false }], uncountable: 0 }
     const { storing, user } = open([LASAGNES_4], { pantry })
     await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
     let refused = 0

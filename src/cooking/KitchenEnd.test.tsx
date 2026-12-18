@@ -39,8 +39,8 @@ const RECIPES = [
 const NO_PANTRY: PantryCard = { items: [], uncountable: 0 }
 const PANTRY: PantryCard = {
   items: [
-    { food_id: ONIONS, label: 'Oignons', measure: 'count', before: 5, after: 2, volume: false },
-    { food_id: FLOUR, label: 'Farine', measure: 'mass', before: 500, after: 200, volume: false },
+    { food_id: ONIONS, label: 'Oignons', measure: 'count', before: 5, after: 2, unit: null, volume: false },
+    { food_id: FLOUR, label: 'Farine', measure: 'mass', before: 500, after: 200, unit: null, volume: false },
   ],
   uncountable: 2,
 }
