@@ -40,6 +40,9 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
   // Lu d'avance (le lien survolé l'a préchargé), le contenu monte avec la feuille et pose son focus avant `showModal()`, qui le
   // reprendrait : la feuille le rend là où il s'était posé.
   const landedRef = useRef<HTMLElement>(null)
+  // Les parts sont focalisables (`tabIndex` -1) pour qu'un geste y pose le focus : sans titre focalisable avant elles, `showModal()`
+  // poserait le focus sur la première et la lecture commencerait au milieu de la fiche.
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const dish = useQuery(dishOptions(dishId))
   const household = useQuery(foyerOptions)
   const fridgeRead = useQuery({ ...fridgeOptions(arrival), select: (view) => parisDay(view.server_now) })
@@ -58,7 +61,7 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
   }
 
   return (
-    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} title={dish.data?.dish.label ?? shortName ?? texts.untitled}>
+    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} titleRef={titleRef} title={dish.data?.dish.label ?? shortName ?? texts.untitled}>
       {gone ? (
         <p className="text-texte">{texts.gone}</p>
       ) : unread ? (

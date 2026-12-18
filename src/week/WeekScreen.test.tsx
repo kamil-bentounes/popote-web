@@ -196,6 +196,8 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
           0: { lunch: [{ people: both, state: 'nothing_eaten' }], dinner: [{ people: [SAM], state: 'planned', plan: other('Resto') }, { people: [LEA], state: 'away' }] },
           [-1]: { lunch: [{ people: [SAM], state: 'eaten', plan: portion('chili') }] },
           3: { dinner: [{ people: [LEA], state: 'away' }] },
+          4: { lunch: [{ people: [SAM], state: 'away' }] },
+          5: { lunch: [{ people: both, state: 'away' }] },
         },
       }),
     )
@@ -207,9 +209,13 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     expect(dotFills(saturday)).toEqual([true, false])
     expect(within(strip()).getByRole('button', { name: 'mercredi 18, midi\u202f: rien de prévu, soir\u202f: rien de prévu' })).toBeTruthy()
     expect(within(strip()).getByRole('button', { name: 'samedi 21, midi\u202f: rien de prévu, soir\u202f: rien de prévu' }).getAttribute('aria-current')).toBeNull()
-    // Moi seul montré, le midi de samedi est noté.
+    // « Pas là » se dit quand tous ceux qu'on montre ne sont pas là ; l'un pas là et l'autre sans rien, le repas n'a rien de prévu.
+    expect(within(strip()).getByRole('button', { name: 'jeudi 19, midi\u202f: rien de prévu, soir\u202f: rien de prévu' })).toBeTruthy()
+    expect(dotFills(within(strip()).getByRole('button', { name: 'vendredi 20, midi\u202f: pas là, soir\u202f: rien de prévu' }))).toEqual([false, false])
+    // Moi seul montré, le midi de samedi est noté, et je ne suis pas là jeudi midi.
     await userEvent.click(screen.getByRole('button', { name: texts.onlyMe }))
     expect(dotFills(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: noté, soir\u202f: pas noté' }))).toEqual([true, false])
+    expect(within(strip()).getByRole('button', { name: 'jeudi 19, midi\u202f: pas là, soir\u202f: rien de prévu' })).toBeTruthy()
   })
 
   it('montre aujourd’hui et les six jours à venir ; les sept jours d’avant s’ouvrent au-dessus', async () => {
