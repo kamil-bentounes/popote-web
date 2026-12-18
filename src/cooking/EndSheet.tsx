@@ -140,7 +140,7 @@ function EndQuestions({ id, ending, title, titleOf, outdated, onOutdated }: EndQ
       {(preview.isPending && stopping) || pantry.isFetching ? <p>{texts.reading}</p> : null}
       {preview.isError || pantry.isError ? <p>{texts.readFailed}</p> : null}
       {shown.map((recipeId) => (
-        <fieldset key={recipeId} aria-labelledby={`${questionIds}-${recipeId}`} className="flex min-w-0 flex-col gap-2.5">
+        <fieldset key={recipeId} aria-labelledby={`${questionIds}-${recipeId}`} className="flex min-w-0 flex-col gap-4">
           <p id={`${questionIds}-${recipeId}`} ref={recipeId === next ? questionRef : undefined} tabIndex={-1}>
             <StrongPhrase phrase={texts.cooked(titleOf(recipeId))} />
           </p>
