@@ -12302,9 +12302,9 @@ export interface components {
             ask_discarded: boolean;
             /**
              * Lost Meals
-             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis (`taken`), ou que la part n'atteint plus avant sa date (`expires_before`). Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
              */
-            lost_meals: components["schemas"]["ReleasedMeal"][];
+            lost_meals: components["schemas"]["LostAgainMeal"][];
             /** @description Le morceau d'« Aujourd'hui » à jour, au moment de la réponse. */
             patch: components["schemas"]["MealPatch"];
             /**
@@ -12402,6 +12402,33 @@ export interface components {
              * Format: uuid
              */
             recipe_id: string;
+        };
+        /**
+         * LostAgainMeal
+         * @description Un repas que la part rendue ne reprend pas : « Le samedi soir de Sam a changé entre-temps ».
+         */
+        LostAgainMeal: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Meal
+             * @enum {string}
+             */
+            meal: "lunch" | "dinner";
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /**
+             * Reason
+             * @description `taken` : le repas a pris autre chose depuis ; `expires_before` : il est encore libre, mais la part, sortie du congélateur, n'y tient plus.
+             * @enum {string}
+             */
+            reason: "taken" | "expires_before";
         };
         /** MaPart */
         MaPart: {
@@ -12563,9 +12590,9 @@ export interface components {
             entry: components["schemas"]["CancelledMealEntry"];
             /**
              * Lost Meals
-             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis (`taken`), ou que la part n'atteint plus avant sa date (`expires_before`). Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
              */
-            lost_meals: components["schemas"]["ReleasedMeal"][];
+            lost_meals: components["schemas"]["LostAgainMeal"][];
             patch: components["schemas"]["MealPatch"];
             /**
              * Restored Planned

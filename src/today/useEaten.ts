@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { foyerOptions, type MembreDuFoyer } from '../api/ressources/foyer'
 import { optionsEcriture } from '../api/reprises'
 import {
   MealConflict,
@@ -36,8 +37,11 @@ type Attempt =
  */
 export type EatenStep =
   | { name: 'sending' | 'checking' | 'uncertain' | 'unverified' | 'refused' | 'noted' | 'not-cancelled' }
-  /** `lostMeals` : les repas où les parts rendues étaient prévues, pris entre-temps ; inconnus quand seule P1 relue a pu le dire. */
-  | { name: 'cancelled'; lostMeals: MealEntryCancelled['lost_meals'] }
+  /**
+   * `lostMeals` : les repas où les parts rendues étaient prévues et qu'elles ne retrouvent pas ; inconnus quand seule P1 relue a pu le
+   * dire. `members` : le foyer, pour dire à qui étaient ceux pris entre-temps ; vide s'il n'y en a pas ou s'il n'a pas pu se lire.
+   */
+  | { name: 'cancelled'; lostMeals: MealEntryCancelled['lost_meals']; members: readonly MembreDuFoyer[] }
   | { name: 'pending'; write: Attempt['write'] }
   | { name: 'conflict'; code: string; taker: string | null }
 
@@ -100,7 +104,7 @@ export function useEaten(state: Today | undefined) {
       (fresh) => {
         const shown = fresh.meal_row.last_entry?.id === attempt.entry.id
         if (note) settle(attempt, { name: shown ? 'noted' : 'uncertain' })
-        else settle(attempt, shown ? { name: 'not-cancelled' } : { name: 'cancelled', lostMeals: [] })
+        else settle(attempt, shown ? { name: 'not-cancelled' } : { name: 'cancelled', lostMeals: [], members: [] })
       },
       () => settle(attempt, { name: note ? 'unverified' : 'not-cancelled' }),
     )
@@ -110,7 +114,16 @@ export function useEaten(state: Today | undefined) {
     start(attempt, { name: 'sending' })
     const note = attempt.write === 'note'
     mutation.mutate(attempt, {
-      onSuccess: (result) => settle(attempt, 'restored_planned' in result ? { name: 'cancelled', lostMeals: result.lost_meals } : { name: 'noted' }),
+      onSuccess: (result) => {
+        if (!('restored_planned' in result)) return settle(attempt, { name: 'noted' })
+        const lostMeals = result.lost_meals
+        if (!lostMeals.some(({ reason }) => reason === 'taken')) return settle(attempt, { name: 'cancelled', lostMeals, members: [] })
+        // Sans le foyer, la bulle dit ces repas sans prénom : elle n'attend pas de reprise pour ça.
+        queryClient.ensureQueryData({ ...foyerOptions, retry: false }).then(
+          ({ members }) => settle(attempt, { name: 'cancelled', lostMeals, members }),
+          () => settle(attempt, { name: 'cancelled', lostMeals, members: [] }),
+        )
+      },
       onError: (error) => {
         if (error instanceof MealConflict) {
           // La dernière part prise par l'autre membre ne se dit qu'à qui voulait manger le plat prévu.
