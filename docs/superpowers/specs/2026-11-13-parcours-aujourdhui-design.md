@@ -102,7 +102,7 @@ réduit). Elle tient en une phrase et porte son bouton dans la bulle :
 
 | Priorité | Chose | Texte | Bouton |
 |---|---|---|---|
-| 1 | Une part à jeter (périmée) | Une part de chili décongelée depuis le 5 novembre : à jeter. | Jeté |
+| 1 | Une part à jeter (périmée) | Une part de chili décongelée depuis le 5 novembre : à jeter. (le jour même : « depuis aujourd'hui », pas sa date) | Jeté |
 | 2 | Des portions à sortir du congélateur pour le prochain repas prévu | Sors 2 parts de chili pour demain midi. | Je les sors |
 
 - **Une part à jeter est toujours la chose n° 1** (décision du propriétaire, 14/11/2026). Dès qu'une part est à jeter,

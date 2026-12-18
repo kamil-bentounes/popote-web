@@ -84,6 +84,13 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
     expect(said({ ...discard, portion_ids: portionIds(3) }).text).toBe('3 parts de chili décongelées depuis le 5 novembre\u202f: à jeter.')
   })
 
+  it('1. une part à jeter depuis le jour même : « depuis aujourd’hui », pas sa date', () => {
+    const discard = { kind: 'discard' as const, ...IDS, dish_short_name: 'œufs cocotte', due_on: day(0), origin: 'fridge' as const, taken_out_on: null }
+    expect(said(discard).text).toBe('Une part d’œufs cocotte périmée depuis aujourd’hui\u202f: à jeter.')
+    expect(said({ ...discard, origin: 'taken_out', taken_out_on: day(0) }).text).toBe('Une part d’œufs cocotte décongelée depuis aujourd’hui\u202f: à jeter.')
+    expect(said({ ...discard, due_on: day(-1) }).text).toBe('Une part d’œufs cocotte périmée depuis le 14 novembre\u202f: à jeter.')
+  })
+
   it('1. une part liée à un repas passé : « Tu l’as mangée » et toujours le nom du jour, même hier', () => {
     const ask = { kind: 'ask_eaten' as const, ...IDS, dish_short_name: 'lasagnes', meal: { day: day(-4), meal: 'dinner' as const }, person_id: SAM, slot_version: 1 }
     expect(said(ask)).toEqual({ strong: 'Tu l’as mangée mercredi soir\u202f?', text: 'Tu l’as mangée mercredi soir\u202f? Ta part de lasagnes est à jeter.' })

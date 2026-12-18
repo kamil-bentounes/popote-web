@@ -636,7 +636,7 @@ test.describe('Ajouter (§ 11)', () => {
     await choose(sauce, 'Placard')
     await ticket(page).getByRole('group', { name: 'Beurre' }).getByRole('button', { name: 'Enlever ce produit' }).click()
     await addSheet(page).getByRole('button', { name: '+ Ajouter ce que j’ai oublié' }).click()
-    const forgotten = ticket(page).getByRole('group', { name: 'Nom' })
+    const forgotten = ticket(page).getByRole('group', { name: 'Ligne 3' })
     await forgotten.getByRole('textbox', { name: 'Combien ?' }).fill('6')
     await forgotten.getByRole('textbox', { name: 'Nom' }).fill('Œufs')
     await expect(addSheet(page).getByRole('checkbox', { name: 'Ranger Œufs' })).toBeChecked()
@@ -693,7 +693,7 @@ test.describe('Ajouter (§ 11)', () => {
       await accessible(page)
 
       await addSheet(page).getByRole('button', { name: 'À la main' }).click()
-      const line = ticket(page).getByRole('group', { name: 'Nom' })
+      const line = ticket(page).getByRole('group', { name: 'Ligne 1' })
       await line.getByRole('textbox', { name: 'Combien ?' }).fill('1')
       await line.getByRole('textbox', { name: 'Unité' }).fill('L')
       await line.getByRole('textbox', { name: 'Nom' }).fill('Lait')

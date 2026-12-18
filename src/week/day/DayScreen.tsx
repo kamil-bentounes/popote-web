@@ -431,7 +431,8 @@ function MealAction({ meal, read, name, writable, actions }: { meal: Meal; read:
       </Link>
     ) : null
   }
-  if (!writable || !slot.needs_noting) return null
+  // « Je ne sais plus » laisse le repas pas noté (§ 5.3) : seule la bulle ne le ramène plus, il se note encore d'ici.
+  if (!writable || !(slot.needs_noting || (slot.skipped && !read.marked))) return null
   return (
     <Button variant="jaune" size="petit" onClick={() => actions.catchUp({ day: read.day, meal })}>
       {slot.state === 'away' ? texts.day.sayAway(name) : texts.day.noteMeal}

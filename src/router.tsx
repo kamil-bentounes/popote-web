@@ -58,8 +58,8 @@ declare module '@tanstack/history' {
     placePortions?: boolean
     /** « Prévoir ce repas » au détail d'un jour à venir : la semaine ouvre la feuille de ce repas, pour ce membre. */
     planMeal?: { day: string; meal: 'lunch' | 'dinner'; personId: string }
-    /** La feuille ouverte sur l'écran, que le retour arrière ferme (`useBackCloses`). */
-    sheet?: 'meal' | 'weekMenu' | 'catchUp' | 'product' | 'line'
+    /** La feuille ouverte sur l'écran (ou le choix d'un déplacement), que le retour arrière ferme (`useBackCloses`). */
+    sheet?: 'meal' | 'weekMenu' | 'catchUp' | 'product' | 'line' | 'move'
     /** Ce que l'invention, puis chaque ajustement, ont dit de la recette du brouillon : sa demande (« Autre idée »), quoi acheter. */
     invention?: InventionMemory
   }

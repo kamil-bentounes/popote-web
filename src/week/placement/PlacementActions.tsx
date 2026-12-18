@@ -62,10 +62,14 @@ function Note({ note }: { note: ProposalNote }) {
   )
 }
 
-/** « Congèle-les » : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9) ; rien ne s'écrit d'ici. */
+/**
+ * « Congèle-les » : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9) ; rien ne s'écrit d'ici. « à vérifier » passe sous le
+ * verbe : à côté, dans un demi-bouton de téléphone, les deux se coupaient et se lisaient « Congèle- à vérifier les ».
+ */
 function FreezeLink({ dishId, count, toCheck, size }: { dishId: string; count: number; toCheck: boolean; size: 'normal' | 'petit' }) {
+  const look = size === 'petit' ? 'bouton bouton--blanc bouton--petit' : 'bouton bouton--blanc'
   return (
-    <Link to="/frigo/plat/$dishId" params={{ dishId }} state={{ freezeFree: true }} className={size === 'petit' ? 'bouton bouton--blanc bouton--petit' : 'bouton bouton--blanc'}>
+    <Link to="/frigo/plat/$dishId" params={{ dishId }} state={{ freezeFree: true }} className={toCheck ? `${look} flex-col gap-0` : look}>
       {texts.placement.freezeThem(count)}
       {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
       {toCheck && (

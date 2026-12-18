@@ -101,6 +101,7 @@ export const fridge = {
     planned: (meal: string, owner: string | null) => (owner === null ? `prévue ${meal}` : `prévue ${meal} pour ${owner}`),
     gone: 'Ce plat n’est plus là.',
     unread: 'Je n’ai pas pu lire ce plat.',
+    offline: 'Je la lirai quand le réseau revient.',
     retry: 'Réessayer',
   },
 
@@ -281,6 +282,9 @@ export const fridge = {
       addForgotten: '+ Ajouter ce que j’ai oublié',
       checked: (name: string) => `Ranger ${name}`,
       remove: (name: string) => `Enlever ${name}`,
+      /** Proposé : une ligne encore sans nom se nomme par sa place (« Ranger la ligne 2 »), sans quoi sa case se lirait « Ranger », comme le bouton final. */
+      unnamed: (position: number) => `la ligne ${position}`,
+      unnamedGroup: (position: number) => `Ligne ${position}`,
       removeShort: 'Enlever',
       parts,
       howMany: 'Combien\u202f?',
@@ -339,6 +343,7 @@ export const fridge = {
   /** La feuille d'un produit (§ 11.4). Tout est proposé, sauf « Fini », « Annuler », « Enregistrer » et la question des courses. */
   product: {
     loading: 'Je cherche ce produit…',
+    offline: 'Je le lirai quand le réseau revient.',
     gone: 'Ce produit n’est plus là.',
     unavailable: { strong: 'Popote ne répond pas.', after: ' Réessaie dans un moment.' } satisfies Phrase,
     toCheck: 'Sa date est passée\u202f: à vérifier.',
@@ -364,9 +369,10 @@ export const fridge = {
 
   /** La bulle (§ 8) : les textes de l'accueil, repris au mot près. */
   bubble: {
-    discard: (count: number, dish: string, since: string, thawed: boolean): Phrase => ({
+    /** `since` : le jour (« 17 décembre »), ou `null` pour aujourd'hui, que sa date ferait lire comme un autre jour. */
+    discard: (count: number, dish: string, since: string | null, thawed: boolean): Phrase => ({
       strong: `${partsInWords(count)} ${ofDish(dish)}`,
-      after: ` ${thawed ? 'décongelée' : 'périmée'}${isOne(count) ? '' : 's'} depuis le ${since}\u202f: à jeter.`,
+      after: ` ${thawed ? 'décongelée' : 'périmée'}${isOne(count) ? '' : 's'} depuis ${since === null ? 'aujourd’hui' : `le ${since}`}\u202f: à jeter.`,
     }),
     /** La seconde phrase et le pluriel sont proposés : la question seule ne dit pas de quelle part on parle. */
     askEaten: (count: number, dish: string, when: string): Phrase =>

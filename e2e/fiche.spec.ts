@@ -268,6 +268,41 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await expect(feuille).toHaveCount(0)
 })
 
+test('au clavier, ce que la fiche dit sous « Plus jamais » ne reste pas sous la barre des parts, ni « C’est défait. » qui le défait', async ({
+  page,
+  context,
+}) => {
+  await simuleLApi(context)
+  await page.goto(`/recettes/${ID}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Cuisses de poulet à la basquaise' })).toBeVisible()
+  await pose(page)
+  const plusJamais = page.getByRole('button', { name: 'Plus jamais' })
+  const barre = page.getByRole('group', { name: 'Parts' }).locator('xpath=ancestor::div[contains(@class, "sticky")][1]')
+  // Là où une tabulation laisse le bouton : juste au-dessus de la barre collée en bas, la phrase qu'il fait écrire tombe dessous.
+  const auBordDeLaBarre = async () => {
+    const haut = await barre.evaluate((element) => element.getBoundingClientRect().top)
+    await plusJamais.evaluate((bouton, haut) => scrollBy(0, bouton.getBoundingClientRect().bottom - (haut - 4)), haut)
+  }
+  const visible = async (texte: string) => {
+    const phrase = page.locator('output').filter({ hasText: texte })
+    await expect(phrase).toBeVisible()
+    const bas = await phrase.evaluate((element) => element.getBoundingClientRect().bottom)
+    const haut = await barre.evaluate((element) => element.getBoundingClientRect().top)
+    return bas <= haut
+  }
+
+  await auBordDeLaBarre()
+  await plusJamais.focus()
+  await page.keyboard.press('Enter')
+  await expect(plusJamais).toHaveAttribute('aria-pressed', 'true')
+  expect(await visible('Elle n’est plus proposée ni listée'), 'la phrase de « Plus jamais » passe au-dessus de la barre').toBe(true)
+
+  await auBordDeLaBarre()
+  await page.keyboard.press('Enter')
+  await expect(plusJamais).toHaveAttribute('aria-pressed', 'false')
+  expect(await visible('C’est défait.'), '« C’est défait. » passe au-dessus de la barre').toBe(true)
+})
+
 /** Les valeurs d'une part en fourchette, plus larges que les valeurs exactes : celles d'une recette où les œufs se comptent à la pièce. */
 const EN_FOURCHETTE = { ...BASQUAISE.values, fiber_g: valeur(3.1, 2.8, 3.4), carb_g: valeur(71.8, 70.2, 73.6), fat_g: valeur(16.8, 16.4, 17.2) }
 
@@ -356,6 +391,34 @@ test('une recette inventée, sans photo ni parts : le bandeau, le carré, la rai
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'inventee.png')
 })
+
+for (const ecran of ['téléphone', 'PC']) {
+  test(`${ecran}, une étape écrite puis « Ajouter un ingrédient » : la question et ses deux boutons tiennent dans le cadre jaune`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip((ecran === 'PC') !== (info.project.name === 'pc'), `l’écran ${ecran} seulement`)
+    await simuleLApi(context)
+    await page.goto(`/recettes/brouillon/${BROUILLON_ID}`)
+    const recapitulatif = page.getByRole('article', { name: 'Le récapitulatif' })
+    await recapitulatif.getByRole('button', { name: 'Ajouter une étape' }).click()
+    await recapitulatif.getByRole('form').getByLabel('L’étape').fill('Parsemer de persil.')
+    await recapitulatif.getByRole('button', { name: 'Ajouter un ingrédient' }).click()
+    const question = recapitulatif.getByRole('group', { name: 'Pas encore enregistré. Je jette ce que tu as écrit\u202f?' })
+    await expect(question.getByRole('button', { name: 'Continuer d’écrire' })).toBeFocused()
+    const dehors = await question.evaluate((cadre) => {
+      const bord = cadre.getBoundingClientRect()
+      const phrase = cadre.querySelector('legend')!.getBoundingClientRect()
+      return [...cadre.querySelectorAll('button')].flatMap((bouton) => {
+        const boite = bouton.getBoundingClientRect()
+        const dedans = boite.left >= bord.left && boite.right <= bord.right && boite.top >= phrase.bottom && boite.bottom <= bord.bottom
+        return dedans ? [] : [`${bouton.textContent} ${Math.round(boite.left)}-${Math.round(boite.right)} × ${Math.round(boite.top)}-${Math.round(boite.bottom)}`]
+      })
+    })
+    expect(dehors, 'les boutons sous la phrase, dans le cadre').toEqual([])
+    await expectNoHorizontalScroll(page)
+  })
+}
 
 test('le brouillon d’une recette reprise : ses étapes longues se lisent sur toute leur ligne ; axe', async ({ page, context }, info) => {
   await simuleLApi(context)
