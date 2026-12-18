@@ -125,6 +125,14 @@ describe('linesNamedIn', () => {
     expect(ranks('Saler et poivrer, puis servir en riant.')).toEqual([])
   })
 
+  it('un produit tiré d’un aliment ne nomme pas l’aliment par son premier mot : l’huile d’olive n’est pas l’olive', () => {
+    const vinaigrette = [line(1, '60 g d’olives noires', 'olive noire', 'g'), line(2, '2 c. à café de moutarde', 'moutarde'), line(3, '20 g de cidre brut', 'cidre brut', 'g')]
+    const named = (text: string) => linesNamedIn(text, vinaigrette).map(({ rank }) => rank)
+
+    expect(named('Dans un bol, mélangez : la moutarde, le vinaigre de cidre et une cuillère à soupe d’huile d’olive par personne.')).toEqual([2])
+    expect(named('Ajoutez les olives, puis un filet d’huile d’olive.')).toEqual([1])
+  })
+
   it('une ligne sans aliment reconnu se nomme par son texte, sans sa quantité ni son unité', () => {
     const cheese = [
       line(1, '800 g de pommes de terre', 'pomme de terre, crue', 'g'),

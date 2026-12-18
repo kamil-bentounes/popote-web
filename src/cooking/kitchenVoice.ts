@@ -103,15 +103,27 @@ interface NamedLine {
 
 /**
  * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte sans sa quantité
- * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »).
+ * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »), sauf quand ce mot dit
+ * de quoi est fait un produit (« olive noire » : pas « l'huile d'olive »).
  */
 export function linesNamedIn<Line extends NamedLine>(text: string, lines: readonly Line[]): Line[] {
   const said = ` ${singular(normalized(text))} `
   return lines.filter((line) => {
     const name = nameOf(line)
     const [first = ''] = name.split(' ')
-    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && said.includes(` ${first} `))
+    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && namesAFood(said, first))
   })
+}
+
+/** Ce qu'on tire d'un aliment sans qu'il soit cet aliment : « huile d'olive », « vinaigre de cidre », « fond de veau ». */
+const MADE_FROM = / (?:huile|vinaigre|lait|creme|beurre|bouillon|fond|sirop) de?$/
+
+/** Le mot est dit au moins une fois pour lui-même, pas seulement pour dire de quoi est fait un produit. */
+function namesAFood(said: string, word: string) {
+  for (let at = said.indexOf(` ${word} `); at >= 0; at = said.indexOf(` ${word} `, at + 1)) {
+    if (!MADE_FROM.test(said.slice(0, at))) return true
+  }
+  return false
 }
 
 /** Les lignes que nomme le texte d'une étape, ou toutes quand il n'en nomme aucune (une étape « Mélanger le tout. »). */
