@@ -6,6 +6,7 @@ import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { recentErrors } from '../../api/recent-errors'
 import { appareilsOptions } from '../../api/ressources/appareils'
 import { useSendReport, type BugReportRequest, type ChosenImage } from '../../api/ressources/bug-reports'
+import { settingsStateOptions } from '../../api/ressources/settings-state'
 import { frontVersionOptions } from '../../api/ressources/version'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { compte } from '../../textes/compte'
@@ -44,11 +45,15 @@ function useDeviceName() {
 
 /**
  * Ce qu'un envoi en échec dit : les deux refus du parcours ont leur phrase, comme l'envoi que le serveur traite encore (son issue n'est
- * pas connue), le reste celle de son état commun.
+ * pas connue), le reste celle de son état commun. Le quota du jour ne propose d'ajouter un mot que si un signalement est encore en
+ * cours ; sans le savoir (`undefined`), il n'en promet rien.
  */
-function refusal(error: Error) {
+function refusal(error: Error, openReports: number | undefined) {
   if (estRefus(error, 409, 'requete_en_cours')) return help.unsure
-  if (estRefus(error, 429, 'quota_signalements')) return help.refused.dailyQuota
+  if (estRefus(error, 429, 'quota_signalements')) {
+    const { title, text, withOpen } = help.refused.dailyQuota
+    return { title, text: openReports !== undefined && openReports > 0 ? withOpen : text }
+  }
   if (estRefus(error, 409, 'trop_de_signalements_ouverts')) return help.refused.tooManyOpen
   const { phrase, aide } = phraseDErreur(error)
   return { title: phrase, text: aide }
@@ -70,6 +75,7 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
   const [imageRefused, setImageRefused] = useState(false)
   const version = useQuery(frontVersionOptions)
   const deviceName = useDeviceName()
+  const { data: openReports } = useQuery({ ...settingsStateOptions, select: (state) => state.cards.help.open_reports })
   const sending = useSendReport()
   // `isPending` ne retient « Envoyer » qu'au rendu suivant : deux appuis dans le même instant partiraient tous les deux.
   const inFlight = useRef(false)
@@ -136,7 +142,7 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
     setStep('tell')
   }
 
-  const failure = sending.isError ? refusal(sending.error) : null
+  const failure = sending.isError ? refusal(sending.error, openReports) : null
 
   return (
     <Screen className={SUBJECT_SCREEN}>

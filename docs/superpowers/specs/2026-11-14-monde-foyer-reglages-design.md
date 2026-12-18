@@ -461,7 +461,8 @@ est un amendement au plan de l'IA, dont Q7 dépend.)
 
 Deux tuiles : « Une question » et « Signaler un bug ».
 
-- **« Une question »** ouvre la feuille de Popote, qui répond sur l'appli et mène au bon écran.
+- **« Une question »** ouvre la feuille de Popote, qui répond sur l'appli et mène au bon écran. Popote au repos, la
+  tuile est éteinte et le dit : « Je me repose : pose ta question à mon retour. »
 
 ### 10.1 Signaler un bug
 
@@ -510,7 +511,8 @@ multipart), qui remplit seul l'écran et l'erreur. Le parcours est ouvert à une
   compris** : l'écran le dit (la phrase du ticket ci-dessus), et le texte lu par l'outil est délimité et tronqué
   (§ 10.3).
 - **Dix signalements par jour et par personne au plus, et cinq ouverts à la fois** ; au-delà du dixième : « **C'est
-  noté pour aujourd'hui.** Reviens demain, ou ajoute un mot à un signalement en cours. » ; au sixième ouvert :
+  noté pour aujourd'hui.** Reviens demain, ou ajoute un mot à un signalement en cours. » (« Reviens demain. » seul quand
+  aucun n'est en cours) ; au sixième ouvert :
   « **Tu as déjà cinq signalements en cours.** Ajoute un mot à l'un d'eux, ou attends qu'il soit traité. »
 
 ### 10.2 Mes signalements

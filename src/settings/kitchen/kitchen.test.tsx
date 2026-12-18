@@ -78,6 +78,19 @@ const PRODUITS = {
   items: [aliment(POULET, '<b>Poulet</b>', 25), aliment(SIROP, 'Sirop', 0), aliment(SKYR, 'Skyr', 10, { unit: 'pot', unit_g: 125 })],
   next_cursor: null,
 }
+const REGLAGES = {
+  person: { first_name: 'Sam', color_slot: 1 },
+  household: { members: [{ first_name: 'Sam', color_slot: 1, is_me: true }], custom_name: null, seats_free: 1 },
+  cards: {
+    goals: null,
+    notifications: { state: 'off', devices_activated: 0 },
+    kitchen: { state: 'set', appliances: ['four', 'plaques'], supplement: { name: 'Skyr' } },
+    household: { state: 'alone' },
+    popote: null,
+    help: { open_reports: 0, fixed_unseen: 0 },
+  },
+  dots: { to_set: [], green: [] },
+}
 const ecrite = (cuisine: Cuisine) => ({ ...cuisine, patch: { cards: {}, server_now: '2026-11-20T18:00:00Z' } })
 const avec = (cuisine: Cuisine, code: string, owned: boolean, capacity: number | null): Cuisine => ({
   ...cuisine,
@@ -362,6 +375,64 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     expect(pastille('Plaques')).toHaveAttribute('aria-pressed', 'false')
     expect(pastille('Four · 2 plats')).toHaveAttribute('aria-pressed', 'true')
     expect(envois).toHaveLength(1)
+  })
+
+  it('la capacité d’un appareil que l’autre vient de retirer (412) : la feuille se ferme sur le refus, la pastille reprend le focus, les cartes se relisent', async () => {
+    const { envois, note } = api()
+    const lectures = { reglages: 0 }
+    serveur.use(
+      // Sur un grand écran, les cartes des réglages restent à côté de la cuisine : la sienne doit suivre l'appareil retiré.
+      http.get(`${API}/me/settings`, () => {
+        lectures.reglages += 1
+        return HttpResponse.json(REGLAGES)
+      }),
+      http.put(`${API}/household/kitchen/appliances/:code`, async ({ request }) => {
+        await note(request)
+        return probleme(412, 'precondition_echouee', { current: avec(CUISINE, 'plaques', false, null) })
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await waitFor(() => expect(lectures.reglages).toBeGreaterThan(0))
+    const avant = lectures.reglages
+
+    await user.click(plusDe('Plaques')!)
+    const feuille = await screen.findByRole('dialog', { name: textes.appliances.capacityOf('Plaques') })
+    await user.click(within(feuille).getByRole('button', { name: textes.confirm }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await within(carte(textes.appliances.title)).findByRole('alert')).toHaveTextContent(`${textes.stale.strong} ${textes.stale.after}`)
+    expect(pastille('Plaques')).toHaveAttribute('aria-pressed', 'false')
+    expect(plusDe('Plaques')).toBeNull()
+    await waitFor(() => expect(pastille('Plaques')).toHaveFocus())
+    await waitFor(() => expect(lectures.reglages).toBeGreaterThan(avant))
+    expect(envois).toHaveLength(1)
+  })
+
+  it('la capacité que l’autre vient de changer (412) : la feuille se ferme, la carte montre la sienne et le dit, rien n’est rejoué', async () => {
+    const { envois, note } = api()
+    serveur.use(
+      http.put(`${API}/household/kitchen/appliances/:code`, async ({ request }) => {
+        await note(request)
+        return probleme(412, 'precondition_echouee', { current: avec(CUISINE, 'four', true, 3) })
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+
+    await user.click(plusDe('Four')!)
+    const feuille = await screen.findByRole('dialog', { name: textes.appliances.capacityOf('Four') })
+    const champ = within(feuille).getByRole('textbox')
+    await user.clear(champ)
+    await user.type(champ, '5')
+    await user.click(within(feuille).getByRole('button', { name: textes.confirm }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await within(carte(textes.appliances.title)).findByRole('alert')).toHaveTextContent(`${textes.stale.strong} ${textes.stale.after}`)
+    expect(pastille('Four · 3 plats')).toHaveAttribute('aria-pressed', 'true')
+    expect(envois.map(({ body }) => body)).toEqual([{ owned: true, capacity: 5 }])
   })
 
   it('« Annuler » laisse la pastille comme elle était et relit la cuisine (l’écriture a pu passer)', async () => {

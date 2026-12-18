@@ -353,11 +353,23 @@ describe('le lien du mail', () => {
     expect(champDuPrenom()).not.toHaveAttribute('aria-invalid')
   })
 
-  it('le champ du prénom ne prend pas plus de 30 caractères (la limite de l’API)', async () => {
-    apiDuLien()
+  it('un prénom de plus de 30 caractères (la limite de l’API) n’est pas coupé : il ne part pas, et le champ le dit', async () => {
+    const user = userEvent.setup()
+    const releve = apiDuLien()
     monte()
     await screen.findByRole('heading', { name: textes.salut('Léa') })
-    expect(champDuPrenom()).toHaveAttribute('maxlength', '30')
+    await user.clear(champDuPrenom())
+    await user.paste("Marie-Bénédicte de La Tour-d'Auvergne")
+    expect(champDuPrenom()).toHaveValue("Marie-Bénédicte de La Tour-d'Auvergne")
+    await user.click(rejoindre())
+    expect(champDuPrenom()).toHaveAccessibleDescription(textes.prenomRefuse)
+    expect(champDuPrenom()).toHaveFocus()
+    expect(releve.acceptations).toEqual([])
+
+    await user.clear(champDuPrenom())
+    await user.type(champDuPrenom(), 'Marie-Bénédicte')
+    await user.click(rejoindre())
+    await waitFor(() => expect(releve.acceptations).toEqual([{ token: JETON, first_name: 'Marie-Bénédicte' }]))
   })
 
   it('sans prénom d’invitée ni d’hôte : le salut seul, une place libre, et aucune phrase sur l’hôte', async () => {
