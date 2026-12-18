@@ -2404,7 +2404,7 @@ export interface paths {
         };
         /**
          * Les parts qu'un geste prendrait par défaut
-         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées ; à date égale, « Jeter », « Congeler », « Il y en a moins » et « Sortir » prennent les libres, puis le repas le plus lointain d'abord. Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
+         * @description Les `count` premières parts du plat qui permettent le geste, dans l'ordre du serveur : « Jeter » prend les parts à jeter d'abord ; « En manger », les libres (les miennes d'abord), puis les prévues, le repas le plus lointain d'abord ; les autres gestes, les miennes, puis les plus pressées ; à date égale, « Jeter », « Congeler » et « Il y en a moins » prennent les libres, puis le repas le plus lointain d'abord ; « Sortir », les libres, puis les parts des repas qu'elles tiendront une fois sorties, le plus proche d'abord, puis celles qui perdraient le leur (`take_out_releases_meal` de la fiche). Vide si aucune ne s'y prête. `404` pour un plat inconnu, sans part vivante ou d'un autre foyer.
          */
         get: operations["get_dish_selection"];
         put?: never;
@@ -9001,6 +9001,11 @@ export interface components {
              * @enum {string}
              */
             state: "fridge" | "freezer" | "taken_out" | "to_discard";
+            /**
+             * Take Out Releases Meal
+             * @description « Sortir » lui retirerait son repas prévu : sortie, elle serait à jeter avant. Faux pour une part libre ou qui ne se sort pas ; les autres gestes vident tout repas prévu.
+             */
+            take_out_releases_meal: boolean;
             /** Urgency */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
             /**
