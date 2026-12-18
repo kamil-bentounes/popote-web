@@ -55,3 +55,20 @@ describe('errorsOf : la quantité d’un produit', () => {
     expect(errorsOf(left(amount), null)).toEqual(found)
   })
 })
+
+// Le champ date natif prend une année à 5 ou 6 chiffres tapée au clavier ; l'API, une date jusqu'au 31 décembre 9999 : refusée par
+// elle, la date ne dirait pas quoi corriger. happy-dom vide une telle valeur, d'où ce test sans écran.
+describe('errorsOf : l’année de « Bon jusqu’au »', () => {
+  const product = (bestBefore: string) => ({ ...blankLine(), checked: true, name: 'Taboulé', bestBefore })
+  const dish = (bestBefore: string) => ({ ...product(bestBefore), asDish: true, quantity: '1', dish: null })
+
+  it.each(['22026-02-21', '202612-02-21'])('« %s » ne se range pas, ni en produit ni en plat, et le champ le dit', (bestBefore) => {
+    expect(errorsOf(product(bestBefore), '2026-12-18')).toEqual({ bestBefore: 'L’année s’écrit en 4 chiffres.' })
+    expect(errorsOf(dish(bestBefore), '2026-12-18')).toEqual({ bestBefore: 'L’année s’écrit en 4 chiffres.' })
+  })
+
+  it('une année à 4 chiffres se range', () => {
+    expect(errorsOf(product('9999-12-31'), '2026-12-18')).toEqual({})
+    expect(errorsOf(dish('2026-12-18'), '2026-12-18')).toEqual({})
+  })
+})

@@ -12,6 +12,7 @@ import { recipes as recipeTexts } from '../textes/recipes'
 import { Block } from '../ui/Block'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 import { DressingSplitSheet } from './DressingSplitSheet'
 import { memberName } from './phrases'
 
@@ -172,6 +173,7 @@ function DishWeighing({ id, recipeId, title, onWeighed, onFailed }: DishWeighing
   const [unlikely, setUnlikely] = useState<number | null>(null)
   const field = useRef<HTMLInputElement>(null)
   const question = useRef<HTMLParagraphElement>(null)
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
   // La clé d'une pesée qui n'est pas partie resservira à la même pesée : l'API ne la pose qu'une fois.
   const sent = useRef<{ body: string; key: CleIdempotence } | null>(null)
 
@@ -202,13 +204,16 @@ function DishWeighing({ id, recipeId, title, onWeighed, onFailed }: DishWeighing
     event.preventDefault()
     const written = typed.trim()
     const weight = Number(written.replace(/\D/g, ''))
-    if (!WHOLE_GRAMS.test(written) || weight < WEIGHT_G.min || weight > WEIGHT_G.max) return setInvalid(true)
+    if (!WHOLE_GRAMS.test(written) || weight < WEIGHT_G.min || weight > WEIGHT_G.max) {
+      setInvalid(true)
+      return refused()
+    }
     setInvalid(false)
     send(weight, false)
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+    <form ref={form} noValidate onSubmit={submit} className="flex flex-col gap-3">
       <Field
         ref={field}
         label={texts.weight(title)}

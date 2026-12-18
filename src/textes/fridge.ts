@@ -328,6 +328,7 @@ export const fridge = {
       kcal: 'De 0 à 5 000 kcal, sans virgule.',
       protein: 'De 0 à 500 g.',
       pastDate: 'Cette date est passée.',
+      yearDigits: 'L’année s’écrit en 4 chiffres.',
     },
     /** Le lieu, dans la ligne d’un produit changé : « Café, placard : ». */
     placeInLine: { fridge: 'frigo', freezer: 'congélateur', pantry: 'placard' },

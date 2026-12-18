@@ -165,6 +165,17 @@ describe('Popote place les parts (§ 5.1)', () => {
     expect(api.reads).toEqual([])
   })
 
+  it('venue du rangement quand la bulle dit autre chose (une part prise), les parts neuves sont proposées quand même', async () => {
+    const taken: Week['bubble'] = { kind: 'part_taken', ids: ['avis-1'], taker_first_name: 'Léa', dish_short_name: 'Curry', lost_meals: [], replacement: null }
+    const api = placementApi({ weeks: [{ ...FRESH, bubble: taken }] })
+    const { router } = mountWeek()
+    void router.navigate({ to: '/semaine', state: { placePortions: true } })
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(api.reads).toHaveLength(1)
+    expect(router.state.location.state.placePortions).toBeUndefined()
+  })
+
   it('« Ça me va » écrit la proposition telle quelle, fête la semaine prête et mène au premier jour rempli', async () => {
     const api = placementApi()
     const { user, container } = await opens({ reducedMotion: false })
