@@ -90,6 +90,7 @@ export function dishPortion(overrides: Partial<DishPortion> = {}): DishPortion {
     urgency: { code: 'days_left', days: 4 },
     planned_on: null,
     allowed: { eat: true, freeze: 'yes', take_out: false, discard: true, correct: true, remove: true, ate_expired: false },
+    take_out_releases_meal: false,
     ...overrides,
   }
 }

@@ -638,7 +638,7 @@ export class SettingsWorld {
   private newReport(personId: string, sent: Schemas['SignalementDemande'], { browser, os }: Pick<Device, 'browser' | 'os'>): Report {
     const { id, text, screen, app_version, error_refs = [] } = sent
     const { now } = this
-    const detail: Schemas['Signalement'] = { id, text, screen, app_version, error_refs, device_browser: browser, device_os: os, state: 'received', created_at: now, state_at: now, messages: [] }
+    const detail: Schemas['Signalement'] = { id, text, screen, app_version, error_refs, device_browser: browser, device_os: os, state: 'received', created_at: now, state_at: now, messages: [], has_image: false }
     return { personId, detail, fixedUnseen: false, imageType: null }
   }
 

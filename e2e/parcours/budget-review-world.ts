@@ -117,6 +117,7 @@ export class ReviewWorld {
       spent: euros(spent),
       other: euros(0),
       leftover: euros(planned - spent),
+      untaken_to_cushion: euros(0),
       shortfall: euros(0),
       cushion: euros(0),
       set_aside: euros(0),
