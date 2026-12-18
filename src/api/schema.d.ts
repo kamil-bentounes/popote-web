@@ -4600,7 +4600,7 @@ export interface paths {
         put?: never;
         /**
          * Garder un brouillon en recette du foyer
-         * @description Avec `If-Match: "v<version>"` (`428` sans), écrit la recette privée du foyer : ses lignes, ses étapes enchaînées dans l'ordre, et ses valeurs par part si elles sont connues. `201` et `Location` ; un brouillon déjà gardé rend sa recette (`200`), quelle que soit la version envoyée : double appui, deux téléphones. Refus : version périmée `412` ; `409 brouillon_incomplet` (titre, parts, ni ingrédient ni étape) ; `409 questions_restantes` sans `force` (« Garder quand même » : les manques restent marqués, les valeurs inconnues) ; `409 etape_a_verifier` pour une recette inventée, même avec `force` ; `409 brouillon_non_lu`, ou `409 brouillon_garde` si sa recette a été supprimée. Une correction (`source` `correction`) met à jour en place la recette du foyer (`200`), ou crée la copie du foyer d'une recette du catalogue, qui la remplace pour lui seul (`201`) ; refus : `409 recette_modifiee` (la recette a changé depuis l'ouverture), `409 recette_en_cuisine` (une session la cuisine), `409 recette_deja_remplacee` (`recipe_id` : la copie).
+         * @description Avec `If-Match: "v<version>"` (`428` sans), écrit la recette privée du foyer : ses lignes, ses étapes enchaînées dans l'ordre, et ses valeurs par part si elles sont connues. `201` et `Location` ; un brouillon déjà gardé rend sa recette (`200`), quelle que soit la version envoyée : double appui, deux téléphones. Refus : version périmée `412` ; `409 brouillon_incomplet` (titre, parts, ni ingrédient ni étape) ; `409 questions_restantes` sans `force` (« Garder quand même » : les manques restent marqués, les valeurs inconnues) ; `409 etape_a_verifier` pour une recette inventée, même avec `force` ; `409 brouillon_non_lu`, ou `409 brouillon_garde` si sa recette a été supprimée. Une correction (`source` `correction`) met à jour en place la recette du foyer (`200`), ou crée la copie du foyer d'une recette du catalogue, qui la remplace pour lui seul (`201`) ; refus : `409 recette_modifiee` (la recette a changé depuis l'ouverture), `409 recette_en_cuisine` (une session la cuisine), `409 recette_deja_remplacee` (`recipe_id` : la copie), `409 recette_supprimee` (supprimée depuis l'ouverture : `as_new` la garde comme une recette neuve, `201`), `409 recette_presente` (`as_new` sur une correction dont la recette existe toujours).
          */
         post: operations["keep_recipe_draft"];
         delete?: never;
@@ -9215,6 +9215,12 @@ export interface components {
         };
         /** DraftKeep */
         DraftKeep: {
+            /**
+             * As New
+             * @description Une correction dont la recette a été supprimée depuis (`409 recette_supprimee`) : la garder comme une recette neuve du foyer. Sans effet sur un autre brouillon.
+             * @default false
+             */
+            as_new: boolean;
             /**
              * Force
              * @description « Garder quand même » : les questions restantes restent marquées sur la fiche.

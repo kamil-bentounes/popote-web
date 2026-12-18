@@ -919,7 +919,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
 
     const said = await screen.findByText('C’est rangé dans tes recettes.')
-    expect(sent.map(({ body }) => body)).toEqual([{ force: false }])
+    expect(sent.map(({ body }) => body)).toEqual([{ force: false, as_new: false }])
     expect(sent[0]!.headers.get('If-Match')).toBe('"v3"')
     expect(sent[0]!.headers.get('Idempotency-Key')).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(screen.getByText('Gardée')).toBeInTheDocument()
@@ -940,7 +940,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder quand même' }))
 
     await screen.findByText('Gardée')
-    expect(sent.map(({ body }) => body)).toEqual([{ force: true }])
+    expect(sent.map(({ body }) => body)).toEqual([{ force: true, as_new: false }])
     expect(sent[0]!.headers.get('If-Match')).toBe('"v2"')
   })
 
@@ -1039,6 +1039,30 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await waitFor(() => expect(read(bubble())).toBe('Elle a déjà été corrigée : corrige plutôt votre version.'))
     await waitFor(() => expect(bubble()).toHaveFocus())
     expect(screen.getByRole('link', { name: 'Voir votre version' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
+  })
+
+  it('une correction dont la recette a été supprimée entre-temps le dit, et se garde comme nouvelle recette', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    let kept = 0
+    const sent = keeps(() =>
+      kept++ === 0 ? refusal(409, 'recette_supprimee')() : HttpResponse.json({ recipe_id: RECIPE_ID }, { status: 201 }),
+    )
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await waitFor(() =>
+      expect(read(bubble())).toBe('Cette recette a été supprimée entre-temps. Ta correction peut devenir une nouvelle recette.'),
+    )
+    await waitFor(() => expect(bubble()).toHaveFocus())
+    await user.click(screen.getByRole('button', { name: 'La garder comme nouvelle recette' }))
+
+    await screen.findByText('Gardée')
+    expect(sent.map(({ body }) => body)).toEqual([
+      { force: false, as_new: false },
+      { force: false, as_new: true },
+    ])
   })
 
   it('une correction ouverte sans page d’avant : Popote invite à corriger, et « Retour » mène aux recettes', async () => {

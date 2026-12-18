@@ -28,7 +28,8 @@ import {
 /**
  * Ce que l'écran dit après une écriture : le brouillon avait bougé (une autre réponse, l'autre cuisinier, une lecture plus récente)
  * et il est relu, ou une panne. Une correction se refuse aussi : sa recette a changé depuis l'ouverture (`recipe_changed`), une
- * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie). Une phrase a
+ * session la cuisine (`cooking`), le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie), ou elle a été
+ * supprimée (`recipe_deleted` : la correction se garde comme une nouvelle recette, avec le même `force`). Une phrase a
  * réécrit la recette (`adjusted` : la phrase, la version qui en est née et ce qui a changé, que l'écran éclaire), ou n'a pas abouti
  * (`not_adjusted`) ; « Autre idée » n'a pas inventé (`not_invented`). Les recettes d'un même texte ont été séparées (`separated`) :
  * la première reste dans ce brouillon, chacune des autres a le sien.
@@ -36,6 +37,7 @@ import {
 export type DraftWriteOutcome =
   | { kind: 'moved' | 'recipe_changed' | 'cooking' }
   | { kind: 'replaced'; recipeId: string }
+  | { kind: 'recipe_deleted'; force: boolean }
   | { kind: 'failed' | 'not_adjusted' | 'not_invented'; error: Error }
   | { kind: 'adjusted'; phrase: string; version: number; changes: readonly DraftChange[] }
   | { kind: 'separated'; others: readonly SeparatedDraft[] }
@@ -140,11 +142,11 @@ export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, 
     onError: failed,
   })
 
-  const keep = useMutation<{ recipe_id: string }, Error, { version: number; force: boolean; key: CleIdempotence }>({
+  const keep = useMutation<{ recipe_id: string }, Error, { version: number; force: boolean; asNew: boolean; key: CleIdempotence }>({
     scope: { id: `brouillon-${id}` },
     retry: reessaie,
     retryDelay: delaiDeReprise,
-    mutationFn: ({ version, force, key }) => keepDraft(id, version, force, key),
+    mutationFn: ({ version, force, asNew, key }) => keepDraft(id, version, force, asNew, key),
     onSettled: () => {
       sending.current = false
     },
@@ -158,8 +160,10 @@ export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, 
       onKept?.(recipe_id)
     },
     // « Garder » est au bas de la page, et Popote dit le refus tout en haut : sans y mener, il ne se verrait pas.
-    onError: async (error) => {
-      await failed(error)
+    onError: async (error, { force }) => {
+      if (error instanceof ErreurApi && error.status === 409 && error.code === 'recette_supprimee')
+        setOutcome({ kind: 'recipe_deleted', force })
+      else await failed(error)
       onMovedOn()
     },
   })
@@ -226,7 +230,11 @@ export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, 
       if (start()) split.mutate({ version, mode, parts, key: nouvelleCle() })
     },
     keep: (version: number, force: boolean) => {
-      if (start()) keep.mutate({ version, force, key: nouvelleCle() })
+      if (start()) keep.mutate({ version, force, asNew: false, key: nouvelleCle() })
+    },
+    /** Une correction dont la recette a été supprimée entre-temps (`recipe_deleted`) : la garder comme une nouvelle recette. */
+    keepAsNew: (version: number, force: boolean) => {
+      if (start()) keep.mutate({ version, force, asNew: true, key: nouvelleCle() })
     },
     /** Rend faux quand une écriture est déjà en cours : la correction ne part pas. */
     edit: (version: number, next: DraftEdit) => {
