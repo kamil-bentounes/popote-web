@@ -71,7 +71,7 @@ function detailLines(state: BudgetState, block: ToFinish): string[] {
     case 'not_started':
       return [isJointConnected(state.bank) ? texts.top.beforeStart : texts.top.beforeStartWithoutBank]
     case 'whole_month':
-      return [texts.top.chargesCovered, ...setAsideLine(state)]
+      return [texts.top.chargesCovered(state.fixed.total), ...setAsideLine(state)]
     case 'on_account':
       return [noteLine(block, partner, formatMonth(state.month)), ...setAsideLine(state)].filter((line) => line !== null)
     case 'finish': {

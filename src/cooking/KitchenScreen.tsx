@@ -193,6 +193,7 @@ export function KitchenScreen() {
                         variant="blanc"
                         size="petit"
                         busy={gestures.busy}
+                        className="wrap-anywhere"
                         onClick={() => {
                           setHelped(cook)
                           setHelping(true)
@@ -269,6 +270,7 @@ export function KitchenScreen() {
             <Button
               key={cook.cook_id}
               variant="blanc"
+              className="wrap-anywhere"
               onClick={() => {
                 gestures.leave(cook)
                 setActions(false)
@@ -679,7 +681,7 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
     case 'not_skippable':
       return texts.notices.notSkippable(notice.recipeIds.map(titleOf))
     case 'skipped':
-      return texts.notices.skipped
+      return notice.comesBack ? texts.notices.skippedComesBack : texts.notices.skipped
     case 'redo':
       return texts.notices.redo
     case 'dropped':

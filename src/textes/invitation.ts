@@ -10,7 +10,7 @@ export const invitation = {
   ouTuAsRecu: 'celle où tu as reçu l’invitation',
   prenom: 'Ton prénom (tu peux le corriger)',
   // La spec ne donne pas de texte au prénom que l'API refuse (`422`) : celui-ci reprend la règle de l'API. À confirmer.
-  prenomRefuse: 'Des lettres, des espaces, des tirets ou des apostrophes\u202f: 30 au plus.',
+  prenomRefuse: 'Au moins une lettre, et seulement des lettres, des espaces, des tirets ou des apostrophes\u202f: 30 au plus.',
   rejoindre: 'Rejoindre le foyer',
   rienDAutre: 'Rien d’autre à taper. Ton compte se crée maintenant.',
   teVoila: 'Te voilà dans le foyer\u202f!',

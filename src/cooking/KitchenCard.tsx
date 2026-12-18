@@ -18,8 +18,9 @@ import { formatTime } from './phrases'
 type SessionRecipe = CookingSession['recipes'][number]
 
 const CARD = 'relative flex flex-col gap-2.5 rounded-feuille border-[length:var(--trait)] border-encre bg-creme px-5 pt-4 pb-3.5 text-encre shadow-nuit'
-// Une pastille ne passe pas à la ligne (le système) : un titre de recette ou un prénom long déborderait à 320 px.
-const PILL = 'pastille titre text-tampon whitespace-normal break-words'
+// Une pastille ne passe pas à la ligne (le système) : un titre de recette ou un prénom long déborderait à 320 px. `wrap-anywhere`, pas
+// `break-words` : avec ce dernier, la pastille garde la largeur de son plus long mot, et un prénom sans espace en sort.
+const PILL = 'pastille titre text-tampon min-w-0 whitespace-normal wrap-anywhere'
 const OWNER = `${PILL} bg-ciel-pale`
 
 interface KitchenCardProps {
@@ -105,7 +106,7 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
   )
 }
 
-type Line = Pick<CardIngredient, 'text' | 'quantity' | 'unit' | 'food'>
+type Line = Pick<CardIngredient, 'text' | 'name' | 'quantity' | 'unit' | 'food'>
 
 interface IngredientsProps {
   recipeId: string
@@ -143,8 +144,8 @@ function Ingredients({ recipeId, title, servings, stepText, stepLines }: Ingredi
 }
 
 /**
- * L'aliment par son nom de tous les jours, sinon la ligne telle que la recette l'écrit, et une seule quantité : celle des parts de la
- * session. Les nombres de la recette, que la fiche montre sous l'aliment, se liraient ici d'un coup d'œil à la place des siens.
+ * L'aliment par son nom de tous les jours, sinon la ligne telle que la recette l'écrit sans ses nombres, et une seule quantité : celle
+ * des parts de la session. Les nombres de la recette, que la fiche montre sous l'aliment, se liraient ici d'un coup d'œil à la place des siens.
  */
 function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: readonly Line[] }) {
   return (
@@ -153,7 +154,7 @@ function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: rea
       {lines.map((line, index) => (
         // Les lignes d'une recette ne se réordonnent jamais : leur place les nomme.
         <li key={index} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
-          <span className="min-w-0 break-words">{line.food === null ? line.text : planTexts.timeline.capitalized(line.food.everyday_name)}</span>
+          <span className="min-w-0 break-words">{nameOnCard(line)}</span>
           {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
         </li>
       ))}
@@ -161,12 +162,19 @@ function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: rea
   )
 }
 
+function nameOnCard(line: Line) {
+  if (line.food !== null) return planTexts.timeline.capitalized(line.food.everyday_name)
+  // Sans quantité de la session à côté, la mesure de la recette (« 1 pincée de sel ») est la seule : elle reste.
+  if (line.quantity === null) return line.text
+  return planTexts.timeline.capitalized(line.name)
+}
+
 /** La carte d'un autre sur un écran partagé : à qui elle est et son geste, ou qu'il n'a rien pour l'instant. */
 export function SharedCard({ owner, card }: { owner: string; card: OtherCard | null }) {
   return (
     <article className={CARD}>
       <span className={classes(OWNER, 'self-start')}>{texts.theirs(owner)}</span>
-      {card === null ? <p className="text-texte">{texts.nothingFor(owner)}</p> : <h2 className="titre text-titre-m break-words">{gestureOf(card)}</h2>}
+      {card === null ? <p className="text-texte wrap-anywhere">{texts.nothingFor(owner)}</p> : <h2 className="titre text-titre-m break-words">{gestureOf(card)}</h2>}
     </article>
   )
 }
@@ -177,7 +185,7 @@ export function NoCard({ phrase, ref }: { phrase: Phrase; ref?: Ref<HTMLParagrap
     <p
       ref={ref}
       tabIndex={-1}
-      className="grid min-h-40 place-items-center rounded-feuille border-[3px] border-dashed border-nuit-trait px-6 py-8 text-center text-titre-s text-papier"
+      className="grid min-h-40 place-items-center rounded-feuille border-[3px] border-dashed border-nuit-trait px-6 py-8 text-center text-titre-s text-papier wrap-anywhere"
     >
       <span>
         <StrongPhrase phrase={phrase} />

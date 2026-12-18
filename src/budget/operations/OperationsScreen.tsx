@@ -9,6 +9,7 @@ import { operations as texts } from '../../textes/budget-operations'
 import { Block } from '../../ui/Block'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
+import { classes } from '../../ui/classes'
 import { Confetti } from '../../ui/Confetti'
 import { Fleche } from '../../ui/icones'
 import { Ground } from '../../ui/Ground'
@@ -95,6 +96,8 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
   const jointConnected = budget === undefined || isJointConnected(budget.bank)
   // Une liste vide se dit d'après le compte joint : la bulle attend son état plutôt que d'annoncer une phrase puis une autre.
   const reading = list === undefined || (isEmpty(list) && budgetPending)
+  // Tout rangé, aucune carte ne couvre le sol : une note seule en tête descend sous l'arc de son filet (top-54 et 38 px de haut).
+  const bareNoteFirst = list !== undefined && isEmpty(list) && (pendingAtBank > 0 || !jointConnected)
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -122,7 +125,13 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
           {reading ? texts.loading : <StrongPhrase phrase={bubblePhrase(list, said, jointConnected)} />}
         </Bubble>
       </div>
-      <div className="relative z-10 flex flex-col gap-2.75 px-4 pt-3 pb-6">
+      {/* Sans opération à ranger, rien ne couvre le trait du sol : ce qui suit se pose dessous, courbe des bords comprise. */}
+      <div
+        className={classes(
+          'relative z-10 flex flex-col gap-2.75 px-4 pb-6',
+          bareNoteFirst ? 'pt-18' : list && isEmpty(list) ? 'pt-16' : 'pt-3',
+        )}
+      >
         {list === undefined ? (
           <div aria-hidden="true" className="squelette h-64" />
         ) : (

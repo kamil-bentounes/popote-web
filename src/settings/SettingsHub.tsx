@@ -23,8 +23,10 @@ const initial = (name: string) => (Array.from(name)[0] ?? '').toLocaleUpperCase(
 export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
   const { data: me } = useMoi()
   const name = me.display_name ?? me.email ?? ''
-  // Popote au repos ne fait rien de ce qu'on lui dit : la bulle n'invite pas à le lui dire.
-  const resting = usePopoteResting()
+  // Sans foyer, Popote est injoignable (`403 aucun_foyer`) ; au repos, il ne fait rien de ce qu'on lui dit : la bulle n'invite à le lui
+  // dire que s'il écoute.
+  const resting = usePopoteResting(inHousehold)
+  const listens = inHousehold && !resting
   return (
     <Screen className="relative min-h-dvh overflow-clip pb-8">
       <Sun />
@@ -43,7 +45,7 @@ export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
           <Pot etat="repos" className="size-21 shrink-0" />
           <Bubble className="min-w-0 flex-auto text-texte">
             <strong className="block">{textes.bubble.strong}</strong>
-            {!resting && ` ${textes.bubble.after}`}
+            {listens && ` ${textes.bubble.after}`}
           </Bubble>
         </Enter>
         <Enter rang={3}>

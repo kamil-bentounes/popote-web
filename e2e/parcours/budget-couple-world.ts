@@ -403,6 +403,7 @@ export class CoupleWorld {
       effective_month: this.effectiveMonth(),
       created_at: proposal.createdAt,
       answered_at: null,
+      answer_seen_at: null,
     }
   }
 

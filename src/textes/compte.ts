@@ -10,7 +10,7 @@ export const compte = {
   modifier: 'Modifier',
   modifierTonPrenom: 'Modifier ton prénom',
   tonPrenom: 'Ton prénom',
-  prenomRefuse: 'Des lettres, des espaces, des tirets ou des apostrophes\u202f: 30 au plus.',
+  prenomRefuse: 'Au moins une lettre, et seulement des lettres, des espaces, des tirets ou des apostrophes\u202f: 30 au plus.',
   prenomChange: (prenom: string) => `Ton prénom est maintenant ${prenom}.`,
 
   mesAppareils: 'Mes appareils',

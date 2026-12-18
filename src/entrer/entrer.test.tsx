@@ -472,6 +472,17 @@ describe('l’empreinte à la porte', () => {
     await waitFor(() => expect(attente.signal).toBeDefined())
   })
 
+  it('« Recevoir un code par mail » : le bouton s’en va, le focus va au champ de l’adresse', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    retiensLaCle()
+    monte('/entrer')
+    const recevoir = await screen.findByRole('button', { name: entrer.recevoirUnCodeParMail })
+    recevoir.focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByLabelText(entrer.email)).toHaveFocus()
+  })
+
   it('« Recevoir un code par mail » pendant que le navigateur demande la clé : la demande est arrêtée, l’adresse propose les clés au remplissage', async () => {
     const user = userEvent.setup()
     const { get } = navigateurAvecCles({ remplissage: true })
@@ -492,6 +503,8 @@ describe('l’empreinte à la porte', () => {
     retiensLaCle()
     monte('/entrer')
     expect(await screen.findByLabelText(entrer.email)).toHaveAttribute('autocomplete', 'email')
+    // Seul le passage d'une porte à l'autre porte le focus au champ : arrivé tout droit sur l'adresse, rien ne le prend.
+    expect(screen.getByLabelText(entrer.email)).not.toHaveFocus()
     expect(screen.queryByRole('heading', { name: entrer.retourTitre })).toBeNull()
     expect(screen.queryByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeNull()
   })

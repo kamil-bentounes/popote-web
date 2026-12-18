@@ -313,6 +313,7 @@ export function kitchen(
       finished,
       forced_finish: null,
       undoable_dones: [...done].filter(([stepId]) => undoable(stepId)).map(([, key]) => key),
+      without_food_ids: [],
       server_now: new Date(at).toISOString(),
       sync_token: `jeton-${at}`,
     }

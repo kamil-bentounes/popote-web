@@ -573,6 +573,24 @@ describe('« Annuler » la saisie montrée', () => {
     await waitFor(() => expect(bubbleText()).toBe('C’est annulé. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.'))
   })
 
+  it('la part qui ne retrouve pas son repas : la nouvelle garde la parole jusqu’au geste suivant, le temps de la lire, même devant une chose à faire', async () => {
+    const chili: Today['chore'] = { kind: 'discard', dish_id: '00000000-0000-4000-8000-0000000000c1', dish_short_name: 'chili', portion_ids: ['00000000-0000-4000-8000-0000000000f1'], origin: 'taken_out', due_on: '2026-11-07', taken_out_on: '2026-11-05' }
+    const meal = eaten(before({ chore: chili }), MEAL)
+    const { api, user } = await opens(withExtraPortions(meal, 1))
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    api.lostMeals = [{ day: '2026-11-14', meal: 'dinner', person_id: SAM.id }]
+    const news = 'C’est annulé. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue demain soir.'
+
+    await user.click(undo('Annuler la part en plus'))
+    await waitFor(() => expect(bubbleText()).toBe(news))
+    // Bien après les 2,3 s qui rendent la parole après un « C'est annulé. » seul.
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    expect(bubbleText()).toBe(news)
+
+    await user.click(rowButton('+ Dessert'))
+    await waitFor(() => expect(bubbleText()).not.toBe(news))
+  }, SLOW)
+
   it('deux repas perdus, au même moment ou non : chacun se dit une fois', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withExtraPortions(meal, 3))

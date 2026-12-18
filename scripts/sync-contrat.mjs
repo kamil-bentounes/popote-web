@@ -9,6 +9,9 @@
 // L'hôte et le dépôt sont figés ci-dessous : l'URL se construit à partir d'un SHA de 40 caractères
 // hexadécimaux validé, jamais d'une chaîne libre. `--verifie` ne lit aucun secret : le jeton de la CI
 // (`GITHUB_TOKEN`, lecture seule) ne part qu'à l'API de comparaison.
+//
+// `popote-api` privée ne se lit qu'avec un jeton de lecture (`POPOTE_API_READ_TOKEN`, docs/ci.md, « Le dépôt
+// en privé ») : avec lui, le SHA de main, la comparaison et le contrat passent tous par l'API.
 import { execFile } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -80,9 +83,15 @@ async function obtient(url, { fetch, entetes, pauseMs }) {
   throw new ErreurContrat(`amont injoignable : ${url} (${derniere ? `statut ${derniere.status}` : 'pas de réponse'} après ${ESSAIS} essais)`)
 }
 
+const readHeaders = (readToken, accept) => ({ Accept: accept, Authorization: `Bearer ${readToken}` })
+
 async function telecharge(sha, options) {
-  const url = `${HOTE_CONTRAT}/${DEPOT}/${exigeSha(sha)}/openapi.json`
-  const reponse = await obtient(url, { ...options, entetes: undefined })
+  const { readToken } = options
+  const url = readToken
+    ? `${HOTE_API}/repos/${DEPOT}/contents/openapi.json?ref=${exigeSha(sha)}`
+    : `${HOTE_CONTRAT}/${DEPOT}/${exigeSha(sha)}/openapi.json`
+  const entetes = readToken ? readHeaders(readToken, 'application/vnd.github.raw+json') : undefined
+  const reponse = await obtient(url, { ...options, entetes })
   if (!reponse.ok) throw new ErreurContrat(`le contrat de ${sha} est introuvable : statut ${reponse.status}`)
   const annonce = Number(reponse.headers.get('content-length') ?? 0)
   const texte = annonce > TAILLE_MAX ? '' : await reponse.text()
@@ -94,8 +103,9 @@ async function telecharge(sha, options) {
 }
 
 /** `popote-api` fusionne par écrasement : un SHA de branche de demande retirée de `main` resterait servi. */
-async function estAncetreDeMain(sha, { fetch, token, pauseMs }) {
-  const entetes = { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+async function estAncetreDeMain(sha, { fetch, token, readToken, pauseMs }) {
+  const bearer = readToken ?? token
+  const entetes = { Accept: 'application/vnd.github+json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }
   // `per_page=1` : seul `status` compte, pas la liste des commits.
   const reponse = await obtient(`${HOTE_API}/repos/${DEPOT}/compare/${exigeSha(sha)}...main?per_page=1`, { fetch, entetes, pauseMs })
   if (reponse.status === 401) return { ok: false, raison: 'le jeton GITHUB_TOKEN est refusé par GitHub (401) : la comparaison avec main est impossible' }
@@ -121,10 +131,18 @@ async function resoudreMainParGit() {
   throw new ErreurContrat(`amont injoignable : git ls-remote a échoué (${derniere?.message ?? 'inconnu'})`)
 }
 
+async function resolveMainThroughApi({ fetch, readToken, pauseMs }) {
+  const url = `${HOTE_API}/repos/${DEPOT}/commits/main`
+  const reponse = await obtient(url, { fetch, entetes: readHeaders(readToken, 'application/vnd.github.sha'), pauseMs })
+  if (!reponse.ok) throw new ErreurContrat(`la tête de main de ${DEPOT} est illisible : statut ${reponse.status}`)
+  return (await reponse.text()).trim()
+}
+
 const chemins = (racine) => ({ contrat: join(racine, 'contrat/openapi.json'), amont: join(racine, 'contrat/AMONT') })
 
 function defauts(options) {
-  return { fetch: globalThis.fetch, pauseMs: 2000, resoudreMain: resoudreMainParGit, racine: process.cwd(), ...options }
+  const o = { fetch: globalThis.fetch, pauseMs: 2000, racine: process.cwd(), ...options }
+  return { resoudreMain: o.readToken ? () => resolveMainThroughApi(o) : resoudreMainParGit, ...o }
 }
 
 /** Écrire à travers un lien symbolique commité modifierait un fichier hors de `contrat/`. */
@@ -176,15 +194,16 @@ export async function verifie(options = {}) {
 
 async function lance(argv) {
   const [cible] = argv
+  const readToken = process.env.POPOTE_API_READ_TOKEN || undefined
   try {
     if (cible === '--verifie') {
-      const resultat = await verifie({ token: process.env.GITHUB_TOKEN })
+      const resultat = await verifie({ token: process.env.GITHUB_TOKEN, readToken })
       if (!resultat.ok) throw new ErreurContrat(resultat.raison)
       console.log('contrat/openapi.json est la copie exacte du contrat de AMONT, et AMONT est sur main.')
       return 0
     }
     if (!cible) throw new ErreurContrat('Usage : node scripts/sync-contrat.mjs <sha|main> | --verifie')
-    const sha = await synchronise(cible)
+    const sha = await synchronise(cible, { readToken })
     console.log(`contrat/openapi.json copié depuis popote-api@${sha}. Régénérer le client : npm run contrat:genere`)
     return 0
   } catch (erreur) {

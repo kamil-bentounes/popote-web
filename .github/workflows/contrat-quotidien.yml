@@ -16,3 +16,5 @@ jobs:
       contents: read
     with:
       strict: true
+    secrets:
+      POPOTE_API_READ_TOKEN: ${{ secrets.POPOTE_API_READ_TOKEN }}

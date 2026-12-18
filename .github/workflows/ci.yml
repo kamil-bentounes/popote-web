@@ -8,6 +8,8 @@ on:
   # Chaque nuit, la suite complète sur main : le filet d'une demande ordinaire, qui ne joue que les essais liés (docs/ci.md).
   schedule:
     - cron: "47 1 * * *"
+# En dépôt privé (2 000 minutes par mois, partagées avec popote-api), la CI s'allège d'elle-même : un brouillon ne joue que
+# `secrets`, une demande prête saute le banc (il joue sur main), la nuit ne joue rien. En public, rien ne change (docs/ci.md).
 permissions: {}
 concurrency:
   # L'événement est dans le groupe : le run de la nuit ne remplace jamais un envoi sur main en attente, ni l'inverse.
@@ -16,11 +18,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   front:
+    # Sauté sous un autre nom sur un brouillon privé : sauté sous son nom, il compterait comme réussi.
+    name: ${{ github.event.repository.private && github.event.pull_request.draft && 'front (au passage en prêt)' || 'front' }}
+    if: ${{ !(github.event.repository.private && (github.event.pull_request.draft || github.event_name == 'schedule')) }}
     # Les contrôles courts dans un seul job, à chaque envoi (brouillon compris) : chaque job paie son installation et attend sa place
     # parmi les 20 du compte, partagées avec `popote-api` (docs/ci.md). Les contrôles du contrat y sont ; Lighthouse s'y ajoute sur la CI complète.
     runs-on: ubuntu-24.04
-    # 2 min 20 s en médiane, Lighthouse compris 4 min au plus (docs/ci.md).
-    timeout-minutes: 10
+    # Suite complète (train, main) : 9 min 30 au 18/12/2026, dont `npm test` 7 à 8 min ; le délai garde de la marge (docs/ci.md).
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -56,6 +61,8 @@ jobs:
         run: node scripts/sync-contrat.mjs --verifie
         env:
           GITHUB_TOKEN: ${{ github.token }} # lecture seule ; ne part qu'à l'API de comparaison
+          # popote-api privée ne se lit qu'avec ce jeton (lecture seule, sur ce seul dépôt) ; en public, il reste vide.
+          POPOTE_API_READ_TOKEN: ${{ github.event.repository.private && secrets.POPOTE_API_READ_TOKEN || '' }}
       - name: Les jetons sont ceux du système
         run: node scripts/verifie-jetons.mjs
       - run: npm test
@@ -84,7 +91,7 @@ jobs:
         with:
           name: lighthouse
           path: lhci-resultats/
-          retention-days: 7
+          retention-days: ${{ github.event.repository.private && 1 || 7 }} # le quota d'artefacts d'un dépôt privé est de 500 Mo
   banc-part:
     # Le banc (banc.html) sous le vrai relais, CSP en `enforce`, dans Chromium (téléphone, PC) et WebKit (iPhone) : garde de CSP,
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
@@ -93,7 +100,8 @@ jobs:
     # Le PC et l'iPhone ne jouent qu'avec la suite complète (main, la nuit, les trains, la configuration) : ailleurs, leurs parts réussissent
     # sans rien jouer, et une demande ordinaire ne joue que le téléphone.
     name: banc, part ${{ matrix.part }} sur 4
-    if: ${{ !github.event.pull_request.draft }}
+    # En privé, sur main seulement : c'est le job le plus cher (quatre parts, WebKit compris).
+    if: ${{ !github.event.pull_request.draft && (!github.event.repository.private || github.event_name == 'push') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -197,21 +205,21 @@ jobs:
         with:
           name: comparaison-${{ matrix.part }}
           path: captures/comparaison/
-          retention-days: 7
+          retention-days: ${{ github.event.repository.private && 1 || 7 }} # le quota d'artefacts d'un dépôt privé est de 500 Mo
       # Les écrans du parcours « Entrer », chacun à côté de sa référence (e2e/parcours/journey.ts) : la session de design juge l'écart.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: captures-entrer-${{ matrix.part }}
           path: captures/entrer/
-          retention-days: 7
+          retention-days: ${{ github.event.repository.private && 1 || 7 }} # le quota d'artefacts d'un dépôt privé est de 500 Mo
       # Les écrans du monde Cuisiner, chacun à côté de sa capture de référence, avec son écart (critère 25, e2e/cuisiner.captures.spec.ts).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: captures-cuisiner-${{ matrix.part }}
           path: captures/cuisiner/
-          retention-days: 7
+          retention-days: ${{ github.event.repository.private && 1 || 7 }} # le quota d'artefacts d'un dépôt privé est de 500 Mo
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() # aussi quand le délai du job l'arrête (le cas probable d'un navigateur qui se fige)
         with:
@@ -219,12 +227,12 @@ jobs:
           path: |
             playwright-report/
             test-results/
-          retention-days: 7
+          retention-days: ${{ github.event.repository.private && 1 || 7 }} # le quota d'artefacts d'un dépôt privé est de 500 Mo
   banc:
     # Le contrôle `banc` : réussi si chaque part a réussi. Sur un brouillon, il est sauté sous un autre nom (GitHub y affiche le texte de
     # l'expression, il ne l'évalue pas) : un `banc` sauté compterait comme réussi pour la règle de branche.
     name: ${{ github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc' }}
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() && !github.event.pull_request.draft && (!github.event.repository.private || github.event_name == 'push') }}
     needs: [banc-part]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -239,6 +247,7 @@ jobs:
             exit 1
           fi
   secrets:
+    if: ${{ !(github.event.repository.private && github.event_name == 'schedule') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -261,17 +270,19 @@ jobs:
     # sur une demande de fusion, un avertissement : une rupture d'amont ne bloque pas une PR sans rapport.
     # Volontairement HORS de `resultat` : c'est l'API qui a bougé, le front reste cohérent avec SA copie
     # (que `front` garantit), et bloquer le déploiement du front n'y changerait rien. CI complète seulement.
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft && !(github.event.repository.private && github.event_name == 'schedule') }}
     uses: ./.github/workflows/contrat-amont.yml
     permissions:
       contents: read
     with:
       strict: ${{ github.event_name != 'pull_request' }}
+    secrets:
+      POPOTE_API_READ_TOKEN: ${{ secrets.POPOTE_API_READ_TOKEN }}
   resultat:
     # Le contrôle à exiger par la règle de branche. Tout job qui s'ajoute à `needs` y est compté. Il ne porte ce nom que sur la
     # CI complète : un commit n'a de `resultat` qu'une fois le banc joué, et un brouillon ne peut pas passer pour vérifié.
     name: ${{ github.event.pull_request.draft && 'resultat (au passage en prêt)' || 'resultat' }}
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() && !github.event.pull_request.draft && !(github.event.repository.private && github.event_name == 'schedule') }}
     needs: [front, banc, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -280,8 +291,15 @@ jobs:
       - name: Tous les contrôles ont réussi
         env:
           RESULTATS: ${{ join(needs.*.result, ' ') }}
+          BANC: ${{ needs.banc.result }}
+          # En privé, une demande de fusion ne joue pas le banc : seul son saut est admis, une fois.
+          BANC_SAUTE_ADMIS: ${{ github.event.repository.private && github.event_name == 'pull_request' }}
         run: |
           for resultat in $RESULTATS; do
+            if [ "$resultat" = skipped ] && [ "$BANC" = skipped ] && [ "$BANC_SAUTE_ADMIS" = true ]; then
+              BANC_SAUTE_ADMIS=false
+              continue
+            fi
             if [ "$resultat" != success ]; then
               echo "::error::un contrôle n'a pas réussi ($RESULTATS)"
               exit 1
@@ -317,7 +335,8 @@ jobs:
       - name: Déployer le Worker
         run: npx wrangler deploy
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # En privé gratuit, l'environnement n'a plus de secrets : celui du dépôt, préfixé (docs/ci.md, « Le dépôt en privé »).
+          CLOUDFLARE_API_TOKEN: ${{ github.event.repository.private && secrets.ESSAI_CLOUDFLARE_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # Un échec ici fait échouer le job : l'essai est déployé mais ne répond pas comme attendu.
       # Quelques essais espacés (le temps que le Worker et le conteneur soient prêts), délai borné.

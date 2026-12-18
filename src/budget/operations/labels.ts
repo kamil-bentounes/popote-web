@@ -109,10 +109,12 @@ function nextPhrase(list: OperationList): Phrase {
   return toCheck || unguessed === undefined ? texts.bubble.look : questionAbout(unguessed)
 }
 
+const ANSWERS: ReadonlySet<Said['kind']> = new Set(['added', 'advanced', 'understood'])
+
 export function bubblePhrase(list: OperationList, said: Said, jointConnected: boolean): Phrase {
-  // La charge ajoutée ou l'avance notée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on
-  // vient de faire.
-  if (said.kind !== 'added' && said.kind !== 'advanced' && isEmpty(list)) return jointConnected ? texts.bubble.nothing : texts.bubble.jointNotConnected
+  // La charge ajoutée, l'avance notée ou la règle retenue d'une opération déjà validée se disent même quand plus rien n'est à ranger :
+  // c'est la réponse au geste qu'on vient de faire.
+  if (!ANSWERS.has(said.kind) && isEmpty(list)) return jointConnected ? texts.bubble.nothing : texts.bubble.jointNotConnected
   switch (said.kind) {
     case 'look':
       return nextPhrase(list)

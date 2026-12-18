@@ -86,7 +86,7 @@ export function understood(heard: string): VoiceRequest | null {
 }
 
 /**
- * La ligne de la fiche que nomme `food` (des mots déjà rapportés par `understood`) : son aliment, au singulier, ou son texte quand elle
+ * La ligne de la fiche que nomme `food` (des mots déjà rapportés par `understood`) : son aliment, au singulier, ou son nom quand elle
  * n'en a pas ; d'abord le même nom, sinon un nom qui commence par ces mots (« bœuf » : « bœuf haché »).
  */
 export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
@@ -96,22 +96,34 @@ export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
 }
 
 interface NamedLine {
-  text: string
-  unit: string | null
+  /** Ce que la ligne écrit sans quantité ni mesure, lu par l'API : « Piment doux » pour « 1 cuil. à café Piment doux ». */
+  name: string
   food: { everyday_name: string } | null
 }
 
 /**
- * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte sans sa quantité
- * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »).
+ * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son nom sans quantité ni mesure
+ * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »), sauf quand ce mot dit
+ * de quoi est fait un produit (« olive noire » : pas « l'huile d'olive »).
  */
 export function linesNamedIn<Line extends NamedLine>(text: string, lines: readonly Line[]): Line[] {
   const said = ` ${singular(normalized(text))} `
   return lines.filter((line) => {
     const name = nameOf(line)
     const [first = ''] = name.split(' ')
-    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && said.includes(` ${first} `))
+    return said.includes(` ${name} `) || (/^[a-z]{3,}$/.test(first) && namesAFood(said, first))
   })
+}
+
+/** Ce qu'on tire d'un aliment sans qu'il soit cet aliment : « huile d'olive », « vinaigre de cidre », « fond de veau ». */
+const MADE_FROM = / (?:huile|vinaigre|lait|creme|beurre|bouillon|fond|sirop) de?$/
+
+/** Le mot est dit au moins une fois pour lui-même, pas seulement pour dire de quoi est fait un produit. */
+function namesAFood(said: string, word: string) {
+  for (let at = said.indexOf(` ${word} `); at >= 0; at = said.indexOf(` ${word} `, at + 1)) {
+    if (!MADE_FROM.test(said.slice(0, at))) return true
+  }
+  return false
 }
 
 /** Les lignes que nomme le texte d'une étape, ou toutes quand il n'en nomme aucune (une étape « Mélanger le tout. »). */
@@ -120,15 +132,7 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
   return named.length > 0 ? named : lines
 }
 
-const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(line.food.everyday_name))
-
-/** Le texte d'une ligne sans aliment reconnu, sans sa quantité ni son unité : « 100 g de Laguiole AOP » se nomme « laguiole aop ». */
-function writtenName({ text, unit }: NamedLine) {
-  const written = normalized(text).replace(/^(?:\d+ )+/, '')
-  const measure = unit === null ? null : `${normalized(unit)} `
-  const named = measure !== null && written.startsWith(measure) ? written.slice(measure.length) : written
-  return named.replace(/^(?:de|d|du|des) /, '')
-}
+const nameOf = (line: NamedLine) => singular(normalized(line.food === null ? line.name : line.food.everyday_name))
 
 function normalized(text: string) {
   return text

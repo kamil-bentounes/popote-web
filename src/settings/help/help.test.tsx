@@ -69,7 +69,13 @@ interface Line {
  * L'API d'un signalement : ce qui arrive, dans l'ordre. `answer` choisit la réponse au n-ième envoi (le premier est 1) ; `held` retient
  * les réponses jusqu'à ce qu'il se résolve.
  */
-function api({ me = SAM, answer, held, mine = [] }: { me?: object; answer?: (attempt: number) => Response; held?: Promise<void>; mine?: Line[] } = {}) {
+function api({
+  me = SAM,
+  answer,
+  held,
+  mine = [],
+  openReports = 0,
+}: { me?: object; answer?: (attempt: number) => Response; held?: Promise<void>; mine?: Line[]; openReports?: number } = {}) {
   const reports: Sent[] = []
   // « Mes signalements » : ce que l'API rend, le plus récent d'abord ; un signalement reçu y entre en tête.
   const lines = [...mine]
@@ -85,6 +91,13 @@ function api({ me = SAM, answer, held, mine = [] }: { me?: object; answer?: (att
     http.get(`${API}/me/sessions`, () => HttpResponse.json({ items: [{ ...APPAREIL, id: 's0', current: false, os: 'windows' }, APPAREIL], next_cursor: null })),
     http.get('http://localhost:3000/version.json', () => HttpResponse.json({ version: VERSION })),
     http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: lines, next_cursor: null })),
+    // Les cartes des réglages : le refus du quota ne propose d'ajouter un mot que s'il reste un signalement en cours.
+    http.get(`${API}/me/settings`, () =>
+      HttpResponse.json({
+        cards: { goals: null, notifications: { state: 'off', devices_activated: 0 }, kitchen: null, household: null, popote: null, help: { open_reports: openReports, fixed_unseen: 0 } },
+        dots: { to_set: [], green: [] },
+      }),
+    ),
     http.post(`${API}/me/bug-reports`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
       reports.push({ key: request.headers.get('Idempotency-Key'), body })
@@ -166,20 +179,32 @@ describe('« Aide et bugs » (§ 10)', () => {
   it('sur PC, « Une question » met le focus dans le champ de la colonne de Popote', async () => {
     stubWidth(1440)
     api()
-    // Sur PC, la liste des réglages reste à côté de l'aide.
-    serveur.use(
-      http.get(`${API}/me/settings`, () =>
-        HttpResponse.json({
-          cards: { goals: null, notifications: { state: 'off', devices_activated: 0 }, kitchen: null, household: null, popote: null, help: { open_reports: 0, fixed_unseen: 0 } },
-          dots: { to_set: [], green: [] },
-        }),
-      ),
-    )
     const user = userEvent.setup()
     monte('/reglages/aide')
     await user.click(await screen.findByRole('button', { name: help.question }))
     const column = screen.getByRole('region', { name: today.popote.column.name })
     expect(within(column).getByRole('textbox', { name: today.popote.request })).toHaveFocus()
+  })
+
+  it.each([390, 1440])('à %i px, Popote au repos : « Une question » est éteinte et dit pourquoi, et rien ne s’ouvre', async (width) => {
+    stubWidth(width)
+    api()
+    serveur.use(
+      http.get(`${API}/assistant/limite`, () =>
+        HttpResponse.json({ available: false, mode: 'rest', cause: 'day', back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }),
+      ),
+    )
+    const user = userEvent.setup()
+    const { container } = monte('/reglages/aide')
+    const question = await screen.findByRole('button', { name: help.question })
+    await waitFor(() => expect(question).toHaveAttribute('aria-disabled', 'true'))
+    expect(question).toHaveAccessibleDescription(help.questionResting)
+    await verifieAxe(container)
+    question.focus()
+    await user.keyboard('{Enter}')
+    await user.click(question)
+    expect(screen.queryByRole('dialog', { name: today.popote.title })).toBeNull()
+    expect(question).toHaveFocus()
   })
 
   it('sans foyer, sans Popote : pas de tuile « Une question »', async () => {
@@ -349,10 +374,12 @@ describe('Signaler un bug (§ 10.1)', () => {
   })
 
   it.each([
-    [429, 'quota_signalements', help.refused.dailyQuota],
-    [409, 'trop_de_signalements_ouverts', help.refused.tooManyOpen],
-  ])('un refus %i %s est dit avec sa phrase, et rien n’est envoyé de plus', async (status, code, phrase) => {
+    [429, 'quota_signalements', 1, { title: help.refused.dailyQuota.title, text: help.refused.dailyQuota.withOpen }],
+    [429, 'quota_signalements', 0, help.refused.dailyQuota],
+    [409, 'trop_de_signalements_ouverts', 5, help.refused.tooManyOpen],
+  ])('un refus %i %s (%i en cours) est dit avec sa phrase, et rien n’est envoyé de plus', async (status, code, openReports, phrase) => {
     const { reports } = api({
+      openReports,
       answer: () => HttpResponse.json({ type: 'x', title: 'Refus', status, detail: '', instance: 'r1', code }, { status, headers: { ...PROBLEME, 'Retry-After': '3600' } }),
     })
     const user = userEvent.setup()

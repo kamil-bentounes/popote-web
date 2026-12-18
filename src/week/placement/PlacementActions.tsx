@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
+import type { ProposedAssignment } from '../../api/ressources/placement'
 import type { Week } from '../../api/ressources/week'
+import type { FreezeFree } from '../../fridge/dish/useGestureChoice'
 import { fridge } from '../../textes/fridge'
 import { week as texts } from '../../textes/week'
 import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
@@ -20,13 +22,14 @@ const LINE_TEXTS = {
 /** Sous la bulle, ce que la proposition dit en plus, et la ligne de l'écriture, toujours posée pour que chaque changement s'annonce. */
 export function PlacementNotes({ placement }: { placement: Placement }) {
   const { step } = placement
-  const notes = step.kind === 'proposing' || step.kind === 'empty' ? proposalNotes(step.proposal) : []
+  const proposal = step.kind === 'proposing' || step.kind === 'empty' ? step.proposal : null
+  const notes = proposal === null ? [] : proposalNotes(proposal)
   return (
     <div className="relative z-10 flex flex-col gap-2 px-4 pt-2">
       {notes.length > 0 && (
         <ul data-notes className="bloc flex flex-col gap-1 px-3 py-2 text-note">
           {notes.map((note) => (
-            <Note key={note.text} note={note} />
+            <Note key={note.text} note={note} assignments={proposal?.assignments ?? []} />
           ))}
         </ul>
       )}
@@ -36,7 +39,7 @@ export function PlacementNotes({ placement }: { placement: Placement }) {
 }
 
 /** « Non » laisse la phrase seule : le bouton touché s'en va, le focus reste sur la note. */
-function Note({ note }: { note: ProposalNote }) {
+function Note({ note, assignments }: { note: ProposalNote; assignments: readonly ProposedAssignment[] }) {
   const [declined, setDeclined] = useState(false)
   const item = useRef<HTMLLIElement>(null)
   const freeze = declined ? null : note.freeze
@@ -45,7 +48,19 @@ function Note({ note }: { note: ProposalNote }) {
       <span>{freeze === null ? note.text : `${note.text} ${texts.placement.freezeQuestion(freeze.count)}`}</span>
       {freeze !== null && (
         <span className="mt-1 mb-1 flex flex-wrap gap-2">
-          <FreezeLink dishId={freeze.dish.dish_id} count={freeze.count} toCheck={freeze.freezable === 'check'} size="petit" />
+          <FreezeLink
+            dishId={freeze.dish.dish_id}
+            count={freeze.count}
+            toCheck={freeze.freezable === 'check'}
+            size="petit"
+            freezeFree={{
+              wontLast: {
+                dueOn: freeze.due_on,
+                count: freeze.count,
+                placed: assignments.filter((assignment) => assignment.dish.dish_id === freeze.dish.dish_id).map((assignment) => assignment.portion_id),
+              },
+            }}
+          />
           <Button
             variant="blanc"
             size="petit"
@@ -62,14 +77,16 @@ function Note({ note }: { note: ProposalNote }) {
   )
 }
 
+type FreezeLinkProps = { dishId: string; count: number; toCheck: boolean; size: 'normal' | 'petit'; freezeFree: FreezeFree }
+
 /**
  * « Congèle-les » : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9) ; rien ne s'écrit d'ici. « à vérifier » passe sous le
  * verbe : à côté, dans un demi-bouton de téléphone, les deux se coupaient et se lisaient « Congèle- à vérifier les ».
  */
-function FreezeLink({ dishId, count, toCheck, size }: { dishId: string; count: number; toCheck: boolean; size: 'normal' | 'petit' }) {
+function FreezeLink({ dishId, count, toCheck, size, freezeFree }: FreezeLinkProps) {
   const look = size === 'petit' ? 'bouton bouton--blanc bouton--petit' : 'bouton bouton--blanc'
   return (
-    <Link to="/frigo/plat/$dishId" params={{ dishId }} state={{ freezeFree: true }} className={toCheck ? `${look} flex-col gap-0` : look}>
+    <Link to="/frigo/plat/$dishId" params={{ dishId }} state={{ freezeFree }} className={toCheck ? `${look} flex-col gap-0` : look}>
       {texts.placement.freezeThem(count)}
       {/* La fiche s'ouvre sur « Combien ? », passé ses gestes : ce que « Congeler » y dirait se dit ici. */}
       {toCheck && (
@@ -124,7 +141,9 @@ export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { we
           <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
             {texts.placement.placeThese(bubble.count)}
           </Button>
-          {bubble.freezable !== 'no' && <FreezeLink dishId={bubble.dish_id} count={bubble.count} toCheck={bubble.freezable === 'check'} size="normal" />}
+          {bubble.freezable !== 'no' && (
+            <FreezeLink dishId={bubble.dish_id} count={bubble.count} toCheck={bubble.freezable === 'check'} size="normal" freezeFree={{ wontLast: null }} />
+          )}
         </>
       )}
       {step.kind === 'idle' && bubble.kind === 'uncaught_meals' && (

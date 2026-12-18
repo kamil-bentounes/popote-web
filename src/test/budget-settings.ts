@@ -88,6 +88,7 @@ export function proposal(overrides: Partial<Proposal> = {}): Proposal {
     changes: [{ type: 'income', seat_id: SAM_SEAT, before_cents: 260_000, after_cents: 280_000 }],
     created_at: '2026-11-13T09:00:00Z',
     answered_at: null,
+    answer_seen_at: null,
     effective_month: '2026-12-01',
     current_transfers: transfers(69_600, 37_500),
     new_transfers: transfers(71_400, 35_700),
@@ -105,6 +106,7 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
     source: 'correction',
     created_at: '2026-11-10T09:00:00Z',
     created_by: { first_name: 'Sam', is_me: true },
+    example_label: null,
     ...overrides,
   }
 }

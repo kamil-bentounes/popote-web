@@ -248,6 +248,43 @@ describe('l’écran Budget', () => {
     expect(bubbleText()).toBe('Il manque 42 € pour finir novembre. Dis-moi tes dépenses pour le foyer.')
   })
 
+  describe('sans banque, Popote au repos : la bulle ne demande pas de lui dire ses dépenses', () => {
+    const withoutBank = () => ({ ...budgetState().bank, state: 'none' as const, bank_name: null, granted_by: null, valid_until: null, access_days_left: null })
+    beforeEach(() =>
+      serveur.use(
+        http.get(`${API}/assistant/limite`, () =>
+          HttpResponse.json({ available: false, mode: 'rest', cause: 'day', back_at: null, remaining_day_pct: 0, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }),
+        ),
+      ),
+    )
+
+    it('rien à finir : elle dit son repos', async () => {
+      const base = budgetState()
+      await shows(
+        budgetState({
+          bank: withoutBank(),
+          to_finish: { ...base.to_finish!, mode: 'not_started', state: 'ok', starts_on: '2026-12-01', amount: null, per_day: null, balance: null, read_at: null, read_state: 'none' },
+          tile: { state: 'not_started', starts_on: '2026-12-01' },
+        }),
+      )
+      await waitFor(() => expect(bubbleText()).toBe('Je me repose. Tes dépenses pour le foyer se noteront à mon retour.'))
+    })
+
+    it('ce qui reste, ou ce qui manque, seul', async () => {
+      const base = budgetState()
+      const { unmount } = await shows(budgetState({ bank: withoutBank(), to_finish: { ...base.to_finish!, read_at: null, read_state: 'none', balance: null, balance_kind: null } }))
+      await waitFor(() => expect(bubbleText()).toBe('299 € pour finir novembre.'))
+      unmount()
+      await shows(
+        budgetState({
+          bank: withoutBank(),
+          to_finish: { ...base.to_finish!, state: 'negative', amount: euros(-4_200), per_day: null, read_at: null, read_state: 'none', balance: null, balance_kind: null },
+        }),
+      )
+      await waitFor(() => expect(bubbleText()).toBe('Il manque 42 € pour finir novembre.'))
+    })
+  })
+
   it('avant le début, le jour de préparation : les premiers virements et le rattrapage qu’ils comprennent', async () => {
     const base = budgetState()
     const copropriete = { charge_id: '00000000-0000-4000-8000-0000000000f4', label: 'Copropriété', amount: euros(16_000) }
@@ -278,10 +315,25 @@ describe('l’écran Budget', () => {
     expect(plain(within(section('Les virements')).getAllByRole('listitem')[1]!.textContent)).toBe('LLéa, prévu372 €À verser')
   })
 
-  it('pour tout le mois : les charges couvertes', async () => {
+  it('pour tout le mois : les charges couvertes, comptées (spec : « Vos 8 charges sont couvertes. »)', async () => {
     const base = budgetState()
     await shows(budgetState({ to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null } }))
-    expect(plain(topBlock().textContent)).toBe('Pour tout novembre1 063 €Vos charges sont couvertes.Lu à 21 h')
+    expect(plain(topBlock().textContent)).toBe('Pour tout novembre1 063 €Vos 3 charges sont couvertes.Lu à 21 h')
+  })
+
+  it.each([
+    [1, 'Votre charge est couverte.'],
+    [0, 'Vos charges sont couvertes.'],
+  ])('pour tout le mois avec %i charge fixe : « %s »', async (total, line) => {
+    const base = budgetState()
+    const items = base.fixed.items.slice(0, total)
+    await shows(
+      budgetState({
+        to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null },
+        fixed: { passed: total, total, items },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe(`Pour tout novembre1 063 €${line}Lu à 21 h`)
   })
 
   it('dit le manque en gras, sur fond rouge clair, sans montant par jour', async () => {
@@ -343,7 +395,7 @@ describe('l’écran Budget', () => {
     unmount()
     await shows(budgetState({ set_aside: setAside, to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null } }))
     expect(plain(topBlock().textContent)).toBe(
-      'Pour tout novembre1 063 €Vos charges sont couvertes. Mis de côté : 126 € à décider et 60 € déjà versés pour décembre.Lu à 21 h',
+      'Pour tout novembre1 063 €Vos 3 charges sont couvertes. Mis de côté : 126 € à décider et 60 € déjà versés pour décembre.Lu à 21 h',
     )
   })
 
@@ -744,6 +796,17 @@ describe('le refus de ma proposition de budget dans ma bulle (§ 12.1)', () => {
     expect(understood()).toBeNull()
     expect(bubbleRegion()).toHaveFocus()
     expect(sent).toEqual([{ path: `/budget/proposals/${PROPOSAL}/acknowledgements`, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/) }])
+  })
+
+  it('un partage « Autre » refusé se dit par les parts de chacun, la mienne d’abord, pas par son nom', async () => {
+    const share = (bps: number) => ({ rule: 'custom', custom_bps: bps })
+    const customRefused = proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes: [{ type: 'share_rule', before: share(6_000), after: share(6_500) }] })
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: customRefused })),
+      http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft({ state: 'posed', step: null }))),
+    )
+    await shows(refusedState())
+    await waitFor(() => expect(bubbleText()).toBe('Léa a dit non pour le partage toi 65 %, Léa 35 %.'))
   })
 
   it('le refus de ma règle du reste : la bulle dit laquelle, lue avec le reste du mois', async () => {
