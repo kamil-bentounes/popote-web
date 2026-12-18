@@ -148,7 +148,7 @@ function EndQuestions({ id, ending, title, titleOf, outdated, onOutdated }: EndQ
             {[true, false].map((cooked) => (
               <Button
                 key={String(cooked)}
-                variant="blanc"
+                variant={answers[recipeId] === cooked ? 'jaune' : 'blanc'}
                 aria-pressed={answers[recipeId] === cooked}
                 onClick={() => setAnswers((previous) => ({ ...previous, [recipeId]: cooked }))}
               >
