@@ -1,5 +1,5 @@
 import { clientsClaim } from 'workbox-core'
-import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { installPush } from './push'
 
@@ -11,8 +11,10 @@ precacheAndRoute(self.__WB_MANIFEST)
 // Le repli de navigation (la page de l'appli) ne remplace jamais : l'API, les images des mails de rappel, ce que l'hébergeur ou un accès
 // protégé sert (`/cdn-cgi/`, `/.well-known/`), ni un fichier qui a une extension (une licence, `robots.txt`) et qu'il faut recevoir tel quel.
 // Aucune autre route : rien de ce que l'appli demande à l'API n'est jamais mis en cache.
+// Un navigateur peut vider le précache sans retirer le service worker : la navigation va alors telle quelle au réseau. Pas `index.html`
+// (le repli de `createHandlerBoundToURL`) : l'hébergeur le redirige vers `/`, et une navigation refuse une réponse redirigée.
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('index.html'), {
+  new NavigationRoute(async ({ request }) => (await matchPrecache('index.html')) ?? fetch(request), {
     denylist: [/^\/api\//, /^\/mail\//, /^\/cdn-cgi\//, /^\/\.well-known\//, /\/[^/?]+\.[^/]+$/],
   }),
 )

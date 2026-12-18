@@ -10,6 +10,7 @@ import { capitalized } from '../textes/plan'
 import { shopping } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { namedOrAll } from './kitchenVoice'
 import type { MissingChosen } from './useKitchenGestures'
 
@@ -62,6 +63,7 @@ interface TroubleSheetProps {
  * qui compte. Chaque réponse remplace le bouton touché : son premier bouton prend le focus.
  */
 export function TroubleSheet({ open, card, recipes, titleOf, onClose, afterClose, onFail, onPause, ask, onMissing }: TroubleSheetProps) {
+  useBackCloses('trouble', open, onClose)
   const { foods, fromSheets, reading, unreadable } = useMissableFoods(card, recipes)
   const [stage, setStage] = useState<Stage>({ kind: 'choices' })
   const [asking, setAsking] = useState<string | null>(null)

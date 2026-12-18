@@ -82,6 +82,7 @@ const part = (portion_id: string, for_person_id: string | null, extra: object = 
   urgency: { code: 'freezer_until', until: '2027-02-13' },
   planned_on: null,
   allowed: ALLOWED,
+  take_out_releases_meal: false,
   ...extra,
 })
 

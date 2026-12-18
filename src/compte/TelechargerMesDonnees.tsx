@@ -11,8 +11,8 @@ import { preuveRequise, usePreuveAuBesoin } from './usePreuveAuBesoin'
 /**
  * « Télécharger mes données » (spec « Entrer », § 4.9) : le droit d'accès, en un fichier JSON. L'export demande une preuve récente : refusé
  * en chemin, « Prouve que c'est toi » paraît, et la preuve faite reprend seule la lecture où elle s'est arrêtée ; réussie ou en panne, elle
- * retire ce bloc, la preuve a servi. Une lecture finie est oubliée : le téléchargement suivant relit tout. Quitter la page arrête la
- * lecture. Un bouton blanc dans « Mon compte », jaune sur « Sans foyer », un lien sur « Tu pars ? ».
+ * retire ce bloc, la preuve a servi, et le focus qu'il avait revient à ce bouton. Une lecture finie est oubliée : le téléchargement suivant
+ * relit tout. Quitter la page arrête la lecture. Un bouton blanc dans « Mon compte », jaune sur « Sans foyer », un lien sur « Tu pars ? ».
  */
 export function TelechargerMesDonnees({ variant = 'blanc', children = textes.telechargerMesDonnees }: { variant?: 'blanc' | 'jaune' | 'lien'; children?: string }) {
   const preuve = usePreuveAuBesoin(() => void telechargeMesDonnees())
@@ -22,6 +22,7 @@ export function TelechargerMesDonnees({ variant = 'blanc', children = textes.tel
   const annonce = useAnnonce(note)
   const lecture = useRef<ReturnType<typeof nouvelleLectureDeMesDonnees>>(undefined)
   const enCours = useRef<AbortController>(undefined)
+  const bouton = useRef<HTMLButtonElement>(null)
   useEffect(() => () => enCours.current?.abort(), [])
 
   async function telechargeMesDonnees() {
@@ -35,12 +36,12 @@ export function TelechargerMesDonnees({ variant = 'blanc', children = textes.tel
       lecture.current ??= nouvelleLectureDeMesDonnees()
       telecharge(await lecture.current(controle.signal))
       lecture.current = undefined
-      preuve.oublie()
+      preuve.oublie(bouton.current)
       setNote(textes.donneesTelechargees)
     } catch (erreur) {
       if (controle.signal.aborted) return
       if (preuveRequise(erreur)) return preuve.demande()
-      preuve.oublie()
+      preuve.oublie(bouton.current)
       setAlerte(phraseDErreur(erreur).phrase)
     } finally {
       enCours.current = undefined
@@ -51,11 +52,11 @@ export function TelechargerMesDonnees({ variant = 'blanc', children = textes.tel
   return (
     <div className="flex flex-col gap-2">
       {variant === 'lien' ? (
-        <LinkButton aria-busy={occupe} className="self-center" onClick={() => void telechargeMesDonnees()}>
+        <LinkButton ref={bouton} aria-busy={occupe} className="self-center" onClick={() => void telechargeMesDonnees()}>
           {children}
         </LinkButton>
       ) : (
-        <Button variant={variant} busy={occupe} onClick={() => void telechargeMesDonnees()}>
+        <Button ref={bouton} variant={variant} busy={occupe} onClick={() => void telechargeMesDonnees()}>
           {children}
         </Button>
       )}

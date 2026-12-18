@@ -15,6 +15,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
+import { useBackCloses } from '../ui/useBackCloses'
 import { bubbleAction, bubblePhrase, sessionNames } from './phrases'
 import { isBeforeCooking } from './places'
 import { SessionCard } from './SessionCard'
@@ -33,6 +34,7 @@ export function CookingScreen() {
   const navigate = useNavigate()
   const newSession = useRef<HTMLButtonElement>(null)
   const [askMenu, setAskMenu] = useState(false)
+  useBackCloses('menuOpen', askMenu, () => setAskMenu(false))
   // La session du « … » reste gardée après sa fermeture : une session annulée quitte la liste pendant que la feuille redescend.
   const [managed, setManaged] = useState<OpenSession | null>(null)
   const [managing, setManaging] = useState(false)

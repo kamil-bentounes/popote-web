@@ -986,7 +986,7 @@ describe('télécharger mes données', () => {
     expect(lectures).toEqual([...LECTURE_COMPLETE, ...LECTURE_COMPLETE])
   })
 
-  it('sans preuve récente : « Prouve que c’est toi » prend le focus ; prouvée, la lecture reprend seule à la page refusée, sans relire le reste', async () => {
+  it('sans preuve récente : « Prouve que c’est toi » prend le focus ; prouvée, la lecture reprend seule à la page refusée, sans relire le reste, et le focus revient au bouton', async () => {
     apiDuCompte()
     navigateurAvecCles()
     const lectures = apiDeLExport()
@@ -1015,9 +1015,10 @@ describe('télécharger mes données', () => {
     await screen.findByText(textes.donneesTelechargees)
     expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 2), 'refusée', ...LECTURE_COMPLETE.slice(2)])
     expect(JSON.parse(await fichiers[0]!.contenu.text()).sections.donnees).toEqual([REPAS(1), REPAS(2), REPAS(3)])
-    // La preuve a servi : le bloc s'en va, rien ne dit de recommencer.
+    // La preuve a servi : le bloc s'en va, rien ne dit de recommencer, et le focus qu'il avait ne tombe pas sur la page.
     expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
     expect(screen.queryByText(textes.preuvePuisReprise)).toBeNull()
+    expect(telecharger()).toHaveFocus()
   })
 
   it('prouvée par une clé : Mes empreintes relit les clés, celle qui a servi dit qu’elle vient d’être utilisée', async () => {
@@ -1044,7 +1045,7 @@ describe('télécharger mes données', () => {
     await waitFor(() => expect(lignesDEmpreinte()[1]).toHaveTextContent(textes.utilisee(textes.aujourdhui('')).trim()))
   })
 
-  it('prouvée, puis une panne : l’alerte le dit, le bloc de la preuve s’en va', async () => {
+  it('prouvée, puis une panne : l’alerte le dit, le bloc de la preuve s’en va, le focus revient au bouton', async () => {
     apiDuCompte()
     navigateurAvecCles()
     apiDeLExport()
@@ -1066,6 +1067,30 @@ describe('télécharger mes données', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.serveur)
     expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
     expect(screen.queryByText(textes.preuvePuisReprise)).toBeNull()
+    expect(telecharger()).toHaveFocus()
+  })
+
+  it('prouvée par le code du mail : le téléchargement repris, fini avant que la feuille n’ait fini de descendre, rend le focus au bouton', async () => {
+    apiDuCompte()
+    apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    serveur.use(
+      http.get(`${API}/me/export`, () => reauthentificationRequise(), { once: true }),
+      http.post(`${API}/me/reauthentication-codes`, () =>
+        HttpResponse.json({ code_request_id: '8f0f3a52-5b0e-4a63-9a5c-0d4b9f0f6c11', expires_in_s: 600, resend_after_s: 60, message: 'x' }, { status: 202 }),
+      ),
+      http.post(`${API}/me/reauthentication`, () => new HttpResponse(null, { status: 204 })),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+    await user.click(await waitFor(() => prouve()))
+    await user.type(await screen.findByRole('textbox', { name: entrer.codeLibelle }), '123456')
+
+    await screen.findByText(textes.donneesTelechargees)
+    expect(fichiers).toHaveLength(1)
+    expect(telecharger()).toHaveFocus()
   })
 
   it('une panne : l’alerte le dit, rien n’est téléchargé ; un nouvel appui reprend au même curseur', async () => {

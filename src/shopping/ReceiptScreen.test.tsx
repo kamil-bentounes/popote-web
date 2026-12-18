@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { assistantLimitOptions } from '../api/ressources/assistant'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, mount, problem, SAM } from '../test/cooking'
 import { bubbleText, plain } from '../test/home'
 import { DRAFT_ID, fakeReceipt, receiptDraft, receiptLine } from '../test/receipt'
@@ -438,5 +439,16 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: texts.saved })).toBeVisible())
     expect(received.writes).toHaveLength(2)
     expect(received.writes[1]!.key).toBe(received.writes[0]!.key)
+  })
+
+  it('le retour arrière du navigateur ferme « Corriger la ligne » et laisse sur le ticket lu', async () => {
+    setUp()
+    const { user, routeur } = await opens()
+    await reads(user)
+    await expectBackCloses(routeur, async () => {
+      await user.click(lineButton('EPIN.SURG 600G'))
+      return sheet()
+    })
+    expect(lineButton('EPIN.SURG 600G')).toBeInTheDocument()
   })
 })

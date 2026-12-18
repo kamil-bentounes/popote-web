@@ -17,6 +17,7 @@ import { Field } from '../ui/Field'
 import { Croix, Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { useWideScreen } from '../ui/useWideScreen'
@@ -328,6 +329,7 @@ interface CooksProps {
 
 /** Qui cuisine : les membres du foyer, allumés ou non, puis les autres ; quatre au plus. */
 function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }: CooksProps) {
+  useBackCloses('guest', adding, () => setAdding(false))
   const list = useRef<HTMLUListElement>(null)
   const someoneElse = useRef<HTMLButtonElement>(null)
   const full = change.cooks.length >= COOKS_MAX
@@ -443,6 +445,7 @@ interface AppliancesProps {
 /** Avec quoi : chaque appareil du catalogue, allumé ou non, et son « … » pour ses places. */
 function Appliances({ listRef, change, busy, onChange, editing, setEditing }: AppliancesProps) {
   const appliance = change.appliances.find(({ code }) => code === editing)
+  useBackCloses('places', appliance !== undefined, () => setEditing(null))
   return (
     <section aria-label={texts.appliances} className="flex flex-col gap-2">
       <p className="titre text-texte">{texts.withWhat}</p>

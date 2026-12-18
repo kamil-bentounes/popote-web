@@ -19,6 +19,7 @@ import { Field } from '../ui/Field'
 import { focusLost } from '../ui/focus'
 import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
+import { useBackCloses } from '../ui/useBackCloses'
 import { useWideScreen } from '../ui/useWideScreen'
 import { AppliancesOut } from './AppliancesOut'
 import { EndSheet } from './EndSheet'
@@ -77,6 +78,9 @@ export function KitchenScreen() {
   const [timing, setTiming] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [finishing, setFinishing] = useState(false)
+  useBackCloses('kitchenActions', actions, () => setActions(false))
+  useBackCloses('customTimer', timing, () => setTiming(false))
+  useBackCloses('help', helping, () => setHelping(false))
   // « Un minuteur » et « Arrêter la session » ferment « … » : leur feuille ne s'ouvre qu'une fois l'autre refermée, qui rendrait sinon
   // le focus derrière elle.
   const asked = useRef<(() => void) | null>(null)
