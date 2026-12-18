@@ -136,6 +136,26 @@ function changedElsewhereOnly(read: Setup, fresh: Setup, write: DraftWrite): boo
   )
 }
 
+/** Les charges qu'une écriture touche : celle qu'elle dit, celle qu'elle remplace, celle que l'API a rendue (la même, dite par l'autre). */
+const chargesOf = (write: ChargeWrite, written: string | undefined) =>
+  [write.kind === 'charge' ? write.charge.id : write.id, write.kind === 'charge-move' ? write.charge.id : undefined, written].filter((id) => id !== undefined)
+
+/**
+ * Le brouillon relu après une charge notée porte aussi un changement de l'autre : une autre charge, un revenu. Une charge part sans la
+ * version du brouillon : l'API la note sur une vue périmée, et seule cette relecture le dit.
+ */
+function changedBesides(read: Setup, fresh: Setup, mine: readonly string[]): boolean {
+  const others = (setup: Setup) =>
+    JSON.stringify([
+      setup.charges
+        .filter((charge) => !mine.includes(charge.id))
+        .map((charge) => `${charge.id}:${charge.version}`)
+        .sort(),
+      setup.places.map((place) => [place.id, place.income?.amount_cents ?? null]),
+    ])
+  return others(read) !== others(fresh)
+}
+
 // Le contenu d'une écriture de charge, clé mise à part (les champs viennent toujours du même code, dans le même ordre).
 const contentOf = (write: ChargeWrite) => JSON.stringify({ ...write, key: undefined })
 
@@ -318,9 +338,10 @@ export function useDraftWrites() {
   // au retour sur l'écran ; d'ici là, les compteurs disent qu'ils ne sont pas à jour.
   const recount = async () => {
     try {
-      await fetchFreshSetup(queryClient)
+      return await fetchFreshSetup(queryClient)
     } catch {
       void queryClient.invalidateQueries({ queryKey: setupOptions.queryKey, refetchType: 'none' })
+      return undefined
     }
   }
 
@@ -363,6 +384,7 @@ export function useDraftWrites() {
     mutationFn: (write) => send(write, currentSetup(queryClient)),
     onSuccess: async ({ patch, charge, version }, write) => {
       const changesCharges = isChargeWrite(write)
+      const read = queryClient.getQueryData(setupOptions.queryKey)
       await store(patch, changesCharges)
       // La règle seule ne change aucune part : celles affichées valent pour la version suivante, si rien d'autre n'a changé entre-temps.
       if (write.kind === 'share' && version === write.planVersion + 1) {
@@ -371,7 +393,8 @@ export function useDraftWrites() {
       }
       written(write, charge, version)
       if (changesCharges) {
-        await recount()
+        const fresh = await recount()
+        if (read && fresh && changedBesides(read, fresh, chargesOf(write, charge))) reload()
         await rereadPosed(queryClient)
       }
       // Posé, le budget change d'état partout (l'écran Budget, son état) : tout ce qui est lu sous `['budget']` se relit.

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { cooking } from '../textes/cooking'
 import { TalkBar } from '../today/TalkBar'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
@@ -20,7 +21,8 @@ interface MenuTalkBarProps {
 /**
  * La barre « Parle-moi, ou écris » du menu proposé (spec du monde Cuisiner, § 6.2, « Le dire »), à la place de celle de la coque, et
  * de la colonne de Popote sur PC : la barre ouvre la feuille où écrire sa phrase, le micro maintenu l'écoute. Sans reconnaissance de
- * la parole sur l'appareil, elle n'a pas de micro.
+ * la parole sur l'appareil, elle n'a pas de micro. Popote au repos ne lirait pas la phrase : la barre redevient celle de la coque,
+ * qui ouvre « Je me repose » et éteint son micro.
  */
 export function MenuTalkBar({ say, heard }: MenuTalkBarProps) {
   useHidesTalkBar()
@@ -29,13 +31,11 @@ export function MenuTalkBar({ say, heard }: MenuTalkBarProps) {
   // Chaque ouverture repart d'une phrase vide.
   const [opening, setOpening] = useState(0)
   const hold = useHoldToTalk(heard)
+  const resting = usePopoteResting()
+  const microphone = hold.supported ? <HoldMicrophone listening={hold.listening} press={hold.press} release={hold.release} /> : null
   return (
     <>
-      <TalkBar
-        alwaysBar
-        prompt={() => setOpen(true)}
-        microphone={hold.supported ? <HoldMicrophone listening={hold.listening} press={hold.press} release={hold.release} /> : null}
-      />
+      <TalkBar alwaysBar prompt={resting ? undefined : () => setOpen(true)} microphone={resting ? undefined : microphone} />
       <Sheet open={open} onClose={() => setOpen(false)} afterClose={() => setOpening((count) => count + 1)} title={texts.title}>
         <SayForm
           key={opening}

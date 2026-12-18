@@ -90,13 +90,17 @@ export function useSettingsWrite<Send>({ scope, write, landed, replayable, shown
     },
   })
 
+  const run = async (send: Send) => {
+    if (sending.current) return
+    sending.current = true
+    setFailure(null)
+    await mutation.mutateAsync(send).catch(() => undefined)
+  }
+
   return {
-    start: (send: Send) => {
-      if (sending.current) return
-      sending.current = true
-      setFailure(null)
-      mutation.mutate(send)
-    },
+    start: (send: Send) => void run(send),
+    /** `start`, qui dit en plus quand l'écriture est finie : notée, refusée, ou vérifiée après une réponse perdue. */
+    run,
     failure,
     busy: mutation.isPending || failure?.status === 'checking',
     // Une écriture en file derrière une autre est aussi « en pause » : seule l'absence de réseau fait dire « En attente. ».

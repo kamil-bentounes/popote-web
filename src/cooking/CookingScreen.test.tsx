@@ -39,7 +39,6 @@ const dialog = (name: string) => screen.findByRole('dialog', { name })
 describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
   // Chaque ligne du tableau de la bulle (§ 5) : sa phrase, et son bouton mène à la chose à faire.
   it.each<[CookingBubble, string, string, string]>([
-    [{ situation: 'ringing', session_id: sessionId(1) }, 'Dring ! Un minuteur sonne.', 'Voir', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'cooking', session_id: sessionId(1), done: 7, total: 31 }, 'On est en cuisine. 7 étapes sur 31.', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'to_store', session_id: sessionId(1), portions: 10 }, 'C’est cuit ! 10 barquettes à ranger.', 'Ranger', `/cuisiner/session/${sessionId(1)}`],
     [{ situation: 'paused', session_id: sessionId(1), since: '2026-11-15T10:40:00Z' }, 'En pause depuis 11 h 40. On reprend ?', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
@@ -52,6 +51,27 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     await opens()
     expect(bubbleText()).toBe(text)
     expect(screen.getByRole('link', { name: action }).getAttribute('href')).toBe(href)
+  })
+
+  it('un minuteur sonne : la bulle dit le geste de la cuisine, sur la recette et son appareil, et « Voir » ouvre sa session', async () => {
+    const fondant = { recipe_id: recipeId(1), image_id: null, recipe_servings: 6, servings: 6, title: 'Fondant au chocolat' }
+    fakeCooking(server, [session(1, { state: 'cooking', recipes: [fondant] })], {
+      bubble: { situation: 'ringing', session_id: sessionId(1) },
+      ringing: [
+        {
+          id: sessionId(31),
+          session_id: sessionId(1),
+          step_id: 's4',
+          label_code: null,
+          appliance: 'micro_ondes',
+          recipe_ids: [recipeId(1)],
+          ends_at: '2026-11-13T08:58:00Z',
+        },
+      ],
+    })
+    await opens()
+    expect(bubbleText()).toBe('Dring ! Sors « Fondant au chocolat » du micro-ondes.')
+    expect(screen.getByRole('link', { name: 'Voir' }).getAttribute('href')).toBe(`/cuisiner/session/${sessionId(1)}`)
   })
 
   it('rien en cours : « On cuisine quoi ? », aucune carte, et un seul « Nouvelle session », qui l’ouvre', async () => {

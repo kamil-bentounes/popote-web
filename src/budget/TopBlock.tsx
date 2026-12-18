@@ -71,9 +71,9 @@ function detailLines(state: BudgetState, block: ToFinish): string[] {
     case 'not_started':
       return [isJointConnected(state.bank) ? texts.top.beforeStart : texts.top.beforeStartWithoutBank]
     case 'whole_month':
-      return [texts.top.chargesCovered]
+      return [texts.top.chargesCovered, ...setAsideLine(state)]
     case 'on_account':
-      return [noteLine(block, partner, formatMonth(state.month))].filter((line) => line !== null)
+      return [noteLine(block, partner, formatMonth(state.month)), ...setAsideLine(state)].filter((line) => line !== null)
     case 'finish': {
       const lines: string[] = []
       if (block.state === 'no_balance_yet') lines.push(texts.top.noBalanceYet)
@@ -107,10 +107,26 @@ function noteLine(block: ToFinish, partner: string, month: string): string | nul
 
 /** « 80 € gardés pour « Copropriété » et 60 € à décider » : chaque somme mise de côté, telle que l'API la rend, sans en additionner aucune. */
 function setAsideParts(state: BudgetState, block: ToFinish): string | null {
-  const setAside = state.set_aside
   const parts = [
     ...block.reserved.items.filter((item) => item.amount.amount_cents > 0).map((item) => texts.top.keptFor(formatAmount(item.amount.amount_cents), item.label)),
     ...(block.cushion.amount_cents > 0 ? [texts.top.cushion(formatAmount(block.cushion.amount_cents))] : []),
+    ...setAsideSums(state),
+  ]
+  return parts.length === 0 ? null : partsList.format(parts)
+}
+
+/**
+ * « Mis de côté : 60 € à décider. » : la variante de début de mois ne dit pas le solde, mais l'argent mis de côté reste sur le compte
+ * et se dit au bloc du haut (§ 10).
+ */
+function setAsideLine(state: BudgetState): string[] {
+  const sums = setAsideSums(state)
+  return sums.length === 0 ? [] : [texts.top.setAside(partsList.format(sums))]
+}
+
+function setAsideSums(state: BudgetState): string[] {
+  const setAside = state.set_aside
+  return [
     ...(setAside.leftover_to_decide.amount_cents > 0 ? [texts.top.toDecide(formatAmount(setAside.leftover_to_decide.amount_cents))] : []),
     ...(setAside.to_take.amount_cents > 0 ? [texts.top.toTake(formatAmount(setAside.to_take.amount_cents))] : []),
     ...(setAside.to_deduct.amount_cents > 0 ? [texts.top.toDeduct(formatAmount(setAside.to_deduct.amount_cents))] : []),
@@ -118,7 +134,6 @@ function setAsideParts(state: BudgetState, block: ToFinish): string | null {
       ? [texts.top.prepaid(formatAmount(setAside.prepaid_transfers.amount_cents), formatMonth(nextMonth(state.month)))]
       : []),
   ]
-  return parts.length === 0 ? null : partsList.format(parts)
 }
 
 /**
