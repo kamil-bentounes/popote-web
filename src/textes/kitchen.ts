@@ -74,6 +74,8 @@ export const kitchen = {
   ingredientsOf: (title: string) => `Les ingrédients de ${quoted(title)}`,
   ingredientsLoading: 'Je cherche les ingrédients…',
   ingredientsFailed: 'Les ingrédients ne se lisent pas pour l’instant.',
+  /** Au dos de la carte, à la place de la quantité d'un aliment dont la session fait sans (« On fait sans » aux courses). */
+  doingWithout: 'On fait sans',
 
   nothing: NOTHING,
   nothingFor,

@@ -225,6 +225,24 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(api.sheetReads).toEqual([`${LASAGNES}?servings=6`])
   })
 
+  it('au dos, la fiche d’une recette sans ligne liée dit « On fait sans » d’un aliment dont la session fait sans, à la place de sa quantité', async () => {
+    const { user } = open({
+      screens: {
+        me: kitchen({ current: card('c1', { text: 'Couvre le chou-fleur d’emmental.', recipe_ids: [LASAGNES] }), without_food_ids: ['a3'] }),
+      },
+      sheets: [
+        sheet(LASAGNES, 'Lasagnes', [
+          { rank: 1, text: '1 chou-fleur', name: 'chou-fleur', quantity: 2, unit: null, state: 'recognized', food: { id: 'a4', name: 'Chou-fleur, cru', everyday_name: 'chou-fleur' } },
+          { rank: 2, text: '100 g d’emmental', name: 'emmental', quantity: 133, unit: 'g', state: 'recognized', food: { id: 'a3', name: 'Emmental', everyday_name: 'emmental' } },
+        ]),
+      ],
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Retourner la carte' }))
+    const lasagnes = await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })
+    expect(within(lasagnes).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Chou-fleur2', 'EmmentalOn fait sans'])
+  })
+
   it('au dos, une fiche qui se cherche puis ne se lit pas le dit sous son titre ; les ingrédients des autres recettes restent', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY, LASAGNES] }) }) },

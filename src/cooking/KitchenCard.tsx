@@ -29,6 +29,8 @@ interface KitchenCardProps {
   /** `null` : la carte de qui tient le téléphone (« À toi »). */
   owner: string | null
   recipes: readonly SessionRecipe[]
+  /** Les aliments dont la session fait sans : la fiche d'une recette les compte encore. */
+  withoutFoodIds: readonly string[]
   /** Le geste, focalisable : le focus y va après « Fait » (§ 19). */
   gestureRef?: Ref<HTMLHeadingElement>
 }
@@ -37,10 +39,11 @@ interface KitchenCardProps {
  * La carte de l'étape (§ 11.1) : à qui elle est, l'appareil, le geste en très gros, ses recettes et sa durée. Toucher la carte la
  * retourne : le texte entier de l'étape (le recto peut le couper) et, aux parts de la session, les lignes que l'étape demande, que
  * la carte porte (gardées sans réseau). Une recette dont l'étape n'est liée à aucune ligne (les recettes héritées) montre celles de
- * sa fiche que le texte de l'étape nomme, ou toutes quand il n'en nomme aucune. Une carte d'avance qui attend une cuisson dit l'heure,
- * au plus tôt, que l'API lui a donnée : sans réseau, « Fait » la montre avant que le minuteur ait sonné.
+ * sa fiche que le texte de l'étape nomme, ou toutes quand il n'en nomme aucune ; un aliment dont la session fait sans y dit « On fait
+ * sans » à la place de sa quantité. Une carte d'avance qui attend une cuisson dit l'heure, au plus tôt, que l'API lui a donnée : sans
+ * réseau, « Fait » la montre avant que le minuteur ait sonné.
  */
-export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardProps) {
+export function KitchenCard({ card, owner, recipes, withoutFoodIds, gestureRef }: KitchenCardProps) {
   const [flipped, setFlipped] = useState(false)
   const titleOf = titleIn(recipes)
   const gesture = gestureOf(card)
@@ -76,6 +79,7 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
                 servings={recipe?.servings}
                 stepText={card.text}
                 stepLines={lines}
+                withoutFoodIds={withoutFoodIds}
               />
             )
           })}
@@ -115,13 +119,16 @@ interface IngredientsProps {
   stepText: string | null
   /** Les lignes que l'étape demande à cette recette, portées par la carte. */
   stepLines: readonly CardIngredient[]
+  withoutFoodIds: readonly string[]
 }
 
 /**
- * Les ingrédients d'une recette de la carte : ceux que la recette lie à l'étape ; à défaut, ceux de sa fiche (lue une fois la carte
- * retournée) que le texte de l'étape nomme, ou toute la fiche quand il n'en nomme aucun.
+ * Les ingrédients d'une recette de la carte : ceux que la recette lie à l'étape (l'API en a retiré ce dont la session fait sans) ; à
+ * défaut, ceux de sa fiche (lue une fois la carte retournée) que le texte de l'étape nomme, ou toute la fiche quand il n'en nomme
+ * aucun. La fiche ne connaît pas la session : un aliment dont elle fait sans y reste, et le dit, pour qu'une étape qui ne nomme que lui
+ * ne montre pas toute la fiche.
  */
-function Ingredients({ recipeId, title, servings, stepText, stepLines }: IngredientsProps) {
+function Ingredients({ recipeId, title, servings, stepText, stepLines, withoutFoodIds }: IngredientsProps) {
   const carried = stepLines.length > 0
   const sheet = useQuery({ ...recipeSheetOptions(recipeId, servings), enabled: !carried })
   const headingId = useId()
@@ -131,23 +138,31 @@ function Ingredients({ recipeId, title, servings, stepText, stepLines }: Ingredi
         {texts.ingredientsOf(title)}
       </h3>
       {carried ? (
-        <IngredientLines labelledBy={headingId} lines={stepLines} />
+        <IngredientLines labelledBy={headingId} lines={stepLines} withoutFoodIds={withoutFoodIds} />
       ) : (
         <>
           {sheet.isPending && <p className="text-note text-gris">{texts.ingredientsLoading}</p>}
           {sheet.isError && <p className="text-note text-gris">{texts.ingredientsFailed}</p>}
-          {sheet.isSuccess && <IngredientLines labelledBy={headingId} lines={namedOrAll(stepText, sheet.data.ingredients)} />}
+          {sheet.isSuccess && (
+            <IngredientLines labelledBy={headingId} lines={namedOrAll(stepText, sheet.data.ingredients)} withoutFoodIds={withoutFoodIds} />
+          )}
         </>
       )}
     </section>
   )
 }
 
+interface IngredientLinesProps {
+  labelledBy: string
+  lines: readonly Line[]
+  withoutFoodIds: readonly string[]
+}
+
 /**
  * L'aliment par son nom de tous les jours, sinon la ligne telle que la recette l'écrit sans ses nombres, et une seule quantité : celle
  * des parts de la session. Les nombres de la recette, que la fiche montre sous l'aliment, se liraient ici d'un coup d'œil à la place des siens.
  */
-function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: readonly Line[] }) {
+function IngredientLines({ labelledBy, lines, withoutFoodIds }: IngredientLinesProps) {
   return (
     // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit retire la sémantique d'une liste sans puces : le rôle la garde
     <ul role="list" aria-labelledby={labelledBy} className="flex flex-col">
@@ -155,7 +170,11 @@ function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: rea
         // Les lignes d'une recette ne se réordonnent jamais : leur place les nomme.
         <li key={index} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
           <span className="min-w-0 break-words">{nameOnCard(line)}</span>
-          {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
+          {line.food !== null && withoutFoodIds.includes(line.food.id) ? (
+            <strong className="titre shrink-0">{texts.doingWithout}</strong>
+          ) : (
+            line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>
+          )}
         </li>
       ))}
     </ul>
