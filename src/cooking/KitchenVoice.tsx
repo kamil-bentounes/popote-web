@@ -21,7 +21,7 @@ import { gestureOf, noCardPhrase } from './kitchenPhrases'
 import { addressesPopote, lineFor, understood, type VoiceRequest } from './kitchenVoice'
 import { memberName } from './phrases'
 import { canListenHandsFree } from './speechRecognition'
-import type { useKitchenGestures } from './useKitchenGestures'
+import type { KitchenNotice, useKitchenGestures } from './useKitchenGestures'
 import { useHandsFree } from './useHandsFree'
 import { useHandsFreeLease } from './useHandsFreeLease'
 import { useHoldToTalk, type Heard } from './useHoldToTalk'
@@ -153,14 +153,22 @@ export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, ti
     void answer(heard, asked.current, false)
   })
   // Dit une fois, quand un autre appareil ou un autre onglet prend l'écoute, et non à chaque reprise qui le redit ; avec le prénom, donc
-  // le foyer lu.
+  // le foyer lu. L'écoute rendue, la bulle ne le dit plus.
   const listener = lease.kind === 'taken' ? lease.personId : lease.kind === 'otherTab' ? OTHER_TAB : null
-  const toldListener = useRef<typeof listener>(null)
+  const toldListener = useRef<{ listener: typeof listener; notice: KitchenNotice | null }>({ listener: null, notice: null })
   useEffect(() => {
-    if (toldListener.current === listener || (typeof listener === 'string' && foyer.isPending)) return
-    toldListener.current = listener
-    if (listener === OTHER_TAB) gestures.tell({ kind: 'voice', phrase: texts.voice.takenByMe })
-    else if (listener !== null) gestures.tell({ kind: 'voice', phrase: takenPhrase(foyer.data?.members.find(({ id }) => id === listener)) })
+    const told = toldListener.current
+    if (told.listener === listener || (typeof listener === 'string' && foyer.isPending)) return
+    if (told.notice !== null) gestures.withdraw(told.notice)
+    const notice: KitchenNotice | null =
+      listener === null
+        ? null
+        : {
+            kind: 'voice',
+            phrase: listener === OTHER_TAB ? texts.voice.takenByMe : takenPhrase(foyer.data?.members.find(({ id }) => id === listener)),
+          }
+    toldListener.current = { listener, notice }
+    if (notice !== null) gestures.tell(notice)
   })
   const handsFree = useHandsFree(
     lease.kind === 'held',

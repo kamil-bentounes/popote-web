@@ -781,6 +781,22 @@ describe('mains libres', () => {
     expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
   })
 
+  it('l’autre onglet rend l’écoute en éteignant mains libres : la bulle ne dit plus qu’on écoute ailleurs', async () => {
+    const other = browserTabs().otherTab()
+    await other.granted
+    open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    await expect.poll(said).toBe('Tu écoutes déjà sur un autre appareil.')
+
+    const otherTabPreferences = new BroadcastChannel(HANDS_FREE_CHANNEL)
+    otherTabPreferences.postMessage(false)
+    otherTabPreferences.close()
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    other.release()
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(said()).not.toContain('écoutes déjà')
+  })
+
   it('cet onglet passé derrière un autre ne lui passe l’écoute qu’après la réponse de sa libération, qui sinon rendrait le bail repris', async () => {
     const tabs = browserTabs()
     let answer = () => {}
@@ -827,6 +843,23 @@ describe('mains libres', () => {
     await expect.poll(said).toBe('Léa écoute déjà sur son téléphone.')
     expect(recognition.state).toBe('aborted')
     expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+  })
+
+  it('Léa rend l’écoute : elle s’ouvre ici à la reprise suivante, et la bulle ne dit plus que Léa écoute', async () => {
+    let taken = true
+    open(
+      {
+        screens: { me: kitchen({ current: card('c1') }) },
+        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener: { person_id: LEA_ID, mine: false } }) : undefined),
+      },
+      { handsFree: true },
+    )
+    await expect.poll(said).toBe('Léa écoute déjà sur son téléphone.')
+
+    taken = false
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    await shown()
+    expect(said()).not.toContain('écoute déjà')
   })
 
   it('une reprise sans réseau garde le micro ouvert ; deux de suite le ferment, jusqu’à la prochaine prise réussie', async () => {

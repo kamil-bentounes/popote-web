@@ -637,6 +637,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     notice: bubble.notice,
     /** Ce que dit la bulle, d'ailleurs que d'un geste : une réponse à la voix. */
     tell: say,
+    /** Retire ce que `tell` a dit, si la bulle le dit encore : une phrase dite depuis reste. */
+    withdraw: (notice: KitchenNotice) => setBubble((current) => (current.notice === notice ? { ...current, notice: null } : current)),
     focus,
     /** Donne le focus à la carte de ce cuisinier, d'ailleurs que d'un geste : après une feuille qui l'a laissé tomber. */
     focusCard: (cookId: string | null) => setFocus({ cookId }),
