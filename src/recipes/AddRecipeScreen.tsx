@@ -14,6 +14,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
+import { useBackCloses } from '../ui/useBackCloses'
 import { Dictation, NOTHING_DICTATED, type Dictated } from './Dictation'
 import { RecipePhotos } from './RecipePhotos'
 import { readableAddress, textRefusal, useManualDraft, useRecipeReading, type ReadingRequest } from './useRecipeReading'
@@ -43,6 +44,8 @@ export function AddRecipeScreen() {
   const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [given, setGiven] = useState<ReadingRequest['kind'] | null>(null)
+  // Une seule entrée pour les quatre feuilles : « Coller un texte » ouvert depuis la dictée la remplace sans en ajouter.
+  useBackCloses('addRecipe', opened !== null, () => setOpened(null))
 
   const read = (request: ReadingRequest) => {
     setOpened(null)
