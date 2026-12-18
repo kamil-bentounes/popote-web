@@ -680,7 +680,9 @@ async function takePhoto(user: ReturnType<typeof userEvent.setup>, what?: string
 
 describe('Photo du frigo (§ 11.2)', () => {
   it('la photo, réduite sur l’appareil, part seule ; « Je regarde… », puis ce que Popote voit, rien de coché d’avance', async () => {
-    const received = answers({ look: async () => (await delay(20), HttpResponse.json(seen([SKYR_SEEN, SAUCE_GUESSED, BUTTER_THERE]))) })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const received = answers({ look: async () => (await held, HttpResponse.json(seen([SKYR_SEEN, SAUCE_GUESSED, BUTTER_THERE]))) })
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByRole('button', { name: texts.add.tiles.photo }))
@@ -690,6 +692,7 @@ describe('Photo du frigo (§ 11.2)', () => {
     await user.upload(photoInput(), TAKEN)
 
     await waitFor(() => expect(statusTexts()).toContain(plain(texts.add.photo.looking)))
+    release()
     await within(sheet()).findByRole('region', { name: texts.add.ticket.toStore })
     expect(shrinkPhoto).toHaveBeenCalledWith(TAKEN)
     expect(received.photos).toEqual([{ kind: 'fridge', photos: [{ type: 'image/jpeg', content: SHRUNK }] }])
@@ -879,7 +882,9 @@ async function keepLabel(user: ReturnType<typeof userEvent.setup>) {
 
 describe('Une étiquette (§ 11.3)', () => {
   it('jusqu’à trois photos, réduites sur l’appareil ; « Je lis l’étiquette… », puis les valeurs lues, à relire : rien n’est appris ni rangé', async () => {
-    const received = answers({ readLabel: async () => (await delay(20), HttpResponse.json(SKYR_LABEL)) })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const received = answers({ readLabel: async () => (await held, HttpResponse.json(SKYR_LABEL)) })
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByRole('button', { name: texts.add.tiles.label }))
@@ -890,6 +895,7 @@ describe('Une étiquette (§ 11.3)', () => {
     await user.upload(photoInput(), [FRONT, BACK])
 
     await waitFor(() => expect(statusTexts()).toContain(label.reading))
+    release()
     expect(await within(sheet()).findByRole('textbox', { name: label.name })).toHaveValue('Skyr nature')
     expect(plain(sheet().textContent)).toContain('90 kcal, 15 g prot. par pot, lu sur l’étiquette.')
     expect(labelValue(label.kcal)).toHaveValue(90)
