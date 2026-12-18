@@ -625,7 +625,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     await tap(user, sheet, texts.catchUp.note)
 
     expect(plain((await within(sheet).findByText(said)).parentElement!.textContent)).toBe(said)
-    expect(await question(sheet)).toBe('Samedi midi : qu’a mangé Léa ?')
+    expect(await question(sheet)).toBe('Hier midi : qu’a mangé Léa ?')
   })
 
   it('l’issue inconnue : « Pas sûr que ce soit noté. » ; « Réessayer » renvoie la même réponse sous la même clé', async () => {

@@ -1431,7 +1431,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await user.click(button('Je l’ai mangée'))
 
-      expect(await within(sheet()).findByText('Aucun repas pas noté depuis que ce plat est là. Mangée à un repas déjà noté\u202f? Change ce repas dans Semaine.')).toBeInTheDocument()
+      expect(await within(sheet()).findByText('Aucun repas pas noté depuis que ce plat est là. Mangée à un repas déjà noté ? Change ce repas dans Semaine.')).toBeInTheDocument()
       expect(within(sheet()).queryByText(gestures.allNoted)).toBeNull()
     })
 
