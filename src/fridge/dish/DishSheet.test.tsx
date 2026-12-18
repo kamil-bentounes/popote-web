@@ -109,6 +109,25 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(reads.fridge).toEqual([null])
   })
 
+  it.each([
+    ['lue à l’ouverture', false],
+    ['lue d’avance', true],
+  ])('ouverte sans geste à reprendre (%s), le focus va au nom du plat, pas à la première part', async (_case, preloaded) => {
+    focusLikeBrowsers()
+    answers(VIEW, curryDetail())
+    const routeur = mount('/frigo', { strict: !preloaded })
+    await screen.findByRole('tab', { name: texts.place.freezer })
+    if (preloaded) {
+      const { queryClient } = routeur.options.context
+      await act(() => Promise.all([queryClient.ensureQueryData(dishOptions(CURRY.dish_id)), queryClient.ensureQueryData(foyerOptions)]))
+    }
+
+    await act(() => routeur.navigate({ to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id } }))
+
+    await within(await screen.findByRole('dialog')).findByRole('list', { name: texts.dish.portions })
+    expect(within(sheet()).getByRole('heading', { level: 2, name: 'Curry de lentilles' })).toHaveFocus()
+  })
+
   it('dit le jour de cuisson et la date de la part la plus pressée encore bonne', async () => {
     const expired = dishPortion({ state: 'to_discard', due_on: '2026-11-15', urgency: { code: 'to_discard', since: '2026-11-15' } })
     await opensCurry('/frigo', curryDetail({ portions: [expired, dishPortion({ due_on: '2026-11-19' })] }))
@@ -1403,6 +1422,17 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button('Je l’ai mangée'))
 
       expect(await within(sheet()).findByText(gestures.allNoted)).toBeInTheDocument()
+    })
+
+    it('à jeter depuis peu, des repas pas notés mais tous d’avant le plat : la phrase ne dit pas que tout est noté', async () => {
+      mealsApi({ notNoted: [notNoted('2026-11-12', 'dinner'), notNoted('2026-11-13', 'lunch')] })
+      gestureApi()
+      const { user } = await opensWith(MINE, toDiscardSince('2026-11-15', { cooked_on: '2026-11-15' }))
+
+      await user.click(button('Je l’ai mangée'))
+
+      expect(await within(sheet()).findByText('Aucun repas pas noté depuis que ce plat est là. Mangée à un repas déjà noté\u202f? Change ce repas dans Semaine.')).toBeInTheDocument()
+      expect(within(sheet()).queryByText(gestures.allNoted)).toBeNull()
     })
 
     it('« Retour » revient aux gestes, le focus sur « Je l’ai mangée », sans rien écrire', async () => {

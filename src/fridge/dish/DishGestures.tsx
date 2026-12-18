@@ -401,7 +401,7 @@ function NotNotedMeals({ today, cookedOn, longAgo, busy, send }: NotNotedMealsPr
   if (notNoted.isError && notNoted.data === undefined) return <ReadFailed text={texts.unreadMeals} retry={() => void notNoted.refetch()} />
   if (notNoted.data === undefined) return <div aria-hidden="true" className="squelette h-15" />
   const meals = notNoted.data.meals.filter(({ day }) => cookedOn === null || day >= cookedOn).toReversed()
-  if (meals.length === 0 && !longAgo) return <p className="text-texte">{texts.allNoted}</p>
+  if (meals.length === 0 && !longAgo) return <p className="text-texte">{notNoted.data.meals.length === 0 ? texts.allNoted : texts.noneSince}</p>
   return (
     <div className="grid grid-cols-2 gap-3">
       {meals.map(({ day, meal }) => (

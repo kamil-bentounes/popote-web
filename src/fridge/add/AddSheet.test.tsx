@@ -417,6 +417,24 @@ describe('Ajouter (§ 11)', () => {
     expect(received.batches).toEqual([])
   })
 
+  it('après un « Ranger » refusé, « + Ajouter ce que j’ai oublié » ouvre une ligne vierge : ses erreurs attendent le prochain « Ranger »', async () => {
+    answers({})
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: texts.add.tiles.hand }))
+    await user.click(button(texts.add.ticket.store))
+
+    await user.click(within(sheet()).getByRole('button', { name: texts.add.ticket.addForgotten }))
+
+    const [first, forgotten] = within(ticket()).getAllByRole('textbox', { name: texts.add.field.name })
+    expect(forgotten).toHaveFocus()
+    expect(forgotten).not.toHaveAttribute('aria-invalid', 'true')
+    expect(forgotten).not.toHaveAccessibleDescription()
+    expect(first).toHaveAccessibleDescription(texts.add.error.name)
+    await user.click(button(texts.add.ticket.store))
+    expect(forgotten).toHaveAccessibleDescription(texts.add.error.name)
+  })
+
   it('une ligne encore sans nom se nomme par sa place : sa case, son « Enlever » et son groupe ne se confondent pas avec « Ranger »', async () => {
     answers({})
     const user = userEvent.setup()
