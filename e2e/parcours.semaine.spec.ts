@@ -67,6 +67,27 @@ async function tooSmall(page: Page) {
   )
 }
 
+/** Chaque morceau de texte d'un élément : le nombre de lignes qu'il prend à l'écran (un mot coupé en prend deux), son haut et son bas. */
+async function textLines(element: Locator) {
+  return element.evaluate((root) => {
+    const pieces: Record<string, { lines: number; top: number; bottom: number }> = {}
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = node.textContent?.trim()
+      if (!text) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = [...range.getClientRects()]
+      pieces[text] = {
+        lines: new Set(rects.map(({ top }) => Math.round(top))).size,
+        top: Math.min(...rects.map(({ top }) => top)),
+        bottom: Math.max(...rects.map(({ bottom }) => bottom)),
+      }
+    }
+    return pieces
+  })
+}
+
 /** Ce que chaque écran doit tenir : des cibles de 44 px, aucun défilement horizontal, aucune violation axe. */
 async function accessible(page: Page) {
   await settle(page)
@@ -233,6 +254,20 @@ test.describe('dimanche 15, 17 h 30', () => {
     await expect(sheet.getByRole('heading', { name: 'Combien ?' })).toBeFocused()
     await expect(sheet.getByRole('button', { name: 'Congeler 2 parts' })).toBeVisible()
     expect(world.sent).toEqual([])
+  })
+
+  test('3 bis. un plat à vérifier : « Congèle-les » se lit d’un tenant, « à vérifier » en dessous, sans couper le verbe', async ({ page, world }) => {
+    plannedWeek(world)
+    world.stock('gratin', 2, 'fridge', world.day(3))
+    world.priorityBubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.gratin.dish_id, dish_short_name: 'gratin', due_on: world.day(3), freezable: 'check' }
+    await page.goto('/semaine')
+    const freeze = page.getByRole('link', { name: 'Congèle-les à vérifier' })
+    await expect(freeze).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+
+    const { 'Congèle-les': verb, 'à vérifier': toCheck } = await textLines(freeze)
+    expect([verb?.lines, toCheck?.lines], 'chacun sur une ligne').toEqual([1, 1])
+    expect(toCheck!.top, '« à vérifier » sous le verbe, pas dans une colonne à côté').toBeGreaterThanOrEqual(verb!.bottom - 1)
   })
 
   test('4. Sam passe mardi soir à « Sam » seul : la part de Léa redevient libre, la carte ne porte plus que S, Léa le voit', async ({ page, world, lea }) => {

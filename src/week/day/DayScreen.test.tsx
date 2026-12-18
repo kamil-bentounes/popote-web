@@ -950,6 +950,33 @@ describe('Ce que le jour offre encore', () => {
     expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
   })
 
+  it('un repas laissé en « Je ne sais plus » offre encore « Noter ce repas » : la feuille lit la carte de ce seul repas', async () => {
+    const card: CatchUpCard = { day: YESTERDAY, meal: 'dinner', slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null }
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ skipped: true }) } })] } })
+    const asked: URLSearchParams[] = []
+    serveur.use(
+      http.get(`${API}/me/catch-up`, ({ request }) => {
+        const query = new URL(request.url).searchParams
+        asked.push(query)
+        return HttpResponse.json({ meals: query.has('day') ? [card] : [] })
+      }),
+    )
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.day.noteMeal }))
+
+    const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
+    expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
+    expect(asked.map((query) => [query.get('day'), query.get('meal')])).toEqual([[YESTERDAY, 'dinner']])
+  })
+
+  it('un repas laissé en « Je ne sais plus » d’un jour marqué « je ne note pas » n’offre pas « Noter ce repas »', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ marked: true, blocks: { ...dayRead().blocks, dinner: mealBlock({ skipped: true }) } })] } })
+    await opens()
+
+    expect(within(block('Soir')).queryByRole('button', { name: texts.day.noteMeal })).toBeNull()
+  })
+
   it('« Noter ce repas » noté, la feuille dit que ce repas est fait, sans parler des autres repas à rattraper', async () => {
     const card = (meal: 'lunch' | 'dinner', when: string): CatchUpCard => ({ day: when, meal, slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null })
     dayApi({ cards: [card('dinner', day(-2)), card('dinner', YESTERDAY)] })

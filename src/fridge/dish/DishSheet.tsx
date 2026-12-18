@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ErreurApi } from '../../api/erreurs'
 import { dishOptions, type DishDetail, type DishPortion } from '../../api/ressources/dish'
 import { foyerOptions, type MembreDuFoyer } from '../../api/ressources/foyer'
-import { fridgeOptions, type Arrival } from '../../api/ressources/fridge'
+import { fridgeOptions, type Arrival, type FridgeView } from '../../api/ressources/fridge'
 import { fridge } from '../../textes/fridge'
 import { classes } from '../../ui/classes'
 import { Flocon } from '../../ui/icones'
@@ -42,10 +42,15 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
   const landedRef = useRef<HTMLElement>(null)
   const dish = useQuery(dishOptions(dishId))
   const household = useQuery(foyerOptions)
-  const { data: today } = useQuery({ ...fridgeOptions(arrival), select: (view) => parisDay(view.server_now) })
+  const fridgeRead = useQuery({ ...fridgeOptions(arrival), select: (view) => parisDay(view.server_now) })
+  const today = fridgeRead.data
+  // Le nom de la carte touchée titre la fiche tant qu'elle n'est pas lue.
+  const { data: shortName } = useQuery({ ...fridgeOptions(arrival), select: (view) => shortNameOf(view, dishId) })
   // Une relecture en panne garde ce qui est déjà lu ; seule une 404 dit que le plat est parti (mangé, jeté par l'autre).
   const gone = dish.error instanceof ErreurApi && dish.error.status === 404
   const unread = (dish.data === undefined && dish.isError) || (household.data === undefined && household.isError)
+  // Hors ligne, une lecture attend le réseau : la fiche le dit plutôt que de montrer sa forme vide sans fin.
+  const waiting = [dish, household, fridgeRead].some((read) => read.data === undefined && read.fetchStatus === 'paused')
 
   const retry = () => {
     if (dish.isError) void dish.refetch()
@@ -53,7 +58,7 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
   }
 
   return (
-    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} title={dish.data?.dish.label ?? texts.untitled}>
+    <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} initialFocus={landedRef} title={dish.data?.dish.label ?? shortName ?? texts.untitled}>
       {gone ? (
         <p className="text-texte">{texts.gone}</p>
       ) : unread ? (
@@ -63,6 +68,8 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
             {texts.retry}
           </button>
         </div>
+      ) : waiting ? (
+        <p className="text-texte">{texts.offline}</p>
       ) : dish.data === undefined || household.data === undefined || today === undefined ? (
         <DishSkeleton />
       ) : (
@@ -74,6 +81,9 @@ export function DishSheet({ dishId, arrival, freezeFree, onLeave }: DishSheetPro
     </Sheet>
   )
 }
+
+const shortNameOf = (view: FridgeView, dishId: string) =>
+  [...view.places.fridge.dishes, ...view.places.freezer.dishes].find((dish) => dish.dish_id === dishId)?.short_name ?? null
 
 const selectorOf = (landing: Landing) =>
   landing.on === 'token' ? `[data-portion-id="${CSS.escape(landing.portionId)}"]` : landing.on === 'gesture' ? `[data-gesture="${landing.button}"]` : `[data-landing="${landing.on}"]`

@@ -260,7 +260,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(received.changes).toEqual([])
   })
 
-  it('le compteur ajoute ou retire un, sans descendre sous un', async () => {
+  it('le compteur ajoute ou retire un, sans descendre à zéro', async () => {
     const received = answers({ detail: coffee({ quantity: 3, unit: 'pots' }) })
     const user = userEvent.setup()
     await opens(user)
@@ -275,6 +275,20 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await user.click(button(texts.product.save))
 
     await waitFor(() => expect(received.changes).toEqual([{ quantity: 2 }]))
+  })
+
+  it('sous deux (0,25 l) : « Un de plus » puis « Un de moins » rend la quantité lue, et pas en dessous de 0,1', async () => {
+    answers({ detail: coffee({ quantity: 0.25, unit: 'l' }) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    expect(button(texts.product.less)).toHaveAttribute('aria-disabled', 'true')
+    await user.click(button(texts.product.more))
+    expect(quantity()).toHaveValue('1,25')
+    expect(button(texts.product.less)).not.toHaveAttribute('aria-disabled', 'true')
+    await user.click(button(texts.product.less))
+    expect(quantity()).toHaveValue('0,25')
+    expect(button(texts.product.less)).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('un produit au-delà de mille (2 400 g) : la date seule s’enregistre', async () => {
@@ -534,6 +548,21 @@ describe('La feuille d’un produit (§ 11.4)', () => {
 
     await user.click(await within(sheet()).findByRole('button', { name: texts.gestures.write.retry }))
     expect(await within(sheet()).findByRole('textbox', { name: texts.product.quantity })).toHaveValue('500')
+  })
+
+  it('hors ligne, un produit pas encore lu : la feuille dit qu’elle attend le réseau, puis le lit à son retour', async () => {
+    answers()
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('tab', { name: texts.place.pantry }))
+    act(() => onlineManager.setOnline(false))
+    await touchesAgain(user)
+
+    expect(await within(sheet()).findByText(texts.product.offline)).toBeInTheDocument()
+    expect(within(sheet()).queryByText(texts.product.loading)).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    expect(await within(sheet()).findByRole('textbox', { name: texts.product.quantity })).toHaveValue('500')
+    expect(within(sheet()).queryByText(texts.product.offline)).toBeNull()
   })
 
   it('un produit parti entre-temps : la feuille le dit', async () => {

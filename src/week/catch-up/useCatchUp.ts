@@ -75,7 +75,7 @@ export const catchUpName = (week: Week, personId: string) =>
 export function useCatchUp({ week, personId, only }: { week: Week; personId: string; only?: CatchUpMeal }) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
-  const options = catchUpOptions(personId)
+  const options = catchUpOptions(personId, only)
   const cards = useQuery(options)
   const [step, setStep] = useState<CatchUpStep>({ kind: 'question' })
   const [said, setSaid] = useState<Phrase | null>(null)
