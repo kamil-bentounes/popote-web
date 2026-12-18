@@ -3,7 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CookingBubble } from '../api/ressources/cooking'
+import { sessionOptions, type CookingBubble } from '../api/ressources/cooking'
+import { DRESSING_POLL_MS } from '../api/ressources/cooking-dressing'
 import type { PantryCard } from '../api/ressources/cooking-end'
 import type { Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
@@ -12,6 +13,7 @@ import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from 
 import { bubble, bubbleText, plain } from '../test/home'
 import { fakeDressing, recipe } from '../test/dressing'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, MY_COOK, SYNC_TOKEN } from '../test/kitchen'
+import { fakeStoring } from '../test/storing'
 
 // La pause, l'arrêt et la fin (§ 11.6), la carte du placard (§ 12.4), sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -612,6 +614,38 @@ describe('« C’est cuit ! » (§ 11.6)', () => {
     await act(() => routeur.navigate({ to: '/cuisiner/session/$id/ranger', params: { id: ID } }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`))
     expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
+  })
+
+  /** L'autre téléphone range pendant que celui-ci fête. Posé après « C'est cuit ! » : ce faux rend aussi la cuisine, rangée. */
+  function storeElsewhere(opened: ReturnType<typeof lastStep>) {
+    fakeStoring(server, ID, { dressing: fakeDressing(server, ID, [recipe(LASAGNES)]), cooking: opened.cooking }).storeElsewhere()
+  }
+  const storedElsewhere = (_: string, element: Element | null) =>
+    element instanceof HTMLParagraphElement && plain(element.textContent).startsWith('Léa a déjà tout rangé : 4 parts, cuites')
+
+  it('l’autre range pendant « C’est cuit ! » : l’écran passe seul à ce qu’il a rangé', async () => {
+    const opened = lastStep(ENDED)
+    await opened.user.click(await screen.findByRole('button', { name: 'Fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'C’est cuit\u202f!' })
+
+    storeElsewhere(opened)
+    await act(() => vi.advanceTimersByTimeAsync(DRESSING_POLL_MS))
+
+    await screen.findByText(storedElsewhere)
+    expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
+    expect(opened.routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
+  })
+
+  it('la session relue rangée avant le dressage, pendant « C’est cuit ! » : l’écran dit ce que l’autre a rangé, sans partir', async () => {
+    const opened = lastStep(ENDED)
+    await opened.user.click(await screen.findByRole('button', { name: 'Fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'C’est cuit\u202f!' })
+
+    storeElsewhere(opened)
+    await act(() => opened.queryClient.refetchQueries({ queryKey: sessionOptions(ID).queryKey }))
+
+    await screen.findByText(storedElsewhere)
+    expect(opened.routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
   })
 
   it('n’a aucune violation axe', async () => {
