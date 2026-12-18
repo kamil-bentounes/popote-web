@@ -1,6 +1,6 @@
 import type { Arrival } from '../cooking/useKitchenGestures'
 import type { Phrase } from './budget'
-import { formatDuration } from '../recipes/format'
+import { formatDuration, unitPlural } from '../recipes/format'
 import { lowerFirst } from '../shopping/written'
 import { agreedWith, applianceName, capitalized, listed } from './plan'
 
@@ -348,6 +348,8 @@ export const kitchen = {
     remaining: (label: string, unit: string) => `${label}\u202f: il en reste combien, ${unit}\u202f?`,
     inGrams: 'en grammes',
     inPieces: 'en pièces',
+    /** « en boîtes », « en gousses » : l'unité du compte, au pluriel. */
+    inUnits: (unit: string) => `en ${unitPlural(unit)}`,
     inCentilitres: 'en centilitres',
     keep: 'Garder',
     bounds: (most: string) => `Un nombre entier, de 0 à ${most}.`,
