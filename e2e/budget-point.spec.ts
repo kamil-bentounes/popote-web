@@ -49,6 +49,7 @@ const novembre = (issue: 'reste' | 'manque'): Schemas['PointDuMois'] => ({
   planned: euros(96_240),
   spent: euros(issue === 'reste' ? 90_240 : 101_040),
   cushion: euros(9_000),
+  untaken_to_cushion: euros(0),
   leftover: euros(issue === 'reste' ? 6_000 : 0),
   shortfall: euros(issue === 'reste' ? 0 : 4_800),
   set_aside: euros(0),

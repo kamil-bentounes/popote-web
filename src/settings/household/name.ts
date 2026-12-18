@@ -6,6 +6,9 @@ const MAX_LENGTH = 40
 // drapeau `u` lit les code points : une demi-paire seule est refusée, un emoji entier passe.
 // oxlint-disable-next-line no-control-regex -- ce sont précisément ces caractères qu'on refuse
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u2060\u200b-\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff\ufeff]/u
+// Le liant (U+200D) entre deux emojis compose 👩‍🍳 ou 🏳️‍🌈 : il est retiré avant la règle, comme l'API (`EMOJI_JOINER`). Ailleurs,
+// entre deux lettres ou en bout de nom, il reste invisible et refusé.
+const EMOJI_JOINER = /(?<=[\u2190-\u2bff\u{1f000}-\u{1faff}]|\ufe0f)\u200d(?=[\u2190-\u2bff\u{1f000}-\u{1faff}])/gu
 const LINK = /https?:|www\.|:\/\//i
 
 /** Le nom tel que l'API le garderait (NFC, sans espace autour), ou `null` s'il serait refusé : la même règle, avant tout envoi. */
@@ -13,7 +16,7 @@ export function householdName(written: string): string | null {
   const name = written.normalize('NFC').trim()
   // En caractères, comme l'API, non en unités UTF-16 : un emoji compte pour un.
   const length = Array.from(name).length
-  if (length < 1 || length > MAX_LENGTH || HIDDEN.test(name) || LINK.test(name)) return null
+  if (length < 1 || length > MAX_LENGTH || HIDDEN.test(name.replace(EMOJI_JOINER, '')) || LINK.test(name)) return null
   return name
 }
 

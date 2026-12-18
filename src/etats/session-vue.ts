@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { moiOptions, type Moi } from '../api/ressources/moi'
+import { raisonDuRetour, type RaisonDuRetour } from './raison-du-retour'
 
 /*
  * Une session a-t-elle été vue ouverte sur cet appareil, sans qu'on la voie finir ? Le cookie de session n'est pas lisible par la page :
@@ -9,6 +10,7 @@ import { moiOptions, type Moi } from '../api/ressources/moi'
  * mémoire de la page double le drapeau : un stockage refusé (navigation privée, quota) ne lève pas.
  */
 const SESSION_VUE = 'popote:session-vue'
+const CANAL_DES_FINS = 'popote:fin-de-session'
 let enMemoire = false
 
 function drapeauDuNavigateur(): boolean {
@@ -31,13 +33,32 @@ export const retiensLaSession = (): void => {
   }
 }
 
-export const oublieLaSession = (): void => {
+/**
+ * Oublie la session. `fin` : la personne l'a finie ici (« Me déconnecter », la suppression du compte, l'empreinte de cette session
+ * retirée) ; les autres onglets de l'appareil, qui partagent le cookie, l'apprennent (`ecouteLesFins`), sans rien écrire dans le stockage.
+ */
+export const oublieLaSession = (fin?: RaisonDuRetour): void => {
   enMemoire = false
   try {
     localStorage.removeItem(SESSION_VUE)
   } catch {
     // Rien d'écrit, rien à effacer.
   }
+  if (fin === undefined || typeof BroadcastChannel === 'undefined') return
+  const canal = new BroadcastChannel(CANAL_DES_FINS)
+  canal.postMessage(fin)
+  canal.close()
+}
+
+/** Écoute les fins de session voulues dans un autre onglet ; un message qui n'est pas une raison est ignoré. Rend la fonction qui arrête. */
+export function ecouteLesFins(surFin: (raison: RaisonDuRetour) => void): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => undefined
+  const canal = new BroadcastChannel(CANAL_DES_FINS)
+  canal.onmessage = ({ data }: MessageEvent<unknown>) => {
+    const raison = raisonDuRetour(data)
+    if (raison !== undefined) surFin(raison)
+  }
+  return () => canal.close()
 }
 
 /**

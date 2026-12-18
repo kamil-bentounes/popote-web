@@ -127,10 +127,22 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     ]
     expect(effets().map((ligne) => ligne.textContent)).toEqual(dites(...lignes))
     expect(effets().map((ligne) => ligne.querySelector('b')?.textContent)).toEqual(lignes.map(([, [, gras]]) => gras))
-    expect(screen.getByText(textes.gardeLeDoigt)).toBeInTheDocument()
+    expect(screen.getByText(textes.gardeLeClic)).toBeInTheDocument()
     await verifieAxe(container)
     await user.click(screen.getByRole('link', { name: textes.retourEnArriere }))
     await screen.findByRole('heading', { name: textes.tuPars, level: 1 })
+  })
+
+  it('au toucher, la note du maintien parle du doigt, et non du clic ni de la touche Espace (le PC des autres tests)', async () => {
+    apiDeLaSuppression()
+    const original = window.matchMedia.bind(window)
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query === '(pointer: coarse)' ? { media: query, matches: true, addEventListener: () => undefined, removeEventListener: () => undefined } : original(query),
+    )
+    monte()
+    await titre()
+    expect(screen.getByText(textes.gardeLeDoigt)).toBeInTheDocument()
+    expect(screen.queryByText(textes.gardeLeClic)).toBeNull()
   })
 
   it('membre, l’autre est déjà responsable : elle paie les charges communes, sans le devenir ; sans prénom, « l’autre personne »', async () => {

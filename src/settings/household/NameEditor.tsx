@@ -33,7 +33,8 @@ export function NameEditor({ customName, rename, outcome, onClose }: NameEditorP
     event.preventDefault()
     const name = householdName(draft)
     setInvalid(name === null)
-    if (name !== null) rename.rename(name, outcome)
+    if (name === null) input.current?.focus()
+    else rename.rename(name, outcome)
   }
 
   const cancel = () => {
@@ -42,7 +43,12 @@ export function NameEditor({ customName, rename, outcome, onClose }: NameEditorP
   }
 
   const { failure, pending } = rename
-  const refused = invalid || estRefus(failure, 422, 'nom_de_foyer_invalide')
+  const refusedByApi = estRefus(failure, 422, 'nom_de_foyer_invalide')
+  // Le refus se lit sous le champ : le focus y revient, pour corriger sans chercher où.
+  useEffect(() => {
+    if (refusedByApi) input.current?.focus()
+  }, [refusedByApi])
+  const refused = invalid || refusedByApi
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-2">
       <Field

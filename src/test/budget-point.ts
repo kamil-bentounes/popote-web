@@ -29,6 +29,7 @@ export function review(overrides: Partial<MonthReview> = {}): MonthReview {
     planned: euros(96_240),
     spent: euros(90_240),
     cushion: euros(60),
+    untaken_to_cushion: euros(0),
     leftover: euros(6_000),
     shortfall: euros(0),
     set_aside: euros(0),

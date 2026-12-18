@@ -579,6 +579,7 @@ const report = (n: number, overrides: Record<string, unknown> = {}) => ({
   created_at: '2026-11-13T10:00:00+01:00',
   state_at: '2026-11-14T10:00:00+01:00',
   messages: [] as ReturnType<typeof word>[],
+  has_image: false,
   ...overrides,
 })
 
@@ -771,6 +772,17 @@ describe('le détail d’un signalement (§ 10.2)', () => {
     expect(container.querySelector('b')).toBeNull()
     expect(await wordField()).toBeVisible()
     await verifieAxe(container)
+  })
+
+  it('l’image jointe se montre avec ce qui a été envoyé ; une image qui ne se charge pas se dit encore « jointe »', async () => {
+    api()
+    detail(report(2, { has_image: true }))
+    const { container } = monte(`/reglages/aide/${reportId(2)}`)
+    const image = within(await ticket()).getByRole('img', { name: help.detail.imageAlt })
+    expect(image).toHaveAttribute('src', `/api/v1/me/bug-reports/${reportId(2)}/image`)
+    await verifieAxe(container)
+    fireEvent.error(image)
+    expect((await ticketRows())[help.recap.image]).toBe(help.detail.imageAttached)
   })
 
   it.each(['fixed', 'closed'] as const)('« %s » est définitif : ni « Ajouter un mot », ni champ', async (state) => {
