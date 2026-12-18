@@ -229,11 +229,11 @@ function ChangeText({ line }: { line: ChangeLine }) {
 
 const PLACES = ['fridge', 'freezer', 'pantry'] as const
 
-/** Les champs d'une ligne. Ses erreurs ne se montrent qu'après un « Ranger » refusé, et suivent ce qui s'écrit ensuite. */
+/** Les champs d'une ligne. Ses erreurs ne se montrent qu'après un « Ranger » refusé où elle était, et suivent ce qui s'écrit ensuite. */
 function LineFields({ line, position, add, onRemove }: { line: TicketLine; position: number; add: AddSheetState; onRemove: () => void }) {
   const choiceName = useId()
   const fromPhoto = readOnPhoto(add.origin)
-  const errors = add.showErrors ? add.lineErrors(line) : {}
+  const errors = add.shownErrors(line)
   return (
     <fieldset className="flex min-w-0 flex-auto flex-col gap-2">
       <legend className="sr-seul">{line.name.trim() || texts.ticket.unnamedGroup(position)}</legend>

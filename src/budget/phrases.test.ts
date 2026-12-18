@@ -68,6 +68,15 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
     expect(text({ ...state, to_finish: state.to_finish && { ...state.to_finish, read_at: readAt } })).toBe(expected)
   })
 
+  it('le point validé, la question du reste qui revient se pose, pas le point (§ 10)', () => {
+    const state = budgetState({
+      bubble: bubble({ situation: 'month_review', month: '2027-01', months: 1 }),
+      review: { month: '2027-01', state: 'due', defaulted: false, reason: 'leftover', figures_read_at: null },
+      leftover: { ...budgetState().leftover, state: 'to_decide', months: ['2027-01'], amount: euros(12_600) },
+    })
+    expect(text(state)).toBe('[Les 126 € qui restent ?]')
+  })
+
   it('dit « Bonjour » à celle qui doit verser quand l’autre a déjà versé', () => {
     const state = budgetState({ bubble: bubble({ situation: 'transfer_due', amount: euros(37_200), month: '2026-12', since: 'month_start', other_already_paid: true }) })
     expect(text(state, 'Léa')).toBe('[Bonjour Léa !] À toi : 372 € à verser.')

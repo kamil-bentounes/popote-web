@@ -488,6 +488,36 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     await waitFor(() => expect(routeur.state.location.search).toEqual({}))
     expect(await screen.findByText('0 / 10 parts')).toBeVisible()
   })
+
+  // D'un menu à l'autre, l'adresse reste : la coque ne déplace pas le focus, et le lien activé part avec le menu qu'il quitte.
+  describe('le focus au passage d’un menu à l’autre, au clavier', () => {
+    it.each([
+      ['rien à proposer', [], 'Je n’ai pas de menu à te proposer. Choisis tes recettes.'],
+      ['un menu proposé', [FIRST], 'Voilà un menu. Ça te va ?'],
+    ])('« Propose-moi », %s : le focus va à ce que dit Popote', async (_, ranking, said) => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking })
+      const { user } = mount(`/cuisiner/session/${ID}/menu`)
+
+      ;(await screen.findByRole('link', { name: 'Propose-moi' })).focus()
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => expect(bubble()).toHaveTextContent(said))
+      expect(bubble()).toHaveFocus()
+    })
+
+    it('« Je choisis » : le focus va à ce que dit Popote du menu choisi', async () => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking: [] })
+      const { user } = mount(PROPOSED)
+
+      ;(await screen.findByRole('link', { name: 'Je choisis' })).focus()
+      await user.keyboard('{Enter}')
+
+      await screen.findByText('0 / 10 parts')
+      expect(bubble()).toHaveFocus()
+    })
+  })
 })
 
 describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
@@ -642,6 +672,38 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Popote a atteint sa limite du jour : elle repart demain.'))
     expect(cards()).toHaveLength(3)
+  })
+
+  it('Popote au repos : la barre ouvre « Je me repose » au lieu de la feuille de la phrase, et son micro est éteint', async () => {
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST], readings: READINGS })
+    server.use(
+      http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/assistant/limite`, () =>
+        HttpResponse.json({
+          available: false,
+          mode: 'rest',
+          cause: 'day',
+          back_at: null,
+          remaining_day_pct: 0,
+          remaining_month_pct: 90,
+          day_back_at: null,
+          month_back_at: null,
+          warn_below_pct: 20,
+        }),
+      ),
+    )
+    const { user } = mount(PROPOSED)
+
+    await waitFor(() => expect(cards()).toHaveLength(3))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Parler' })).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Maintenir pour parler' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Parle-moi, ou écris' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Je me repose' })).toBeVisible()
+    expect(screen.queryByRole('dialog', { name: 'Que veux-tu changer\u202f?' })).toBeNull()
+    expect(proposalsSent(api)).toHaveLength(1)
   })
 
   it('une phrase vide ne part pas ; sans reconnaissance sur l’appareil, la barre n’a pas de micro', async () => {

@@ -145,7 +145,7 @@ export const budgetBank = {
     refused: { strong: 'Tu as dit non à ta banque.', after: ' Rien n’est branché.' } satisfies Phrase,
     // Hors spec : demande périmée, rejouée, d'une autre personne ou d'un ancien foyer (`404`, `410`) : l'API ne dit pas lequel.
     lost: { strong: 'Le délai est dépassé.', after: ' Rien n’est branché.' } satisfies Phrase,
-    // Hors spec : la banque n'a rendu aucun compte à brancher.
-    noAccounts: { strong: 'Ta banque ne m’a donné aucun compte.', after: ' Rien n’est branché.' } satisfies Phrase,
+    // Hors spec : aucun compte à proposer. L'API ne repropose pas un compte déjà branché au foyer : c'est presque toujours ce cas-là.
+    noAccounts: { strong: 'Rien de neuf à brancher.', after: ' Les comptes que ta banque m’a donnés sont déjà branchés.' } satisfies Phrase,
   },
 } as const

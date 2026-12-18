@@ -12,7 +12,7 @@ import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { refusal, weekPatchOf } from '../../test/meals'
 import { API, bubbleText, CHILI_RECIPE, DESSERT_HABIT, FROMAGE_BLANC, ME, mountWeek, plain, popoteApi, sayApi } from '../../test/week-screen'
-import { day, LEA, SAM, week } from '../../test/week'
+import { day, LEA, portion, SAM, week } from '../../test/week'
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -598,8 +598,34 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
 
     await tap(user, sheet, texts.catchUp.eaten)
 
-    expect(plain((await within(sheet).findByText('Ce repas vient de changer.')).parentElement!.textContent)).toBe('Ce repas vient de changer. Regarde, et réessaie.')
-    await waitFor(() => expect(api.reads).toHaveLength(2))
+    expect(plain((await within(sheet).findByText('Vendredi soir vient de changer.')).parentElement!.textContent)).toBe('Vendredi soir vient de changer. Regarde, et réessaie.')
+    expect(api.reads).toHaveLength(2)
+  })
+
+  it.each([
+    ['Léa l’a noté elle-même : son nom', { people: [LEA], state: 'nothing_eaten' }, 'Léa vient de changer vendredi soir.'],
+    ['passé en « Je ne sais plus », qui ne dit pas qui : sans nom', { people: [LEA], state: 'planned', plan: portion('lasagnes'), skipped: true }, 'Vendredi soir vient de changer.'],
+  ] as const)('« Rattraper pour Léa », la carte répondue n’est plus à noter (%s) : le repas se dit, sans « réessaie », la carte suivante vient', async (_case, entry, said) => {
+    const next = nothingPlanned({ day: day(-1), meal: 'lunch' })
+    catchUpApi({
+      cards: [() => HttpResponse.json({ meals: [card(), next] }), () => HttpResponse.json({ meals: [next] })],
+      answer: () => refusal(409, 'repas_note', { week_patch: weekPatchOf(week()) }),
+    })
+    const user = userEvent.setup()
+    mountWeek()
+    await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+    await user.click(screen.getByRole('button', { name: texts.more }))
+    await user.click(await screen.findByRole('button', { name: 'Rattraper pour Léa' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Les repas de Léa' })
+    await question(sheet)
+    // La semaine que rend le refus s'arrête à aujourd'hui : c'est la semaine relue qui montre le repas changé.
+    serveur.use(http.get(`${API}/me/week`, () => HttpResponse.json(week({ meals: { [-2]: { dinner: [entry] } } }))))
+
+    await tap(user, sheet, texts.catchUp.nothing)
+    await tap(user, sheet, texts.catchUp.note)
+
+    expect(plain((await within(sheet).findByText(said)).parentElement!.textContent)).toBe(said)
+    expect(await question(sheet)).toBe('Hier midi : qu’a mangé Léa ?')
   })
 
   it('l’issue inconnue : « Pas sûr que ce soit noté. » ; « Réessayer » renvoie la même réponse sous la même clé', async () => {

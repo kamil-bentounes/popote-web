@@ -55,7 +55,8 @@ const awaitsNote = (slot: MealSlot) => slot.needs_noting || slot.skipped
 /**
  * Le point d'un repas sur le bandeau (§ 5) : plein dès qu'un membre montré a un repas prévu ou noté. « Pas là » n'est pas un repas
  * prévu. Son nom dit « pas noté », comme la liste, dès que le repas passé d'un membre montré attend sa note, même noté par l'autre ;
- * sinon « noté » quand tous ceux qui ont un repas l'ont noté.
+ * sinon « noté » quand tous ceux qui ont un repas l'ont noté ; « pas là » quand aucun membre montré n'est là (S1 : un état à part,
+ * jamais « rien de prévu »), mais « rien de prévu » quand l'un n'est pas là et l'autre n'a rien.
  */
 export function mealDot(meal: WeekMeal, shown: ReadonlySet<string>): { filled: boolean; state: DotState } {
   const slots = meal.slots.filter((slot) => shown.has(slot.person_id))
@@ -65,7 +66,7 @@ export function mealDot(meal: WeekMeal, shown: ReadonlySet<string>): { filled: b
 
 function dotState(slots: readonly MealSlot[], filled: readonly MealSlot[]): DotState {
   if (slots.some(awaitsNote)) return 'unnoted'
-  if (filled.length === 0) return 'empty'
+  if (filled.length === 0) return slots.length > 0 && slots.every((slot) => slot.state === 'away') ? 'away' : 'empty'
   return filled.every((slot) => NOTED.includes(slot.state)) ? 'noted' : 'planned'
 }
 

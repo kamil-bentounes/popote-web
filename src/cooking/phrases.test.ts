@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { CookingBubble } from '../api/ressources/cooking'
+import type { CookingBubble, CookingState } from '../api/ressources/cooking'
 import { bubbleAction, bubblePhrase, formatTime, sessionName, sessionNames } from './phrases'
 
 const ID = '00000000-0000-4000-8000-000000000001'
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 // L'heure où le hub se lit : dimanche 15 novembre, 13 h à Paris.
 const NOW = Date.parse('2026-11-15T12:00:00Z')
-const said = (bubble: CookingBubble, now = NOW) => {
-  const { before = '', strong, after = '' } = bubblePhrase(bubble, now)
+type World = Pick<CookingState, 'ringing'> & { sessions: Pick<CookingState['sessions'][number], 'id' | 'recipes'>[] }
+const said = (bubble: CookingBubble, now = NOW, { ringing, sessions }: World = { ringing: [], sessions: [] }) => {
+  const { before = '', strong, after = '' } = bubblePhrase({ bubble, ringing, sessions }, now)
   return { strong: plain(strong), text: plain(`${before}${strong}${after}`) }
 }
 
@@ -22,7 +23,8 @@ describe('une heure', () => {
 
 describe('la bulle de l’entrée du monde (§ 5)', () => {
   it.each<[string, CookingBubble, string, string, string | null]>([
-    ['un minuteur sonne', { situation: 'ringing', session_id: ID }, 'Dring !', 'Dring ! Un minuteur sonne.', 'Voir'],
+    // L'API rend toujours le minuteur qui sonne avec la bulle ; sans lui, la bulle n'a rien d'autre à dire.
+    ['un minuteur sonne, sans le minuteur lu', { situation: 'ringing', session_id: ID }, 'Dring !', 'Dring ! Un minuteur sonne.', 'Voir'],
     ['une session est en cuisine', { situation: 'cooking', session_id: ID, done: 7, total: 31 }, 'On est en cuisine.', 'On est en cuisine. 7 étapes sur 31.', 'Reprendre'],
     ['une session est à ranger', { situation: 'to_store', session_id: ID, portions: 10 }, 'C’est cuit !', 'C’est cuit ! 10 barquettes à ranger.', 'Ranger'],
     ['une session est en pause', { situation: 'paused', session_id: ID, since: '2026-11-15T10:40:00Z' }, 'En pause', 'En pause depuis 11 h 40. On reprend ?', 'Reprendre'],
@@ -34,6 +36,49 @@ describe('la bulle de l’entrée du monde (§ 5)', () => {
   ])('%s', (_case, bubble, strong, text, action) => {
     expect(said(bubble)).toEqual({ strong, text })
     expect(bubbleAction(bubble)?.label ?? null).toBe(action)
+  })
+
+  describe('un minuteur qui sonne : la phrase de l’alarme de la cuisine (« Dring ! Sors les lasagnes du four. »)', () => {
+    const FONDANT = '00000000-0000-4000-8000-000000000011'
+    const LASAGNES = '00000000-0000-4000-8000-000000000012'
+    const OTHER_SESSION = '00000000-0000-4000-8000-000000000002'
+    const sessions = [
+      { id: ID, recipes: [{ recipe_id: FONDANT, image_id: null, title: 'Fondant au chocolat' }] },
+      { id: OTHER_SESSION, recipes: [{ recipe_id: LASAGNES, image_id: null, title: 'Lasagnes' }] },
+    ]
+    const timer = (overrides: Partial<CookingState['ringing'][number]> = {}): CookingState['ringing'][number] => ({
+      id: '00000000-0000-4000-8000-000000000021',
+      session_id: ID,
+      step_id: 's4',
+      label_code: null,
+      appliance: 'micro_ondes',
+      recipe_ids: [FONDANT],
+      ends_at: '2026-11-15T11:58:00Z',
+      ...overrides,
+    })
+    const ringingSaid = (...ringing: CookingState['ringing']) =>
+      said({ situation: 'ringing', session_id: ringing[0]?.session_id ?? ID }, NOW, { ringing, sessions }).text
+
+    it('nomme la recette et le geste sur son appareil', () => {
+      expect(ringingSaid(timer())).toBe('Dring ! Sors « Fondant au chocolat » du micro-ondes.')
+      expect(ringingSaid(timer({ appliance: 'plaques' }))).toBe('Dring ! Retire « Fondant au chocolat » du feu.')
+    })
+
+    it('parle du premier minuteur échu, celui dont « Voir » ouvre la session, et des titres de sa session', () => {
+      const first = timer({ session_id: OTHER_SESSION, appliance: 'four', recipe_ids: [LASAGNES], ends_at: '2026-11-15T11:50:00Z' })
+      expect(ringingSaid(first, timer())).toBe('Dring ! Sors « Lasagnes » du four.')
+    })
+
+    it('un préchauffage dit l’appareil chaud ; un minuteur à la demande, qu’il est fini', () => {
+      expect(ringingSaid(timer({ appliance: 'four', label_code: 'preheat', recipe_ids: [] }))).toBe('Dring ! Le four est chaud.')
+      expect(ringingSaid(timer({ step_id: null, appliance: null, recipe_ids: [] }))).toBe('Dring ! Le minuteur est fini.')
+    })
+
+    it('une recette dont la session n’a pas gardé le titre se dit « Sans titre »', () => {
+      const untitled = [{ id: ID, recipes: [{ recipe_id: FONDANT, image_id: null, title: null }] }]
+      const text = said({ situation: 'ringing', session_id: ID }, NOW, { ringing: [timer()], sessions: untitled }).text
+      expect(text).toBe('Dring ! Sors « Sans titre » du micro-ondes.')
+    })
   })
 
   it('une seule barquette, un seul article, une seule part manquante : au singulier', () => {
@@ -107,5 +152,28 @@ describe('le nom d’une session (§ 4.2)', () => {
       'Session du 13 nov., 14 h 05',
       'Session de dimanche',
     ])
+  })
+
+  it('deux sessions nées dans la même minute prennent en plus leur rang de naissance, quel que soit l’ordre de la liste', () => {
+    const open = (id: string, created_at: string) => ({ id, day: null, created_on: '2026-11-13', created_at })
+    const first = open('b', '2026-11-13T20:12:03Z')
+    const second = open('a', '2026-11-13T20:12:41Z')
+    const earlier = open('c', '2026-11-13T18:00:00Z')
+
+    const nameOf = sessionNames([second, earlier, first], TODAY)
+
+    expect([first, second, earlier].map((session) => plain(nameOf(session)))).toEqual([
+      'Session du 13 nov., 21 h 12 (1)',
+      'Session du 13 nov., 21 h 12 (2)',
+      'Session du 13 nov., 19 h',
+    ])
+  })
+
+  it('nées au même instant, deux sessions se rangent par leur identifiant', () => {
+    const open = (id: string) => ({ id, day: null, created_on: '2026-11-13', created_at: '2026-11-13T20:12:00Z' })
+
+    const nameOf = sessionNames([open('b'), open('a')], TODAY)
+
+    expect(['a', 'b'].map((id) => plain(nameOf(open(id))))).toEqual(['Session du 13 nov., 21 h 12 (1)', 'Session du 13 nov., 21 h 12 (2)'])
   })
 })

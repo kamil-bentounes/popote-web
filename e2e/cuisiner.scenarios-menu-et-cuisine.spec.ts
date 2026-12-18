@@ -34,7 +34,7 @@ import {
 } from './aides/ecrans-cuisiner.ts'
 import { COOK, kitchen, plan, STEPS } from './aides/plan-et-cuisine.ts'
 import { AVAILABLE_LIMIT } from './aides/popote.ts'
-import { expect, test } from './garde.ts'
+import { expect, expectNoHorizontalScroll, test } from './garde.ts'
 
 // Les scénarios au clic du menu, des courses, du plan et de la cuisine (monde Cuisiner, spec § 20, critères 3, 26, 28, 29, 30, 40, 45,
 // 46, 49 et 52), joués contre les fausses API de `aides/`. Ce que tient le serveur (le placard réservé à une session en cuisine, les
@@ -244,6 +244,51 @@ test('28 et 29. le plan rendu par l’API : les oignons des deux recettes éminc
   await expect(bricks.nth(1)).toHaveAccessibleName(loosely(titleOf(1), 'tes gestes', 'à 10 min', 'pendant 1 h'))
   await expect(bricks.nth(2)).toHaveAccessibleName(loosely(titleOf(1), 'sans toi', 'avec le four', '180 °C', 'pendant 35 min'))
   await expect(bricks.nth(3)).toHaveAccessibleName(loosely(titleOf(1), 'à surveiller', 'avec le four', 'pendant 14 min'))
+  expect(unexpected).toEqual([])
+})
+
+test('à 390 px, un invité au prénom de 40 lettres sans espace (la limite du champ) : la phrase de ses gestes passe à la ligne et tient dans sa bulle', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const unexpected: string[] = []
+  const guest = 'Bartholomeusvandenbergheschmidtlaurentin'
+  const api = household([session(1, { state: 'ready', recipes: [retained(1, 4)] })])
+  const timeline: Schemas['PlanTimeline'] = {
+    bottleneck: null,
+    bounds: { gap: 0 },
+    cooks: [
+      { ref: 0, person_id: SAM.id, name: null },
+      { ref: 1, person_id: null, name: guest },
+    ],
+    finish_at: '2026-11-14T11:02:00Z',
+    finish_min: 52,
+    leave_min: 52,
+    phrases: [{ code: 'shared_work', cook_refs: [0, 1], minutes: [52, 49] }],
+    sequential_min: 101,
+    steps: [planStep('s-oignons', [1], 52, 0), planStep('s-monter', [1], 49, 0, { cook_ref: 1 })],
+  }
+  const current: Schemas['CookingPlan'] = { version: 'plan-invite', plan: timeline, no_plan_reason: null, exits: [] }
+  await connect(
+    page,
+    SAM,
+    [
+      ...api.handlers,
+      http.post(`${API}/cooking-sessions/${sessionId(1)}/plans`, () => fresh({ plan_version: current.version })),
+      http.get(`${API}/cooking-sessions/${sessionId(1)}/plans/current`, () =>
+        fresh(current, { headers: { ETag: `"${current.version}"` } }),
+      ),
+      ...plan(api, sessionId(1)).handlers,
+    ],
+    unexpected,
+  )
+  await page.goto(`/cuisiner/session/${sessionId(1)}/plan`)
+  await page.getByRole('button', { name: 'Préparer le plan' }).click()
+
+  const shares = page.getByRole('list', { name: 'Ce que le plan a gagné' }).getByRole('listitem')
+  await expect(shares).toHaveText([`52 min de gestes pour toi, 49 pour ${guest}.`])
+  expect(await shares.evaluate((bubble) => bubble.scrollWidth - bubble.clientWidth), 'le prénom déborde de la bulle').toBe(0)
+  await expectNoHorizontalScroll(page)
   expect(unexpected).toEqual([])
 })
 

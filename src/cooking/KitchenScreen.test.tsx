@@ -266,6 +266,48 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(announced()).toEqual(['À toi : Émince 3 oignons.', 'À Tom : Lave la salade.'])
   })
 
+  // Une boîte à la largeur du texte prend celle de son plus long mot avec `break-words` : seul `wrap-anywhere` la laisse rétrécir.
+  describe('un invité au prénom long sans espace (40 lettres, la limite du champ)', () => {
+    const LONG = 'Bartholomeusvandenbergheschmidtlaurentin'
+    const guest = (current: OtherCook['current'], display_name: string | null = LONG): OtherCook => ({
+      cook_id: TOM,
+      person_id: null,
+      display_name,
+      name: LONG,
+      current,
+    })
+
+    it('sa pastille, « Aider … » et « … s’en va » coupent le prénom au lieu de sortir de l’écran', async () => {
+      const { user } = open({
+        screens: {
+          me: kitchen({
+            current: card('c1'),
+            others: [guest({ step_id: 't1', label_code: null, text: 'Lave la salade.' })],
+            others_todo: [{ step_id: 't2', label_code: null, text: 'Râpe le fromage.', cook_id: TOM }],
+          }),
+          [TOM]: kitchen({ current: card('t1', { text: 'Lave la salade.' }) }),
+        },
+      })
+      expect(within(await cardOf('Lave la salade.')).getByText(`À ${LONG}`)).toHaveClass('wrap-anywhere')
+      expect(screen.getByRole('button', { name: `Aider ${LONG}` })).toHaveClass('wrap-anywhere')
+      await user.click(screen.getByRole('button', { name: 'Plus d’actions' }))
+      expect(await screen.findByRole('button', { name: `${LONG} s’en va` })).toHaveClass('wrap-anywhere')
+    })
+
+    it('sur l’écran partagé, sans carte, « Rien pour … » coupe aussi le prénom, dans sa carte comme dans sa place vide', async () => {
+      setViewport(DESKTOP)
+      open({
+        screens: {
+          me: kitchen({ current: card('c1'), others: [guest(null), { ...guest(null, null), cook_id: LEA_COOK }] }),
+          [TOM]: kitchen({ current: null }),
+        },
+      })
+      const nothing = `Rien pour ${LONG} pour l’instant.`
+      expect(await screen.findByText(nothing, { selector: 'p' })).toHaveClass('wrap-anywhere')
+      expect(screen.getByText(nothing, { selector: 'strong' }).closest('p')).toHaveClass('wrap-anywhere')
+    })
+  })
+
   it('« On partage cet écran », dans « … », montre une carte par cuisinier ; « Chacun son téléphone » revient à la ligne de l’autre', async () => {
     const { user } = open({ screens: { me: kitchen({ current: card('c1'), others: [lea({ step_id: 'l1', label_code: null, text: 'Rince le riz.' })] }) } })
     await gesture('Émince 3 oignons.')

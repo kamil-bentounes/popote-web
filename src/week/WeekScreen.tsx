@@ -68,14 +68,15 @@ export function WeekScreen() {
     [week, filtered],
   )
 
-  // Venue de « Oui, place-les » au rangement : la proposition se lit sur la semaine relue, une fois, s'il reste des parts à placer.
+  // Venue de « Oui, place-les » au rangement : la proposition se lit sur la semaine relue, une fois, s'il reste des parts à placer. Les
+  // parts neuves se comptent à part de la bulle, qui peut dire autre chose de plus pressé (une part prise, des repas à rattraper).
   const placeOnArrival = useLocation({ select: (location) => location.state.placePortions === true })
   const navigate = useNavigate()
   const { place } = placement
   useEffect(() => {
     if (!placeOnArrival || read === undefined || isFetching) return
     void navigate({ to: '.', replace: true, resetScroll: false, state: (before) => ({ ...before, placePortions: undefined }) })
-    if (step.kind === 'idle' && read.bubble.kind === 'fresh_portions') place(null)
+    if (step.kind === 'idle' && read.fresh.count > 0) place(null)
   }, [placeOnArrival, read, isFetching, step.kind, place, navigate])
 
   // Venue de « Prévoir ce repas » au détail d'un jour (§ 6) : la feuille de ce repas s'ouvre, une fois, sur la semaine relue. Le focus

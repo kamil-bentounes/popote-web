@@ -92,8 +92,8 @@ export const week = {
   partOf: (firstName: string) => `part ${of(firstName)}`,
   forPeople: (firstNames: readonly string[]) => `pour ${list.format(firstNames)}`,
   /** Le nom d'un point du bandeau (§ 16) : « midi : rien de prévu ». */
-  dot: (meal: Meal, state: 'empty' | 'unnoted' | 'planned' | 'noted') =>
-    `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', unnoted: 'pas noté', planned: 'prévu', noted: 'noté' }[state]}`,
+  dot: (meal: Meal, state: 'empty' | 'away' | 'unnoted' | 'planned' | 'noted') =>
+    `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', away: 'pas là', unnoted: 'pas noté', planned: 'prévu', noted: 'noté' }[state]}`,
   /** Ce qu'un lecteur d'écran lit d'un repas (§ 16) : « mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir ». */
   mealSentence: (day: string, meal: Meal, parts: readonly string[]) => `${day}, ${MEAL[meal]}\u202f: ${parts.join(', ')}`,
 
@@ -155,6 +155,10 @@ export const week = {
       confirm: 'C’est ça',
       /** Proposé : le choix noté n'a pas pu être lu. */
       unread: 'Je n’ai pas pu lire ton choix.',
+      /** Proposé : au premier placement, aucun repas coché ne laisserait rien à placer. */
+      pickOne: 'Coche au moins un repas\u202f: sinon, je n’ai rien à remplir.',
+      /** Proposé : dans « … », comme dans Réglages › La cuisine, aucun repas est un choix. */
+      none: 'Aucun repas coché\u202f: je ne remplirai rien pour toi.',
     },
     /** Dans « … » : changer les repas que Popote remplit pour moi. */
     fillMealsSetting: mealsToFill,
@@ -202,8 +206,14 @@ export const week = {
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',
-    /** « Je te dirai quand sortir le curry. » : l'article du plat n'est pas connu, la phrase dit « les parts de curry » (proposé). */
-    done: (toTakeOut: string | null): Phrase => ({ strong: 'C’est posé\u202f!', after: toTakeOut === null ? '' : ` Je te dirai quand sortir les parts ${ofDish(toTakeOut)}.` }),
+    /**
+     * « Je te dirai quand sortir le curry. » : l'article du plat n'est pas connu, la phrase dit « les parts de curry », ou « la part »
+     * d'une seule (proposé).
+     */
+    done: (toTakeOut: { dish: string; count: number } | null): Phrase => ({
+      strong: 'C’est posé\u202f!',
+      after: toTakeOut === null ? '' : ` Je te dirai quand sortir ${isOne(toTakeOut.count) ? 'la part' : 'les parts'} ${ofDish(toTakeOut.dish)}.`,
+    }),
     /** « Il reste 12 parts de chili au congélateur. » Au frigo et sorties : proposé. */
     leftFree: (count: number, dish: string, place: 'taken_out' | 'fridge' | 'freezer') => {
       const where = { taken_out: isOne(count) ? 'sortie' : 'sorties', fridge: 'au frigo', freezer: 'au congélateur' }[place]
@@ -363,6 +373,14 @@ export const week = {
     complete: (day: string): Phrase => ({ strong: `${capitalized(day)} est complet.` }),
     /** « Il n'y a plus de lasagnes. » */
     noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${ofDish(dish)}.` }),
+    /**
+     * Proposé, sur le modèle de « Léa vient de changer ce repas. » : le repas répondu a changé avant la réponse ; `by`, l'autre membre
+     * qui l'a changé. « Regarde, et réessaie. » tant qu'il reste à noter.
+     */
+    changed: (when: string, by: string | null, stillToNote: boolean): Phrase => ({
+      strong: by === null ? `${capitalized(when)} vient de changer.` : `${by} vient de changer ${when}.`,
+      ...(stillToNote && { after: ' Regarde, et réessaie.' }),
+    }),
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé\u202f!',
     /** Proposé : le seul repas de « Noter ce repas » noté ou passé ; d'autres peuvent rester à rattraper. */

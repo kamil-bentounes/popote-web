@@ -21,7 +21,7 @@ export const noCardPhrase = (online: boolean, kitchen: Kitchen, nothing: Phrase)
   !online && kitchen.current !== null ? texts.noCardOffline : nothing
 
 /** Le titre d'une recette de la session, d'après son identifiant. */
-export const titleIn = (recipes: readonly SessionRecipe[]) => (recipeId: string) =>
+export const titleIn = (recipes: readonly Pick<SessionRecipe, 'recipe_id' | 'title'>[]) => (recipeId: string) =>
   recipes.find((recipe) => recipe.recipe_id === recipeId)?.title ?? recipeTexts.untitled
 
 /** Un minuteur se nomme par son appareil et ses recettes : « Four · Lasagnes », ou « Minuteur » quand il n'a ni l'un ni les autres. */
@@ -35,7 +35,10 @@ export const timerName = (timer: KitchenTimer, titleOf: (recipeId: string) => st
  * Ce que dit l'alarme d'un minuteur (§ 11.3) : le geste qui arrête ses recettes sur leur appareil, l'appareil chaud d'un
  * préchauffage, ou le temps écoulé d'une étape sans appareil ; un minuteur à la demande n'a pas d'étape.
  */
-export function alarmPhrase(timer: KitchenTimer, titleOf: (recipeId: string) => string): string {
+export function alarmPhrase(
+  timer: Pick<KitchenTimer, 'step_id' | 'appliance' | 'label_code' | 'recipe_ids'>,
+  titleOf: (recipeId: string) => string,
+): string {
   const titles = timer.recipe_ids.map(titleOf)
   if (timer.step_id === null) return texts.alarm.onDemand
   if (timer.appliance === null) return titles.length > 0 ? texts.alarm.timeUp(titles) : texts.alarm.rang

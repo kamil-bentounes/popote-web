@@ -66,6 +66,19 @@ export const catchUpName = (week: Week, personId: string) =>
   personId === week.me ? null : (week.people.find((person) => person.person_id === personId)?.first_name ?? texts.bubble.someone)
 
 /**
+ * Celui qui a changé ce repas avant ma réponse, d'après la semaine relue : l'autre membre. De ma main (un autre appareil), ou passé
+ * au rattrapage (« Je ne sais plus » ne change pas l'auteur de la case) : personne à nommer.
+ */
+function changedBy(week: Week, personId: string, { day, meal }: CatchUpMeal): string | null {
+  const slot = week.days
+    .find((candidate) => candidate.day === day)
+    ?.meals.find((candidate) => candidate.meal === meal)
+    ?.slots.find((candidate) => candidate.person_id === personId)
+  if (slot === undefined || slot.skipped || slot.set_by === null || slot.set_by === week.me) return null
+  return week.people.find((person) => person.person_id === slot.set_by)?.first_name ?? null
+}
+
+/**
  * Rattraper les repas pas notés d'un membre du foyer (§ 5.3), une carte à la fois, de la plus ancienne à la plus récente. Chaque
  * réponse s'écrit à la version lue de la case ; notée, la carte part et la suivante vient. « Rien » sur une part prévue encore là passe
  * par son récapitulatif, qui demande ce qu'elle devient ; sans réponse, elle reste où elle est. Un seul envoi à la fois, même sous un
@@ -131,10 +144,19 @@ export function useCatchUp({ week, personId, only }: { week: Week; personId: str
         settle(null, { kind: 'nothing', fate: null, refused: { fate, reason: error.reasons[0] ?? 'still_notable' } })
       } else if (error.refusal === 'plus_de_part' && write.card.dish !== null) {
         settle(texts.catchUp.noneLeft(write.card.dish.short_name))
-      } else {
-        // La case a changé, le repas est déjà noté, ou il n'est plus à rattraper : les cartes se relisent.
-        settle(error.refusal === 'cible_impossible' ? texts.meal.impossible : texts.meal.changedBy(null))
+      } else if (error.refusal === 'cible_impossible') {
+        settle(texts.meal.impossible)
         await rereadCards()
+      } else {
+        // La case a changé ou le repas est déjà noté. La semaine que rend le refus s'arrête à aujourd'hui, avant le repas rattrapé :
+        // la semaine et les cartes relues disent qui l'a changé, et s'il reste à noter.
+        const { day, meal } = write.card
+        await rereadCards()
+        await rereadWeek()
+        const stillToNote = queryClient.getQueryData(options.queryKey)?.meals.some((other) => other.day === day && other.meal === meal) ?? false
+        const author = changedBy(queryClient.getQueryData(weekOptions.queryKey) ?? week, personId, write.card)
+        settle(texts.catchUp.changed(momentIn(week.today, day, meal), author, stillToNote))
+        return
       }
     } else {
       setFailure({ status: 'refused', write })

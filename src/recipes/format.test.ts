@@ -69,7 +69,11 @@ describe('formatQuantity', () => {
     [0.25, 'l', '0,25 l'],
     [3, null, '3'],
     [4.5, null, '4 ½'],
-    [12.5, null, '12,5'],
+    // Une pièce se compte en fractions à toute taille : le Pot-au-feu pour 20 parts écrivait « 16,7 » carottes.
+    [12.5, null, '12 ½'],
+    [16.67, null, '16 ⅔'],
+    [13.33, 'gousse', '13 ⅓ gousses'],
+    [20, null, '20'],
   ])('%s %s : « %s »', (quantity, unit, written) => {
     expect(formatQuantity(quantity, unit)).toBe(nbsp(written))
   })
