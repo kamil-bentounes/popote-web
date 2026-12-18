@@ -42,7 +42,7 @@ export function Porte({ retour, raison, capacite }: Props) {
   const [empreinteConnue] = useState(() => empreinteProposee(capacite))
   const [versLeCode, setVersLeCode] = useState(false)
   if (empreinteConnue && !versLeCode) return <PorteEmpreinte retour={retour} recevoirUnCode={() => setVersLeCode(true)} raison={raison} />
-  return <PorteAdresse retour={retour} raison={raison} capacite={capacite} />
+  return <PorteAdresse retour={retour} raison={raison} capacite={capacite} focusEmail={versLeCode} />
 }
 
 // Une entrée par empreinte à chaque porte : passer de l'une à l'autre arrête la demande en cours avec l'écran qui s'en va.
@@ -89,9 +89,11 @@ interface PropsAdresse {
   retour?: string
   raison?: RaisonDuRetour
   capacite: CapaciteDeCle
+  /** Venue de « Recevoir un code par mail » : le bouton qui avait le focus est parti, le champ le prend. */
+  focusEmail: boolean
 }
 
-function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
+function PorteAdresse({ retour, raison, capacite, focusEmail }: PropsAdresse) {
   const empreinte = useEntreeParEmpreinte({ retour, remplissage: capacite === 'remplissage' })
   const naviguer = useNavigate()
   const demande = useDemandeDeCode()
@@ -105,6 +107,9 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
   const enCours = useRef(false)
   // Une adresse laissée par un essai d'avant (« Retour » depuis le code) n'a plus rien à faire en mémoire.
   useEffect(() => oublieLaDemande(), [])
+  useEffect(() => {
+    if (focusEmail) champ.current?.focus()
+  }, [focusEmail])
 
   async function envoie(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
