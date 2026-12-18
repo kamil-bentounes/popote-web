@@ -333,6 +333,22 @@ describe('/reglages sans foyer (spec § 3)', () => {
     await verifieAxe(container)
   })
 
+  it('la bulle n’invite pas à parler à Popote, injoignable sans foyer, et sa limite n’est pas lue', async () => {
+    api({ moi: SAM_SANS_FOYER, etat: ETAT_SANS_FOYER })
+    let limitesLues = 0
+    serveur.use(
+      http.get(`${API}/assistant/limite`, () => {
+        limitesLues += 1
+        return HttpResponse.json({ title: 'x', code: 'aucun_foyer' }, { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
+      }),
+    )
+    monte()
+    await titre()
+    await waitFor(() => expect(cartes()[0]).toHaveTextContent('Sur cet appareil'))
+    expect(screen.getByText(textes.bubble.strong).closest('.bulle')?.textContent?.trim()).toBe(textes.bubble.strong)
+    expect(limitesLues).toBe(0)
+  })
+
   it.each(['/reglages/donnees', '/reglages/aide', '/reglages/a-propos'])('%s s’ouvre, sans renvoi vers « /sans-foyer » ni lecture du foyer', async (adresse) => {
     const lus = api({ moi: SAM_SANS_FOYER })
     const { routeur } = monte(adresse)
