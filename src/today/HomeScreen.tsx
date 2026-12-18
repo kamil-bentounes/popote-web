@@ -242,9 +242,10 @@ export function HomeScreen() {
               <OtherSheet
                 open={otherOpen}
                 onClose={() => setOtherOpen(false)}
-                // § 12 : le lien ou le bouton qui l'a ouverte se retire pendant la note ; le focus va au bouton de la ligne.
+                // § 12 : le lien ou le bouton qui l'a ouverte se retire pendant la note ; le focus va au bouton de la ligne, ou à la
+                // bulle quand la ligne n'en offre plus (Popote au repos sans habitude : pas de « + Dessert »).
                 afterClose={() => {
-                  if (otherNoted.current) action.current?.focus()
+                  if (otherNoted.current) (action.current ?? bubble.current)?.focus()
                   otherNoted.current = false
                 }}
                 state={state}

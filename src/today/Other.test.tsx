@@ -10,7 +10,7 @@ import type { FridgeDish } from '../api/ressources/fridge'
 import type { Chore, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
 import { dish as fridgeDish, fridgeView } from '../test/fridge'
-import { API, bubbleText, mountHome, plain, row, rowText } from '../test/home'
+import { API, bubble, bubbleText, mountHome, plain, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « Autre chose ? » (spec § 4.3 et § 5.5 ; plan H6b), sur le vrai accueil : la feuille « Qu'as-tu mangé ? » propose les autres plats
@@ -398,6 +398,19 @@ describe('« Autre chose ? »', () => {
     await user.click(await chooseChili(user, sheet))
     await waitFor(() => expect(api.posts).toHaveLength(1))
     await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
+  })
+
+  it('Popote au repos sans habitude : la ligne notée n’offre plus de bouton, le focus va à la bulle qui le dit (§ 12)', async () => {
+    const resting: AssistantLimit = { ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:30:00Z' }
+    server.use(http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })))
+    const { user } = await opens(todayState(), { limit: resting })
+    await user.click(within(row()).getByRole('button', { name: 'Autre chose\u202f?' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Je me repose' })
+    await user.click(await chooseChili(user, sheet))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
+    expect(within(row()).queryByRole('button', { name: '+ Dessert' })).toBeNull()
+    await waitFor(() => expect(bubble()).toHaveFocus())
   })
 
   it('le plat pris entre-temps : la bulle dit que le repas a changé, jamais qui a pris la part prévue', async () => {
