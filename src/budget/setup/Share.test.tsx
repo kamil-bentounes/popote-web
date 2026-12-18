@@ -139,6 +139,31 @@ describe('« Poser le budget » : le partage', () => {
     expect(connect).toHaveFocus()
   })
 
+  it('arrivé par l’écran Budget lu en brouillon, « Plus tard » mène au budget posé, sans va-et-vient entre les deux écrans', async () => {
+    const api = fakeDraft(serveur, shareDraft())
+    const draftingFrom = { ...budgetState().setup, state: 'drafting' as const, step: 'share' as const }
+    let budgetReads = 0
+    serveur.use(
+      http.get(`${API}/me/budget`, () => {
+        budgetReads += 1
+        return HttpResponse.json(api.draft.state === 'posed' ? budgetState() : budgetState({ setup: draftingFrom }))
+      }),
+    )
+    const user = userEvent.setup()
+    mount({ at: '/budget' })
+    await screen.findByRole('region', { name: 'Le partage' }, { timeout: 4000 })
+    await computed()
+    await user.click(confirm())
+    await user.click(await within(card()).findByRole('link', { name: 'Plus tard' }))
+    // L'état `['budget']` gardé du premier passage dit encore « brouillon » : l'écran Budget le relit avant d'y croire.
+    const settings = await screen.findByRole('link', { name: 'Réglages du budget' }, { timeout: 4000 })
+    const readsOnArrival = budgetReads
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(settings).toBeInTheDocument()
+    expect(document.title).toBe('Budget · Popote')
+    expect(budgetReads).toBe(readsOnArrival)
+  })
+
   it('posé quand le compte joint est déjà branché (un budget reposé après une pause) : seulement « Voir le budget »', async () => {
     const { api, user } = await opens()
     api.connections.push(connection({ state: 'connected', read_state: 'ok' }))
