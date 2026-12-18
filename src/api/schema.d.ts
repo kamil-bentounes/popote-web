@@ -377,7 +377,7 @@ export interface paths {
         put?: never;
         /**
          * Annuler une avance
-         * @description La personne qui a payé, ou celle qui l'a dite (`403 reserve_au_payeur` pour toute autre), tant que le point de son mois n'est pas validé (`409 mois_valide`). Ce qu'elle retirait du virement est rendu. Rejouée : `200`, `outcome: already_done`.
+         * @description La personne qui a payé, ou celle qui l'a dite (`403 reserve_au_payeur` pour toute autre), tant que le point de son mois n'est pas validé (`409 mois_valide`). Ce qu'elle retirait du virement est rendu ; l'opération perso qui l'avait notée redevient à ranger. Rejouée : `200`, `outcome: already_done`.
          */
         post: operations["create_budget_advance_cancellation"];
         delete?: never;
@@ -6544,6 +6544,11 @@ export interface components {
         };
         /** CardAhead */
         CardAhead: {
+            /**
+             * After Done Min
+             * @description Les minutes au moins entre le « Fait » de la carte en cours et elle, quand ce qu'elle attend se fait seul après ce « Fait » ; nul sinon. Hors ligne, l'écran en tire l'heure de son « Fait ».
+             */
+            after_done_min: number | null;
             /** Appliance */
             appliance: string | null;
             /** Duration Min */
@@ -19660,7 +19665,7 @@ export interface components {
             recurring: boolean;
             /**
              * State
-             * @description `partly` : prise, mais le besoin a monté depuis ; `to_buy` dit la différence.
+             * @description `partly` : prise, mais le besoin a monté depuis ; `to_buy` dit la différence. `to_resume` : gardée pour plus tard (« Je repasserai »), même prise en partie.
              * @enum {string}
              */
             state: "to_buy" | "to_resume" | "partly" | "checked" | "at_home";
