@@ -75,6 +75,12 @@ export type StoredBefore = Schemas['DressingStored']
 /** Le dressage a changé depuis sa lecture (`409 dressage_change`) : rien n'est rangé, l'écran le relit. */
 export const DRESSING_CHANGED = 'dressing_changed'
 
+/**
+ * Un jeton au congélateur alors que la session a cuit il y a plus de deux jours (`422 congeler_trop_tard`) : minuit est passé depuis la
+ * lecture. Rien n'est rangé ; relue, la proposition met tout au frigo.
+ */
+export const FREEZE_TOO_LATE = 'freeze_too_late'
+
 /** Le placard a baissé sous une correction depuis sa lecture (`422 correction_au_dela_du_placard`) : rien n'est rangé, la carte se relit. */
 export const PANTRY_CHANGED = 'pantry_changed'
 
@@ -95,13 +101,16 @@ export interface StoredElsewhere {
  * « Tout ranger » : chaque barquette, au frigo ou au congélateur, et le placard, en une écriture, toutes ou aucune. Rend les barquettes
  * rangées, les mêmes quand ce rangement l'était déjà (une réponse perdue) ; `storedBefore` quand un autre « Tout ranger » est passé
  * avant (`409 session_deja_rangee`) : rien de celui-ci n'est rangé. `DressingChanged` quand l'écran n'était plus à jour,
- * `PANTRY_CHANGED` quand le placard non plus, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
+ * `PANTRY_CHANGED` quand le placard non plus, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes, `FREEZE_TOO_LATE` quand il
+ * est devenu trop tard pour congeler.
  */
 export async function storeAll(
   id: string,
   storage: Storage,
   key: CleIdempotence,
-): Promise<Schemas['Stored'] | StoredElsewhere | DressingChanged | typeof PANTRY_CHANGED | typeof COOKED_ON_INVALID> {
+): Promise<
+  Schemas['Stored'] | StoredElsewhere | DressingChanged | typeof PANTRY_CHANGED | typeof COOKED_ON_INVALID | typeof FREEZE_TOO_LATE
+> {
   const answer = client.POST('/api/v1/cooking-sessions/{id}/storages', {
     params: { path: { id }, header: { 'Idempotency-Key': key } },
     body: {
@@ -123,6 +132,7 @@ export async function storeAll(
     if (estRefus(error, 409, 'dressage_change')) return { changedBy: error.changedBy ?? null } satisfies DressingChanged
     if (estRefus(error, 409, 'pesee_requise')) return { changedBy: null } satisfies DressingChanged
     if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
+    if (estRefus(error, 422, 'congeler_trop_tard')) return FREEZE_TOO_LATE
     if (estRefus(error, 422, 'correction_au_dela_du_placard')) return PANTRY_CHANGED
     throw error
   }

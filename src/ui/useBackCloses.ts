@@ -51,14 +51,20 @@ export function useBackCloses(sheet: BackSheet, open: boolean, close: () => void
     }
   }, [open])
 
-  // Seul le départ de l'entrée ferme : une feuille montée ouverte n'a pas encore la sienne.
-  const wasMarked = useRef(marked)
+  // Seul le départ de l'entrée ferme : une feuille montée ouverte n'a pas encore la sienne. Une feuille posée par-dessus (« … » pendant
+  // un déplacement) a son entrée après la sienne : elle la laisse derrière elle, sans la quitter.
+  const at = useLocation({ select: (location) => location.state.__TSR_index })
+  const markedAt = useRef(marked ? at : null)
   const leftEntry = useEffectEvent(() => {
     if (open) close()
   })
   useEffect(() => {
-    if (marked === wasMarked.current) return
-    wasMarked.current = marked
-    if (!marked) leftEntry()
-  }, [marked])
+    if (marked) {
+      markedAt.current = at
+      return
+    }
+    if (markedAt.current === null || at > markedAt.current) return
+    markedAt.current = null
+    leftEntry()
+  }, [marked, at])
 }
