@@ -152,6 +152,8 @@ export function numberOf(text: string): number | null {
   return Number(`${whole!.replace(/\D/g, '')}.${decimals ?? '0'}`)
 }
 
+const FOUR_DIGIT_YEAR = /^\d{4}-\d{2}-\d{2}$/
+
 const within = (value: number | null, min: number, max: number) => value !== null && value >= min && value <= max
 
 /**
@@ -167,6 +169,8 @@ export function errorsOf(line: TicketLine, today: string | null): LineErrors {
     if (!within(numberOf(line.left), 0, QUANTITY_MAX)) found.left = errors.left
     return found
   }
+  // Le champ date accepte une année à 5 ou 6 chiffres, que l'API refuse : la date s'arrête au 31 décembre 9999.
+  if (line.bestBefore !== '' && !FOUR_DIGIT_YEAR.test(line.bestBefore)) found.bestBefore = errors.yearDigits
   const quantity = numberOf(line.quantity)
   if (line.asDish) {
     if (quantity === null || !Number.isInteger(quantity) || !within(quantity, 1, 50)) found.quantity = errors.parts
