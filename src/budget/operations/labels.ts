@@ -134,13 +134,12 @@ export function bubblePhrase(list: OperationList, said: Said, jointConnected: bo
   }
 }
 
-/** « Je l'ajoute à tes charges ? » ne se pose que pour un débit « Pas prévu » de mon compte, encore à ranger (§ 8.1) : l'API refuserait les autres. */
+/**
+ * « Je l'ajoute à tes charges ? » ne se pose que pour un débit « Pas prévu » de mon compte (§ 8.1), à ranger ou validé dans le mois :
+ * l'API refuserait les autres.
+ */
 export const asksToAdd = (operation: Operation): boolean =>
-  operation.scope === 'personal' &&
-  operation.owner?.is_me === true &&
-  operation.direction === 'debit' &&
-  operation.status === 'to_sort' &&
-  operation.label?.kind === 'unplanned'
+  operation.scope === 'personal' && operation.owner?.is_me === true && operation.direction === 'debit' && operation.label?.kind === 'unplanned'
 
 export type PersonalQuestionKind = 'for_household' | 'transfer_to_joint'
 

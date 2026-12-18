@@ -319,6 +319,19 @@ describe('l’écran Budget', () => {
     )
   })
 
+  it('trois sommes gardées ou plus se disent d’un mot, par le total de l’API : la phrase se lit d’un coup d’œil (l.869)', async () => {
+    const base = budgetState()
+    const kept = (label: string, cents: number, index: number) => ({ charge_id: `00000000-0000-4000-8000-00000000010${index}`, label, due_month: '2027-02', amount: euros(cents) })
+    const items = [kept('Électricité', 7_500, 1), kept('Entretien', 2_500, 2), kept('Cadeaux', 10_000, 3)]
+    await shows(
+      budgetState({
+        set_aside: { total: euros(39_600), leftover_to_decide: euros(0), to_take: euros(39_600), to_deduct: euros(0), prepaid_transfers: euros(0) },
+        to_finish: { ...base.to_finish!, state: 'negative', amount: euros(-30_000), per_day: null, balance: euros(100_015), reserved: { total: euros(20_000), items }, cushion: euros(312) },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toContain('Sur le compte : 1 000,15 €, pas assez pour 200 € gardés pour 3 charges, 3,12 € gardés en coussin et 396 € à reprendre.')
+  })
+
   it('écrit les sommes mises de côté, sans les additionner', async () => {
     const base = budgetState()
     await shows(

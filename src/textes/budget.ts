@@ -176,6 +176,8 @@ export const budget = {
      */
     balanceShort: (amount: string, parts: string) => `Sur le compte\u202f: ${amount}, pas assez pour ${parts}.`,
     keptFor: (amount: string, label: string) => `${amount} gardés pour «\u202f${label}\u202f»`,
+    /** Hors spec : plus de deux charges gardées se disent ensemble, sinon la phrase court sur dix lignes. */
+    keptForCharges: (amount: string, count: number) => `${amount} gardés pour ${count} charges`,
     cushion: (amount: string) => `${amount} gardés en coussin`,
     /** La variante de début de mois, qui ne dit pas le solde (proposée). */
     setAside: (parts: string) => `Mis de côté\u202f: ${parts}.`,

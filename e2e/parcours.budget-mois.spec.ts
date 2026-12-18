@@ -685,7 +685,7 @@ test.describe('une dépense « Pas prévu » du compte perso', () => {
     },
   })
 
-  test('38. « Je l’ajoute à tes charges ? » : rien n’est ajouté avant « Valider » ni avec « Non, juste cette fois » ; validée, la charge range l’opération et le prévu du thème monte', async ({
+  test('38. « Je l’ajoute à tes charges ? », une opération à la fois : rien n’est ajouté avant « Valider » ni avec « Non, juste cette fois » ; validée, la charge range l’opération et le prévu du thème monte', async ({
     page,
     world,
   }) => {
@@ -696,24 +696,26 @@ test.describe('une dépense « Pas prévu » du compte perso', () => {
     const mutual = toSort(page, 'PRLV HARMONIE MUTUELLE').getByRole('group', { name: spaced('Mutuelle, 30 €. Je l’ajoute à tes charges ?') })
     await expect(mutual).toContainText(spaced('Nom Mutuelle Montant 30 € Tous les combien Par mois Thème Santé et loisirs À qui À moi'))
     const mollat = toSort(page, 'CB LIBRAIRIE MOLLAT')
-    await mollat.getByRole('button', { name: 'Non, juste cette fois' }).click()
     await expect(mollat.getByRole('group')).toHaveCount(0)
-    await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeFocused()
-    expect(world.writesTo('/budget/personal-charge-suggestions/')).toEqual([{ method: 'POST', path: expect.stringMatching(/dismissals$/), body: {} }])
+    expect(world.writesTo('/budget/personal-charge-suggestions/')).toEqual([])
 
     await mutual.getByRole('button', { name: 'Valider' }).click()
     await expect(bubble(page)).toHaveText('C’est ajouté. « Mutuelle » est dans tes charges : les prochaines du même libellé s’y rangeront.')
-    expect(world.writesTo('/budget/personal-charge-suggestions/').map(({ path, body }) => [path.split('/').pop(), body])).toEqual([
-      ['dismissals', {}],
-      ['validations', { name: 'Mutuelle', amount: { amount_cents: 3_000, currency: 'EUR' }, period: 'month', theme: 6 }],
-    ])
     await expect(toSort(page, 'PRLV HARMONIE MUTUELLE')).toHaveCount(0)
     await expect(latest(page, 'PRLV HARMONIE MUTUELLE')).toBeVisible()
-    await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeVisible()
+
+    await mollat.getByRole('button', { name: 'Non, juste cette fois' }).click()
+    await expect(mollat.getByRole('group')).toHaveCount(0)
+    await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeFocused()
+    expect(world.writesTo('/budget/personal-charge-suggestions/').map(({ path, body }) => [path.split('/').pop(), body])).toEqual([
+      ['validations', { name: 'Mutuelle', amount: { amount_cents: 3_000, currency: 'EUR' }, period: 'month', theme: 6 }],
+      ['dismissals', {}],
+    ])
 
     await page.goto('/budget/perso')
     await expect(theme(page, 'Santé et loisirs')).toContainText(spaced('50 / 90 €'))
     await expect(latest(page, 'PRLV HARMONIE MUTUELLE')).toContainText('Mutuelle')
     await expect(latest(page, 'CB LIBRAIRIE MOLLAT')).toContainText('Pas prévu')
   })
+
 })

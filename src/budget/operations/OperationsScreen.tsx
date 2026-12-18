@@ -18,9 +18,10 @@ import { Sun } from '../../ui/Sun'
 import { useMouvementReduit } from '../../ui/useMouvementReduit'
 import { AdvanceLine } from '../advances/AdvanceLine'
 import { StrongPhrase } from '../StrongPhrase'
-import { bubblePhrase, isEmpty, toSay, understood, type Said } from './labels'
+import { asksToAdd, bubblePhrase, isEmpty, toSay, understood, type Said } from './labels'
 import { OperationRow } from './OperationRow'
 import { useLabelWrites } from './useLabelWrites'
+import { useSuggestionTurn } from './useSuggestionTurn'
 import { useValidation } from './useValidation'
 import { WriteLine } from './WriteLine'
 
@@ -95,6 +96,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
   const jointConnected = budget === undefined || isJointConnected(budget.bank)
   // Une liste vide se dit d'après le compte joint : la bulle attend son état plutôt que d'annoncer une phrase puis une autre.
   const reading = list === undefined || (isEmpty(list) && budgetPending)
+  const suggested = useSuggestionTurn(celebrated === null ? personal.filter(asksToAdd) : [])
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -149,6 +151,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
                   celebrated={celebrated !== null}
                   writes={writes}
                   arrived={arrived}
+                  suggested={suggested}
                   onOpen={ask}
                   onSay={say}
                 />
@@ -182,7 +185,9 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
             {remaining > 0 ? texts.stillToSay(remaining) : texts.validateAll}
           </Button>
         )}
-        {list && celebrated === null && budget && <Latest month={budget.month} writes={writes} arrived={arrived} onSay={say} />}
+        {list && celebrated === null && budget && (
+          <Latest month={budget.month} writes={writes} arrived={arrived} suggesting={suggested === undefined} onSay={say} />
+        )}
         {/* Le jet part du bouton : son origine se mesure dans cette colonne, le parent positionné du calque. */}
         <Confetti declencheur={confetti.count} origine={confetti.origin} />
       </div>
@@ -197,6 +202,7 @@ function ToSort({
   celebrated,
   writes,
   arrived,
+  suggested,
   onOpen,
   onSay,
 }: {
@@ -206,6 +212,7 @@ function ToSort({
   celebrated: boolean
   writes: ReturnType<typeof useLabelWrites>
   arrived: string | undefined
+  suggested?: string
   onOpen: (operation: Operation) => void
   onSay: (said: Said) => void
 }) {
@@ -221,6 +228,7 @@ function ToSort({
             writes={writes}
             celebrated={celebrated}
             arrived={operation.id === arrived}
+            suggests={operation.id === suggested}
             onOpen={onOpen}
             onSay={onSay}
           />
@@ -232,17 +240,21 @@ function ToSort({
 
 /**
  * Les dernières opérations validées du mois (B14), et les dépenses à la main et avances du mois, qui s'y annulent (§ 9) : une lecture
- * ratée ne cache que sa partie. Celles de mon compte perso suivent, sous « Mon compte », et se corrigent de même (§ 8.1).
+ * ratée ne cache que sa partie. Celles de mon compte perso suivent, sous « Mon compte », et se corrigent de même (§ 8.1) ; un « Pas
+ * prévu » validé sans réponse à « Je l'ajoute à tes charges ? » y retrouve la question, quand la liste à ranger n'en pose plus
+ * (`suggesting`).
  */
 function Latest({
   month,
   writes,
   arrived,
+  suggesting,
   onSay,
 }: {
   month: string
   writes: ReturnType<typeof useLabelWrites>
   arrived: string | undefined
+  suggesting: boolean
   onSay: (said: Said) => void
 }) {
   const { data } = useValidated(month)
@@ -257,8 +269,18 @@ function Latest({
   const operations = data?.household ?? []
   const mine = data?.personal ?? []
   const entries = advanceList?.advances ?? []
+  const suggested = useSuggestionTurn(suggesting ? mine.filter(asksToAdd) : [])
   const row = (operation: Operation) => (
-    <OperationRow key={operation.id} operation={operation} list="validated" month={month} writes={writes} arrived={operation.id === arrived} onSay={onSay} />
+    <OperationRow
+      key={operation.id}
+      operation={operation}
+      list="validated"
+      month={month}
+      writes={writes}
+      arrived={operation.id === arrived}
+      suggests={operation.id === suggested}
+      onSay={onSay}
+    />
   )
   if (operations.length === 0 && mine.length === 0 && entries.length === 0 && cancellations === 0) return null
   return (

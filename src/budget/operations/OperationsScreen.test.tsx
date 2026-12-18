@@ -266,7 +266,8 @@ function fakeApi({
       api.suggestionRequests.push({ ...noted(request), body })
       const known = [...api.suggestions.values()].find((one) => one.operation_id === body.operation_id)
       if (known) return HttpResponse.json(known)
-      const current = api.toSort.personal.find((one) => one.id === body.operation_id)
+      // Comme l'API : encore à ranger, ou validée dans le mois.
+      const current = [...api.toSort.personal, ...api.validated].find((one) => one.id === body.operation_id)
       if (current?.label?.kind !== 'unplanned') return problem(409, 'hors_pas_prevu')
       const created: Suggestion = { id: body.id, operation_id: current.id, state: 'open', charge_id: null, month: api.month, ...api.recognized }
       api.suggestions.set(created.id, created)
@@ -1383,7 +1384,26 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     expect(api.sent[1]!.key).toBe(api.sent[0]!.key)
   })
 
-  it('ne se pose que pour un débit « Pas prévu » de mon compte, encore à ranger', async () => {
+  it('une seule à la fois : la suivante n’est demandée qu’une fois celle-ci répondue, la liste reste lisible', async () => {
+    const bookshop = mine({ id: '00000000-0000-4000-8000-000000000b55', date: '2026-11-11', bank_label: 'CB LIBRAIRIE', amount: { amount_cents: -2_400, currency: 'EUR' }, label: unplanned, estimated: false })
+    const { api, user } = await opens({ toSort: operationList({ household: [], personal: [pharmacy, bookshop] }) })
+    expect(plain((await suggestion()).textContent)).toBe(PHARMACY_SUGGESTED)
+    await screen.findByText('CB LIBRAIRIE')
+    expect(screen.getAllByRole('group', { name: /Je l’ajoute à tes charges\s\?/ })).toHaveLength(1)
+    expect(api.suggestionRequests.map(({ body }) => (body as { operation_id: string }).operation_id)).toEqual([pharmacy.id])
+    await user.click(await inSuggestion('Non, juste cette fois'))
+    expect(await within(row('CB LIBRAIRIE')).findByRole('group', { name: /Je l’ajoute à tes charges\s\?/ })).toBeTruthy()
+    expect(screen.getAllByRole('group', { name: /Je l’ajoute à tes charges\s\?/ })).toHaveLength(1)
+    expect(api.suggestionRequests.map(({ body }) => (body as { operation_id: string }).operation_id)).toEqual([pharmacy.id, bookshop.id])
+  })
+
+  it('restée sans réponse avant « Tout valider », elle revient sur l’opération validée du mois', async () => {
+    const { api } = await opens({ validated: [{ ...pharmacy, status: 'validated', version: 3 }] })
+    expect(plain((await suggestion()).textContent)).toBe(PHARMACY_SUGGESTED)
+    expect(api.suggestionRequests).toHaveLength(1)
+  })
+
+  it('ne se pose que pour un débit « Pas prévu » de mon compte', async () => {
     const joint = operation({ id: '00000000-0000-4000-8000-000000000b51', bank_label: 'CB KIOSQUE', label: unplanned, estimated: false })
     const refund = mine({ id: '00000000-0000-4000-8000-000000000b52', bank_label: 'VIR MUTUELLE', direction: 'credit', amount: { amount_cents: 900, currency: 'EUR' }, label: unplanned })
     const health = mine({ id: '00000000-0000-4000-8000-000000000b53', bank_label: 'CB MEDECIN', label: post(HEALTH, 'Santé') })

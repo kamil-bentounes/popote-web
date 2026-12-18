@@ -244,6 +244,13 @@ describe('le point du mois', () => {
     expect(textOf('Dans le coussin : 1 537,06 €, dont 1 535 € du reste pas repris')).toBeTruthy()
   })
 
+  it('validé, le point ne dit plus « dont » : le manque pris ensuite sur le coussin le rend plus petit que le reste versé (l.870)', async () => {
+    const decision = { choice: 'cover_from_cushion', amount: euros(20_000), decided_by: null, effective_month: null, proposal_id: null, proposal_state: null } as const
+    const validated = { state: 'done', version: 4, validated_at: '2027-03-01T08:00:00Z', validated_by: LEA_PERSON } as const
+    await opens({ point: shortfallReview({ ...validated, shortfall: euros(20_000), cushion: euros(20_064), untaken_to_cushion: euros(39_600), decision }) })
+    expect(textOf('Dans le coussin : 200,64 €. 396 € du reste pas repris y sont allés.')).toBeTruthy()
+  })
+
   it('« C’est noté » valide le point avec sa version et une clé ; la question du reste que l’API ouvre alors a trois réponses', async () => {
     const { api, user } = await opens({ born: question() })
     await user.click(bottom())
