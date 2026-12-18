@@ -102,15 +102,16 @@ export function fakeCooking(
   start: FakeSession[],
   {
     bubble = { situation: 'nothing' },
+    ringing = [],
     stranger,
     recipes = [],
     recent = [],
-  }: { bubble?: CookingBubble; stranger?: string; recipes?: KnownRecipe[]; recent?: RecipeItem[] } = {},
+  }: { bubble?: CookingBubble; ringing?: CookingState['ringing']; stranger?: string; recipes?: KnownRecipe[]; recent?: RecipeItem[] } = {},
 ) {
   const sessions = new Map(start.map((each) => [each.id, each]))
   const writes: Write[] = []
   const reads: string[] = []
-  const stateOf = (): CookingState => ({ bubble, ringing: [], sessions: [...sessions.values()].filter(isOpen).map(openOf) })
+  const stateOf = (): CookingState => ({ bubble, ringing, sessions: [...sessions.values()].filter(isOpen).map(openOf) })
   const known = (id: string) => (id === stranger ? undefined : sessions.get(id))
   const recipeOf = (id: string) => recipes.find((candidate) => candidate.item.id === id)
   const keyOf = (request: Request) => request.headers.get('Idempotency-Key')
