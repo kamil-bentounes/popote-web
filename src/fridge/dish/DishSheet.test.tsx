@@ -855,6 +855,14 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await waitFor(() => expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus())
     })
 
+    it('rouverte par l’historique d’avant que la semaine dise quoi congeler, la fiche s’ouvre sur ses gestes', async () => {
+      gestureApi()
+      await opensToFreeze([MINE, HERS], { freezeFree: true as unknown as FreezeFree })
+
+      expect(button('Congeler')).toBeInTheDocument()
+      expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull()
+    })
+
     it('sans part libre (placées entre-temps), la fiche s’ouvre sur ses gestes', async () => {
       gestureApi()
       await opensToFreeze([PLANNED])

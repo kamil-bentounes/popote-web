@@ -26,7 +26,8 @@ function DishRoute() {
   const { dishId } = Route.useParams()
   const search = Route.useSearch()
   const fromFridge = useLocation({ select: (location) => location.state.fromFridge === true })
-  const freezeFree = useLocation({ select: (location) => location.state.freezeFree ?? null })
+  // Une entrée d'historique écrite avant que la semaine dise quoi congeler garde `true` : sans ce choix, la fiche s'ouvre sur ses gestes.
+  const freezeFree = useLocation({ select: (location) => (typeof location.state.freezeFree === 'object' ? location.state.freezeFree : null) })
   const router = useRouter()
   const navigate = useNavigate()
   // Ouverte depuis sa carte, la fiche se ferme en revenant en arrière : « Précédent » ne la rouvre pas. Ouverte par son adresse,
