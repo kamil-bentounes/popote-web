@@ -6596,6 +6596,11 @@ export interface components {
             /** @description L'aliment reconnu sûrement ; nul sinon. */
             food: components["schemas"]["LineFood"] | null;
             /**
+             * Name
+             * @description Le nom que la ligne écrit, sans quantité, mesure, parenthèses ni apprêt (« Piment doux » pour « 1 cuil. à café Piment doux ») : la cuisine reconnaît ainsi, dans une étape, une ligne sans aliment.
+             */
+            name: string;
+            /**
              * Quantity
              * @description Aux parts de la session, arrondie au centième ; nulle si la ligne n'en dit pas.
              */
@@ -19566,6 +19571,11 @@ export interface components {
         SheetIngredient: {
             /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
             food: components["schemas"]["LineFood"] | null;
+            /**
+             * Name
+             * @description Le nom que la ligne écrit, sans quantité, mesure, parenthèses ni apprêt (« Piment doux » pour « 1 cuil. à café Piment doux ») : la cuisine reconnaît ainsi, dans une étape, une ligne sans aliment.
+             */
+            name: string;
             /**
              * Quantity
              * @description À l'échelle des parts choisies, au centième.

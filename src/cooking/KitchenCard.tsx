@@ -12,7 +12,7 @@ import { Badge } from '../ui/Badge'
 import { classes } from '../ui/classes'
 import { Horloge } from '../ui/icones'
 import { gestureOf, titleIn } from './kitchenPhrases'
-import { namedOrAll, writtenLabel } from './kitchenVoice'
+import { namedOrAll } from './kitchenVoice'
 import { formatTime } from './phrases'
 
 type SessionRecipe = CookingSession['recipes'][number]
@@ -106,7 +106,7 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
   )
 }
 
-type Line = Pick<CardIngredient, 'text' | 'quantity' | 'unit' | 'food'>
+type Line = Pick<CardIngredient, 'text' | 'name' | 'quantity' | 'unit' | 'food'>
 
 interface IngredientsProps {
   recipeId: string
@@ -166,7 +166,7 @@ function nameOnCard(line: Line) {
   if (line.food !== null) return planTexts.timeline.capitalized(line.food.everyday_name)
   // Sans quantité de la session à côté, la mesure de la recette (« 1 pincée de sel ») est la seule : elle reste.
   if (line.quantity === null) return line.text
-  return planTexts.timeline.capitalized(writtenLabel(line))
+  return planTexts.timeline.capitalized(line.name)
 }
 
 /** La carte d'un autre sur un écran partagé : à qui elle est et son geste, ou qu'il n'a rien pour l'instant. */

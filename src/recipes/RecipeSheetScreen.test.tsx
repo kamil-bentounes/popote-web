@@ -48,13 +48,14 @@ const BASQUAISE: RecipeSheet = {
     {
       rank: 1,
       text: '800 g de cuisses de poulet',
+      name: 'cuisses de poulet',
       quantity: 800,
       unit: 'g',
       state: 'recognized',
       food: { id: 'a1', name: 'poulet, cuisse, crue', everyday_name: 'cuisse de poulet' },
     },
-    { rank: 2, text: '3 poivrons rouges', quantity: 3, unit: null, state: 'recognized', food: { id: 'a2', name: 'poivron rouge, cru', everyday_name: 'poivron rouge' } },
-    { rank: 3, text: 'sel, poivre', quantity: null, unit: null, state: 'seasoning', food: null },
+    { rank: 2, text: '3 poivrons rouges', name: 'poivrons rouges', quantity: 3, unit: null, state: 'recognized', food: { id: 'a2', name: 'poivron rouge, cru', everyday_name: 'poivron rouge' } },
+    { rank: 3, text: 'sel, poivre', name: 'sel, poivre', quantity: null, unit: null, state: 'seasoning', food: null },
   ],
   steps: [
     {

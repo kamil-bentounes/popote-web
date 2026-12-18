@@ -77,7 +77,7 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
   })
 
   it('garde le dos de la carte, ligne par ligne, sans un champ que l’API ajouterait', async () => {
-    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } }
+    const line = { recipe_id: 'r1', text: '3 oignons', name: 'oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } }
     const widened = { ...line, food: { ...line.food, kcal: 40 }, stock: 2 }
     const { given_at: _givenAt, ...ahead } = card('c2', { ingredients: [widened] })
     const screen = screenOf({ current: card('c1', { ingredients: [widened] }), ahead: [{ ...ahead, not_before: null }] })
@@ -108,9 +108,25 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
   })
 
   it('une cuisine gardée par une version d’avant les noms de tous les jours dit ses aliments sans les précisions de la table', async () => {
-    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'Oignon' } }
+    const line = { recipe_id: 'r1', text: '3 oignons', name: 'oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'Oignon' } }
     const { everyday_name: _everydayName, ...food } = line.food
     const before = { ...line, food }
+    const { given_at: _givenAt, ...ahead } = card('c2')
+    const screen = screenOf({ current: card('c1'), ahead: [{ ...ahead, not_before: null }] })
+    await keepKitchen(keptKitchen('s1'))
+    await putAsBefore({
+      ...keptKitchen('s1'),
+      kitchen: { ...screen, current: { ...screen.current, ingredients: [before] }, ahead: [{ ...screen.ahead[0], ingredients: [before] }] },
+    })
+
+    const found = await keptKitchenOf('s1')
+    expect(found?.kitchen.current?.ingredients).toEqual([line])
+    expect(found?.kitchen.ahead[0]?.ingredients).toEqual([line])
+  })
+
+  it('une cuisine gardée par une version d’avant le nom des lignes se relit, chaque ligne nommée par son texte', async () => {
+    const line = { recipe_id: 'r1', text: '1 cuil. à café Piment doux', name: '1 cuil. à café Piment doux', quantity: 4, unit: 'c. à café', food: null }
+    const { name: _name, ...before } = line
     const { given_at: _givenAt, ...ahead } = card('c2')
     const screen = screenOf({ current: card('c1'), ahead: [{ ...ahead, not_before: null }] })
     await keepKitchen(keptKitchen('s1'))
