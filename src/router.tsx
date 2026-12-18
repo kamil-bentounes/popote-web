@@ -85,6 +85,9 @@ declare module '@tanstack/history' {
       | 'trouble'
       | 'dressingSplit'
       | 'end'
+      | 'addRecipe'
+      | 'whichMenu'
+      | 'recipeRemoval'
     /** Ce que l'invention, puis chaque ajustement, ont dit de la recette du brouillon : sa demande (« Autre idée »), quoi acheter. */
     invention?: InventionMemory
   }
