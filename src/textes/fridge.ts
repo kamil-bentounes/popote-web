@@ -81,8 +81,9 @@ export const fridge = {
     untitled: 'Un plat',
     close: 'Fermer',
     portions: 'Les parts',
-    cooked: (day: string) => `Cuisinées ${day}`,
-    bought: (date: string) => `Achetées le ${date}`,
+    /** Le participe s'accorde aux parts du plat : « Cuisinée dimanche 15 » quand il n'en reste qu'une. */
+    cooked: (day: string, count: number) => `${isOne(count) ? 'Cuisinée' : 'Cuisinées'} ${day}`,
+    bought: (date: string, count: number) => `${isOne(count) ? 'Achetée' : 'Achetées'} le ${date}`,
     eatBefore: (weekday: string) => `À manger avant ${weekday}`,
     eatBeforeDate: (date: string) => `À manger avant le ${date}`,
     /** Ce qu'un lecteur d'écran lit d'un jeton : « Une part dressée pour Léa, 255 g, 380 kcal, 22 g de protéines, sortie ». */
@@ -124,8 +125,9 @@ export const fridge = {
       remove: 'Il y en a moins',
     },
     correctWhat: 'Corriger quoi\u202f?',
-    /** La question de chaque correction, au-dessus de ses réponses. */
-    target: { cooked_on: 'Cuisinées quel jour\u202f?', for_person_id: 'Pour qui\u202f?' },
+    /** La question de chaque correction, au-dessus de ses réponses ; « Cuisinée quel jour ? » s'accorde aux parts corrigées. */
+    target: (field: 'cooked_on' | 'for_person_id', count: number) =>
+      field === 'cooked_on' ? `${isOne(count) ? 'Cuisinée' : 'Cuisinées'} quel jour\u202f?` : 'Pour qui\u202f?',
     forEveryone: 'Vous deux',
     forUnnamed: 'Un membre sans prénom',
     howMany: 'Combien\u202f?',
