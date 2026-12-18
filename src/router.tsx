@@ -3,6 +3,7 @@ import { createRouter, type RouterHistory } from '@tanstack/react-router'
 import { Chargement } from './etats/Chargement'
 import { ErreurRoute } from './etats/ErreurRoute'
 import { NonTrouvee } from './etats/NonTrouvee'
+import type { FreezeFree } from './fridge/dish/useGestureChoice'
 import type { InventionMemory } from './recipes/useInvention'
 import { routeTree } from './routeTree.gen'
 
@@ -49,7 +50,7 @@ declare module '@tanstack/history' {
     /** La fiche d'un plat s'est ouverte depuis sa carte, au frigo : la fermer revient en arrière. */
     fromFridge?: boolean
     /** La fiche d'un plat s'est ouverte par « Congèle-les » de la semaine : elle commence à « Congeler » ses parts libres. */
-    freezeFree?: boolean
+    freezeFree?: FreezeFree
     /** Le détail d'un jour s'est ouvert depuis la semaine : sur PC, refermer son panneau revient en arrière. */
     fromWeek?: boolean
     /** « Inventer une recette » s'est ouvert depuis la liste des recettes : son retour y revient, recherche et filtres compris. */

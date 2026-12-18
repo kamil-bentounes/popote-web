@@ -17,6 +17,7 @@ import { focusLikeBrowsers } from '../../test/focus'
 import { dish, dishDetail, dishPortion, fridgeView, HOUSEHOLD, LEA, SAM, TODAY } from '../../test/fridge'
 import { todayState } from '../../test/today'
 import { MotionProvider } from '../../ui/MotionProvider'
+import type { FreezeFree } from './useGestureChoice'
 
 // La fiche d'un plat sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
 const API = 'http://localhost:3000/api/v1'
@@ -802,14 +803,14 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
   describe('ouverte par « Congèle-les » de la semaine (§ 5, priorité 3)', () => {
     /** Le frigo, puis la fiche du curry comme l'ouvre la bulle de la semaine. */
-    async function opensToFreeze(portions: DishPortion[], { preloaded = false } = {}) {
+    async function opensToFreeze(portions: DishPortion[], { preloaded = false, freezeFree = { wontLast: null } as FreezeFree } = {}) {
       // La coque pose le focus au contenu quand le chemin change ; derrière la feuille modale, un navigateur le refuse.
       focusLikeBrowsers()
       answers(VIEW, curryDetail({ portions }))
       // Rejoués, les effets de la fiche passeraient après l'ouverture de la feuille et cacheraient l'ordre de l'appli construite.
       const routeur = mount('/frigo', { strict: !preloaded })
       await screen.findByRole('tab', { name: texts.place.freezer })
-      const target = { to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id }, state: { freezeFree: true } } as const
+      const target = { to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id }, state: { freezeFree } } as const
       if (preloaded) {
         const { queryClient } = routeur.options.context
         await act(() => Promise.all([queryClient.ensureQueryData(dishOptions(CURRY.dish_id)), queryClient.ensureQueryData(foyerOptions)]))
@@ -830,6 +831,21 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await waitFor(() => expect(api.sent).toHaveLength(1))
       expect(api.sent[0]).toMatchObject({ route: 'freezings', body: { parts: chosen(MINE, HERS), release_planned: false } })
+    })
+
+    it('d’une proposition pas encore acceptée, « Combien ? » s’ouvre sur les parts qui ne tiendront pas, jamais sur celles qu’elle place (verif-parcours, l.876)', async () => {
+      // La part de Sam, que la proposition met à dimanche soir, est encore libre tant qu'elle n'est pas acceptée.
+      const lasting = dishPortion({ for_person_id: LEA, version: 6, due_on: '2026-11-21' })
+      const api = gestureApi({ selection: () => [MINE] })
+      const wontLast = { dueOn: MINE.due_on, count: 1, placed: [MINE.portion_id] }
+      const { user } = await opensToFreeze([MINE, HERS, lasting], { freezeFree: { wontLast } })
+
+      await waitFor(() => expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus())
+      expect(pressed()).toEqual([tokens()[1]])
+      await user.click(button('Congeler 1 part'))
+
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      expect(api.sent[0]).toMatchObject({ route: 'freezings', body: { parts: chosen(HERS), release_planned: false } })
     })
 
     it('le plat déjà lu (le lien survolé l’a préchargé), le focus reste sur « Combien ? » une fois la feuille ouverte', async () => {

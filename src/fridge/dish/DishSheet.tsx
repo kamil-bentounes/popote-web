@@ -12,7 +12,7 @@ import { formatDayMonth, formatWeekdayIn, formatWeekdayNumber, parisDay } from '
 import { momentIn } from '../../week/meal/phrases'
 import { DishGestures } from './DishGestures'
 import { useDishGesture, type Landing } from './useDishGesture'
-import { useGestureChoice } from './useGestureChoice'
+import { useGestureChoice, type FreezeFree } from './useGestureChoice'
 
 const texts = fridge.dish
 const wholeNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
@@ -26,7 +26,7 @@ interface DishSheetProps {
   /** L'arrivée du frigo sous la fiche : sa lecture, déjà faite, donne le jour. */
   arrival: Arrival
   /** Ouverte par « Congèle-les » de la semaine : elle commence à « Combien ? », sur les parts libres que la bulle compte. */
-  freezeFree: boolean
+  freezeFree: FreezeFree | null
   /** La fiche est fermée et redescendue : la route rend sa place au frigo. */
   onLeave: () => void
 }
@@ -92,7 +92,7 @@ interface DishContentProps {
   detail: DishDetail
   members: readonly MembreDuFoyer[]
   today: string
-  freezeFree: boolean
+  freezeFree: FreezeFree | null
   /** Le dernier élément où le focus s'est posé dans la fiche. */
   landedRef: RefObject<HTMLElement | null>
 }
