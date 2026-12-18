@@ -48,9 +48,9 @@ const TUILES = [/^Semaine : /, /^Frigo : /, /^Budget : /, /^Cuisiner : /]
 test('au clavier, les quatre tuiles et « Réglages » portent l’anneau du système : trait d’encre de 4 px, halo jaune de 11 px', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', 'le focus au clavier se mesure au projet pc')
   await simuleLApi(context)
-  // Le focus d'une tuile fait lire d'avance son écran (préchargement « intent ») : ce test ne mesure que l'anneau, ces lectures restent
-  // sans réponse, comme sur un réseau lent, plutôt que de tomber sur le 404 de la simulation.
-  await context.route(/\/api\/v1\/me\/(week|budget)$/, () => {})
+  // Le focus d'un lien fait lire d'avance son écran (préchargement « intent ») : la semaine, le budget, le foyer des réglages. Ce test
+  // ne mesure que l'anneau : ces lectures restent sans réponse, comme sur un réseau lent, plutôt que de tomber sur le 404 de la simulation.
+  await context.route(/\/api\/v1\/(me\/week|me\/budget|household)$/, () => {})
   await page.goto('/')
   await expect(page.getByRole('progressbar')).toHaveCount(2)
   for (const [nom, lien] of [...TUILES.map((name) => [String(name), page.getByRole('link', { name })] as const), ['Réglages', page.getByRole('link', { name: 'Réglages' })] as const]) {
