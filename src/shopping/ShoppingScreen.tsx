@@ -17,6 +17,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
+import { useBackCloses } from '../ui/useBackCloses'
 import { AtHomeCard } from './AtHomeCard'
 import { CostQuestions } from './CostQuestions'
 import { FinishSheet } from './FinishSheet'
@@ -182,6 +183,8 @@ export function ShoppingScreen() {
   // Ce qui restait quand la personne a dit « J'ai fini » : la question porte sur ce qu'elle a vu.
   const [finishing, setFinishing] = useState<ShoppingLine[] | null>(null)
   const [askingFinish, setAskingFinish] = useState(false)
+  useBackCloses('atHome', asking, () => setAsking(false))
+  useBackCloses('removeRecipe', askingRecipes, () => setAskingRecipes(false))
 
   const ask = ([first, ...rest]: BlockingLine[], notFound = false) => {
     if (first === undefined) return

@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MINUTES_POLL_MS, type MenuFilters, type MenuReason } from '../api/ressources/menu-proposal'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, fakeCooking, householdRecipe, mount, problem, recipeId, SAM, session, sessionId, type Write } from '../test/cooking'
 import { fakeMenuProposals, menuItem, NO_FILTERS, proposal, type Reading } from '../test/menu-proposal'
 import { FakeRecognition } from '../test/recognition'
@@ -511,6 +512,19 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Envoyer' }))
     return sheet
   }
+
+  it('le retour arrière du navigateur ferme la feuille de la phrase et laisse sur le menu proposé, son adresse comprise', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST, SECOND] })
+    const { user, routeur } = mount(PROPOSED)
+    await waitFor(() => expect(cards()).toHaveLength(3))
+
+    await expectBackCloses(routeur, async () => {
+      await user.click(screen.getByRole('button', { name: 'Parle-moi, ou écris' }))
+      return screen.findByRole('dialog', { name: 'Que veux-tu changer\u202f?' })
+    })
+    expect(routeur.state.location.search).toEqual({ propose: true })
+  })
 
   it('une phrase écrite : Popote récapitule ce qu’elle a compris, le menu et le résumé changent, et les filtres restent', async () => {
     const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })

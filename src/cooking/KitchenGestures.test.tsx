@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KITCHEN_POLL_MS, kitchenOptions, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { focusLikeBrowsers } from '../test/focus'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
@@ -367,6 +368,17 @@ describe('« Aider Léa » (§ 11.2)', () => {
     expect(await gesture('Lave la salade.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.claims).toEqual([{ stepId: 'l3', helped_cook_id: LEA_COOK, cook_id: null }])
+  })
+
+  it('le retour arrière du navigateur ferme « Aider Léa » et laisse en cuisine', async () => {
+    const { user, routeur } = open({
+      screens: { me: kitchen({ current: null, others: [lea({ step_id: 'l1', label_code: null, text: 'Rince le riz.' })], others_todo: [todo('l2', 'Râpe le fromage.')] }) },
+    })
+    await expectBackCloses(routeur, async () => {
+      await user.click(await screen.findByRole('button', { name: 'Aider Léa' }))
+      return screen.findByRole('dialog', { name: 'Aider Léa' })
+    })
+    expect(screen.getByRole('button', { name: 'Aider Léa' })).toBeInTheDocument()
   })
 
   it('l’étape prise, sa carte a le focus : « Aider Léa », qui l’avait, est parti avec la dernière étape à prendre', async () => {

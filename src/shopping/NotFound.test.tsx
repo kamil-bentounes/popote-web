@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { sessionOptions } from '../api/ressources/cooking'
 import type { Proposal } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { API, fakeCooking, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
 import { bubbleText, plain } from '../test/home'
 import { fakeShopping, line, more, opens, quantity, shoppingList, swipe } from '../test/shopping'
@@ -226,6 +227,24 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     expect(shop.writes.map((write) => write.path)).toEqual(['food:epinards/not-found'])
   })
 
+  it('le retour arrière du navigateur ferme « Sans épinards, pas de lasagnes. » sans rien enlever du menu, et laisse sur la liste', async () => {
+    fakeShopping(server, shoppingList({ produce: [SPINACH] }), { matters: ['food:epinards'] })
+    const cooking = fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes')] })])
+    const { user, routeur } = await opens()
+    const entry = () => routeur.history.location.state.__TSR_index
+    const before = entry()
+    const sheet = await notFound(user, 'Épinards', 'Pas d’épinards\u202f?')
+    await user.click(within(sheet).getByRole('button', { name: 'On fait sans' }))
+    await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' })
+    await waitFor(() => expect(entry()).toBe(before + 1))
+
+    act(() => routeur.history.back())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(entry()).toBe(before)
+    expect(routeur.state.location.pathname).toBe('/courses')
+    expect(cooking.writes).toEqual([])
+  })
+
   it('« Non, je le fais sans » : la recette reste au menu, la ligne s’en va (`without_anyway`) et le focus va à la suivante du rayon', async () => {
     const shop = fakeShopping(server, shoppingList({ produce: [SPINACH, MILK] }), { matters: ['food:epinards'] })
     const cooking = fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes')] })])
@@ -252,6 +271,13 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Je repasserai' }))
     await waitFor(() => expect(bubbleText()).toBe('Cette ligne vient de changer. Regarde, et réessaie.'))
     expect(lineText('Épinards')).toBe('Épinards 500 g Lasagnes')
+  })
+
+  it('le retour arrière du navigateur ferme la question, ouverte une fois le « … » redescendu, et laisse sur la liste', async () => {
+    fakeShopping(server, shoppingList({ produce: [SPINACH] }))
+    const { user, routeur } = await opens()
+    await expectBackCloses(routeur, () => notFound(user, 'Épinards', 'Pas d’épinards\u202f?'))
+    expect(checkbox('Épinards')).toBeInTheDocument()
   })
 })
 
@@ -417,5 +443,15 @@ describe('« J’ai fini » (§ 9.5)', () => {
     await user.click(finish())
     await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })).getByRole('button', { name: 'On l’enlève' }))
     await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'))
+  })
+
+  it('le retour arrière du navigateur ferme « On en fait quoi ? » et laisse sur la liste', async () => {
+    fakeShopping(server, shoppingList({ produce: [MILK] }))
+    const { user, routeur } = await opens()
+    await expectBackCloses(routeur, async () => {
+      await user.click(finish())
+      return screen.findByRole('dialog', { name: 'Il en reste 1\u202f: lait.' })
+    })
+    expect(checkbox('Lait')).toBeInTheDocument()
   })
 })
