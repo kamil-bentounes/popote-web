@@ -193,6 +193,7 @@ export function KitchenScreen() {
                         variant="blanc"
                         size="petit"
                         busy={gestures.busy}
+                        className="wrap-anywhere"
                         onClick={() => {
                           setHelped(cook)
                           setHelping(true)
@@ -269,6 +270,7 @@ export function KitchenScreen() {
             <Button
               key={cook.cook_id}
               variant="blanc"
+              className="wrap-anywhere"
               onClick={() => {
                 gestures.leave(cook)
                 setActions(false)
