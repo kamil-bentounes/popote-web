@@ -637,6 +637,29 @@ describe('Le partage', () => {
     await waitFor(() => expect(setting('Partage')).toHaveFocus())
   })
 
+  it('la proposition relue avant le plan : de « C’est bon » à la ligne qui attend Léa, le focus ne tombe jamais sur la page', async () => {
+    const { user } = await opens()
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
+    await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
+    let answerSetup = () => {}
+    const setupHeld = new Promise<void>((resolve) => {
+      answerSetup = resolve
+    })
+    serveur.use(http.get(`${API}/budget/setup`, () => setupHeld))
+    const dropped: string[] = []
+    const watch = new MutationObserver(() => {
+      if (document.activeElement === document.body) dropped.push(plain(setting('Partage').textContent))
+    })
+    watch.observe(setting('Partage'), { childList: true, subtree: true, characterData: true })
+    await confirm(user)
+    await waitFor(() => expect(settingText('Partage')).toContain('En attente de Léa'))
+    answerSetup()
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %'))
+    watch.disconnect()
+    expect(dropped).toEqual([])
+    expect(setting('Partage')).toHaveFocus()
+  })
+
   it('« Autre » part avec la part de la première place, en points de base', async () => {
     const { api, user } = await opens()
     await user.click(within(await change(user)).getByRole('radio', { name: 'Autre' }))
