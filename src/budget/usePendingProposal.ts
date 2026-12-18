@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
 import { leftoverOptions, type CurrentLeftover } from '../api/ressources/budget-leftover'
 import { expectedProposalOptions, type CurrentProposal } from '../api/ressources/budget-proposals'
-import { setupOptions, type Setup } from '../api/ressources/budget-setup'
-import type { ProposalDetail } from './proposalChanges'
+import { setupOptions } from '../api/ressources/budget-setup'
+import { firstSeatOf, type ProposalDetail } from './proposalChanges'
 
 /**
  * La proposition de l'autre (un changement du budget, « Verser plus » du point, ou la règle du reste) à laquelle la bulle me fait
@@ -41,8 +41,6 @@ function budgetDetail(read: CurrentProposal | undefined, expected: string, first
   const proposal = read?.proposal
   return proposal?.id === expected ? { kind: 'budget', proposal, firstSeat } : null
 }
-
-const firstSeatOf = (setup: Setup | undefined) => setup?.places.toSorted((first, second) => first.slot - second.slot)[0]?.id ?? null
 
 function ruleDetail(read: CurrentLeftover | undefined, expected: string): ProposalDetail | null {
   const proposed = read?.rule_proposal
