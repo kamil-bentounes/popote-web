@@ -63,14 +63,21 @@ export async function keepKitchen(kept: KeptKitchen): Promise<void> {
 }
 
 type Food = NonNullable<CardIngredient['food']>
-/** Une ligne gardée par une version d'avant les noms de tous les jours : son aliment sans `everyday_name`. */
-type StoredIngredient = Omit<CardIngredient, 'food'> & { food: (Omit<Food, 'everyday_name'> & Partial<Pick<Food, 'everyday_name'>>) | null }
+/** Une ligne gardée par une version d'avant : sans son `name`, ou d'avant les noms de tous les jours, son aliment sans `everyday_name`. */
+type StoredIngredient = Omit<CardIngredient, 'food' | 'name'> &
+  Partial<Pick<CardIngredient, 'name'>> & { food: (Omit<Food, 'everyday_name'> & Partial<Pick<Food, 'everyday_name'>>) | null }
 type StoredCard<Card extends { ingredients: CardIngredient[] }> = Omit<Card, 'ingredients'> & { ingredients: StoredIngredient[] }
 
-/** Ce qu'une version d'avant a pu garder : une cuisine sans `undoable_dones`, des aliments sans leur nom de tous les jours. */
+/**
+ * Ce qu'une version d'avant a pu garder : une cuisine sans `undoable_dones` ni `without_food_ids`, des cartes d'avance sans
+ * `after_done_min`, des lignes sans leur nom, des aliments sans leur nom de tous les jours.
+ */
 type StoredKitchen = Omit<KeptKitchen, 'kitchen'> & {
-  kitchen: Omit<Kitchen, 'undoable_dones' | 'current' | 'ahead'> &
-    Partial<Pick<Kitchen, 'undoable_dones'>> & { current: StoredCard<CurrentCard> | null; ahead: StoredCard<CardAhead>[] }
+  kitchen: Omit<Kitchen, 'undoable_dones' | 'without_food_ids' | 'current' | 'ahead'> &
+    Partial<Pick<Kitchen, 'undoable_dones' | 'without_food_ids'>> & {
+      current: StoredCard<CurrentCard> | null
+      ahead: (Omit<StoredCard<CardAhead>, 'after_done_min'> & Partial<Pick<CardAhead, 'after_done_min'>>)[]
+    }
 }
 
 /** La cuisine gardée d'une session, la plus récente si deux comptes en avaient une (`forgetKitchens` l'empêche). */
@@ -78,22 +85,27 @@ export async function keptKitchenOf(session: string): Promise<KeptKitchen | null
   const kept = await inStore('readonly', (store) => store.index('session').getAll(session) as IDBRequest<StoredKitchen[]>)
   const latest = (kept ?? []).reduce<StoredKitchen | null>((found, each) => (found === null || each.savedOn > found.savedOn ? each : found), null)
   if (latest === null) return null
-  const { current, ahead, undoable_dones } = latest.kitchen
+  const { current, ahead, undoable_dones, without_food_ids } = latest.kitchen
   return {
     ...latest,
     kitchen: {
       ...latest.kitchen,
-      current: current === null ? null : { ...current, ingredients: current.ingredients.map(everydayNamed) },
-      ahead: ahead.map((card) => ({ ...card, ingredients: card.ingredients.map(everydayNamed) })),
+      current: current === null ? null : { ...current, ingredients: current.ingredients.map(named) },
+      ahead: ahead.map((card) => ({ ...card, after_done_min: card.after_done_min ?? null, ingredients: card.ingredients.map(named) })),
       // Sans la liste de l'API, aucun « Fait » ne se dit annulable : la prochaine lecture la rend.
       undoable_dones: undoable_dones ?? [],
+      without_food_ids: without_food_ids ?? [],
     },
   }
 }
 
-/** Sans réseau, rien ne relit le nom de tous les jours : celui de la table, sans ses précisions (« Oignon, cru »), en tient lieu. */
-const everydayNamed = ({ food, ...line }: StoredIngredient): CardIngredient => ({
+/**
+ * Sans réseau, rien ne relit les noms : le texte de la ligne tient lieu du sien (sa mesure s'y lit deux fois, le temps d'une cuisine), et
+ * le nom de la table sans ses précisions (« Oignon, cru ») du nom de tous les jours.
+ */
+const named = ({ food, name, ...line }: StoredIngredient): CardIngredient => ({
   ...line,
+  name: name ?? line.text,
   food: food === null ? null : { ...food, everyday_name: food.everyday_name ?? food.name.replace(/,.*/s, '').trim() },
 })
 
@@ -141,6 +153,7 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     finished: null,
     forced_finish: null,
     undoable_dones: [...kitchen.undoable_dones],
+    without_food_ids: [...kitchen.without_food_ids],
     server_now: kitchen.server_now,
     sync_token: kitchen.sync_token,
   }
@@ -171,12 +184,14 @@ const cardAhead = (card: CardAhead): CardAhead => ({
   recipe_ids: [...card.recipe_ids],
   passable: card.passable,
   not_before: card.not_before,
+  after_done_min: card.after_done_min,
   ingredients: card.ingredients.map(ingredient),
 })
 
-const ingredient = ({ recipe_id, text, quantity, unit, food }: CardIngredient): CardIngredient => ({
+const ingredient = ({ recipe_id, text, name, quantity, unit, food }: CardIngredient): CardIngredient => ({
   recipe_id,
   text,
+  name,
   quantity,
   unit,
   food: food === null ? null : { id: food.id, name: food.name, everyday_name: food.everyday_name },

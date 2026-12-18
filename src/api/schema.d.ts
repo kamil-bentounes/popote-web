@@ -6601,6 +6601,11 @@ export interface components {
             /** @description L'aliment reconnu sûrement ; nul sinon. */
             food: components["schemas"]["LineFood"] | null;
             /**
+             * Name
+             * @description Le nom que la ligne écrit, sans quantité, mesure, parenthèses ni apprêt (« Piment doux » pour « 1 cuil. à café Piment doux ») : la cuisine reconnaît ainsi, dans une étape, une ligne sans aliment.
+             */
+            name: string;
+            /**
              * Quantity
              * @description Aux parts de la session, arrondie au centième ; nulle si la ligne n'en dit pas.
              */
@@ -14574,10 +14579,15 @@ export interface components {
             label: string;
             /**
              * Measure
-             * @description `mass` : en grammes ; `count` : en pièces.
+             * @description `mass` : en grammes ; `count` : en pièces, ou dans `unit`.
              * @enum {string}
              */
             measure: "mass" | "count";
+            /**
+             * Unit
+             * @description L'unité d'un compte, au singulier : « boîte », « gousse » ; nulle pour des pièces ou une masse.
+             */
+            unit: string | null;
             /**
              * Volume
              * @description Tout ce qui est compté au placard l'est en volume : `before`, `after` et la correction sont alors des millilitres (la liste compte un millilitre pour un gramme).
@@ -19623,6 +19633,11 @@ export interface components {
             /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
             food: components["schemas"]["LineFood"] | null;
             /**
+             * Name
+             * @description Le nom que la ligne écrit, sans quantité, mesure, parenthèses ni apprêt (« Piment doux » pour « 1 cuil. à café Piment doux ») : la cuisine reconnaît ainsi, dans une étape, une ligne sans aliment.
+             */
+            name: string;
+            /**
              * Quantity
              * @description À l'échelle des parts choisies, au centième.
              */
@@ -19712,7 +19727,7 @@ export interface components {
             name: string;
             /**
              * Needed
-             * @description Ce qu'en demandent les menus, en g, cl puis pièces, arrondi au-dessus ; une session qui fait sans n'y compte pas. « Il t'en faut 60 g » d'un article déjà chez soi.
+             * @description Ce qu'en demandent les menus, en g, cl puis pièces, arrondi au-dessus ; une session qui fait sans n'y compte pas. « Il t'en faut 60 g » d'un article déjà chez soi ; en pièces quand le placard n'en a qu'en pièces et que la pièce a un poids (« il t'en faut 1, tu en as 4 »).
              */
             needed: components["schemas"]["Quantity-Output"][];
             /**
