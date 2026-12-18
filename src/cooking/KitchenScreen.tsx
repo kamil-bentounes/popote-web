@@ -681,7 +681,7 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
     case 'not_skippable':
       return texts.notices.notSkippable(notice.recipeIds.map(titleOf))
     case 'skipped':
-      return texts.notices.skipped
+      return notice.comesBack ? texts.notices.skippedComesBack : texts.notices.skipped
     case 'redo':
       return texts.notices.redo
     case 'dropped':
