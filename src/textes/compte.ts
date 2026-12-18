@@ -30,8 +30,11 @@ export const compte = {
   heure: (heures: number, minutes: number) => `${heures}\u00a0h\u00a0${String(minutes).padStart(2, '0')}`,
 
   deconnecter: 'Déconnecter',
-  /** Le nom du bouton d'une ligne : son texte, puis l'appareil (le texte visible ouvre le nom, WCAG 2.5.3). */
-  deconnecterLAppareil: (appareil: string) => `Déconnecter ${appareil}`,
+  /**
+   * Le nom du bouton d'une ligne : son texte (il ouvre le nom, WCAG 2.5.3), l'appareil, puis sa ligne d'activité, qui seule distingue deux
+   * « Chrome sur Linux » dans la liste des boutons d'un lecteur d'écran.
+   */
+  deconnecterLAppareil: (appareil: string, detail: string) => `Déconnecter ${appareil}, ${detail}`,
   estDeconnecte: (appareil: string) => `${appareil} est déconnecté.`,
   deconnecterLesAutres: 'Déconnecter tous les autres',
   // La spec ne dit rien après « Déconnecter tous les autres » : cette phrase reprend la forme de la ligne seule. À confirmer.

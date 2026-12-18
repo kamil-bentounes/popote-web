@@ -115,7 +115,8 @@ function monte(adresse = '/compte') {
 
 const titre = () => screen.findByRole('heading', { name: textes.titre, level: 1 })
 const lignes = () => within(screen.getByRole('list', { name: textes.mesAppareils })).getAllByRole('listitem')
-const deconnecter = (nom: string) => screen.getByRole('button', { name: textes.deconnecterLAppareil(nom) })
+/** Le bouton d'une ligne, par le nom de l'appareil ; son nom complet cite aussi la ligne d'activité. */
+const deconnecter = (nom: string) => screen.getByRole('button', { name: (complet) => complet.startsWith(`${textes.deconnecter} ${nom},`) })
 
 describe('/compte : la personne et ses appareils', () => {
   it('montre le prénom et l’adresse, puis les appareils : celui-ci d’abord, marqué « ici » et sans bouton', async () => {
@@ -135,9 +136,18 @@ describe('/compte : la personne et ses appareils', () => {
     expect(within(ici!).queryByRole('button')).toBeNull()
     expect(pc).toHaveTextContent('Chrome sur Windows')
     expect(iphone).toHaveTextContent('Safari sur iPhone')
-    // Deux appareils du même nom se distinguent par leur ligne d'activité, que le bouton cite.
-    expect(deconnecter('Chrome sur Windows')).toHaveAccessibleDescription(/hier/)
+    expect(deconnecter('Chrome sur Windows')).toHaveAccessibleName(/^Déconnecter Chrome sur Windows, hier à \d+\u00a0h\u00a0\d{2}$/)
     await verifieAxe(container)
+  })
+
+  it('deux appareils du même nom : leurs boutons se distinguent par la ligne d’activité, dans leur nom même', async () => {
+    const AUTRE_PC: Appareil = { ...PC, id: 's-pc-2', last_seen_at: IL_Y_A(3), opened_with: 'cle' }
+    apiDuCompte({ appareils: [ICI, PC, AUTRE_PC] })
+    monte()
+    await titre()
+    const [hier, ilYATroisJours] = screen.getAllByRole('button', { name: /^Déconnecter Chrome sur Windows/ })
+    expect(hier).toHaveAccessibleName(/^Déconnecter Chrome sur Windows, hier à /)
+    expect(ilYATroisJours).toHaveAccessibleName('Déconnecter Chrome sur Windows, il y a 3 jours, empreinte activée')
   })
 
   it('l’avatar a la couleur choisie dans les réglages du foyer ; sans foyer, celle par défaut', async () => {
