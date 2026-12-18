@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { expectClearOfTheGround } from './aides/sol.ts'
 import { bubble, capture, expect, monthTest as test, spaced } from './parcours/budget-journey.ts'
 import { THREE_CHARGES_SENTENCE } from './parcours/budget-month-world.ts'
 import { closePopote, openPopote, tellPopote } from './parcours/today-journey.ts'
@@ -64,6 +65,41 @@ test.describe('le virement du mois', () => {
     // Le rappel ne porte que le virement visé : aucun montant ne part de l'écran.
     expect(world.writesTo('/budget/transfers').at(-1)).toEqual({ method: 'POST', path: expect.stringMatching(/reminders$/), body: {} })
     await capture(page, '25-virement-rappel')
+  })
+})
+
+/** `below` commence sous `above` et sous son ombre dure (le décalage vertical de son `box-shadow`) : l'ombre ne couvre rien. */
+async function expectBelowWithItsShadow(above: Locator, below: Locator) {
+  const shadow = await above.evaluate((element) => parseFloat(getComputedStyle(element).boxShadow.match(/(-?[\d.]+)px (-?[\d.]+)px/)?.[2] ?? '0'))
+  const [top, bottom] = await Promise.all([above.boundingBox(), below.boundingBox()])
+  if (top === null || bottom === null) throw new Error('élément invisible')
+  expect(bottom.y, `l'ombre de ${shadow} px sous le bouton (bas à ${top.y + top.height} px) touche ce qui suit`).toBeGreaterThan(top.y + top.height + shadow)
+}
+
+test.describe('le virement du mois, dit sans réseau', () => {
+  test.use({ month: { day: 29 } })
+
+  test('« C’est fait » touché hors ligne : « En attente. » se lit sous le bouton, hors de son ombre', async ({ page, context }) => {
+    await page.goto('/budget')
+    await expect(page.getByRole('button', { name: 'C’est fait' })).toBeVisible()
+    await context.setOffline(true)
+    await page.getByRole('button', { name: 'C’est fait' }).click()
+    const waiting = page.locator('[data-write-line]').filter({ hasText: 'En attente.' })
+    await expect(waiting).toBeVisible()
+    await expectBelowWithItsShadow(page.getByRole('button', { name: 'C’est fait' }), waiting)
+    await context.setOffline(false)
+  })
+})
+
+test.describe('plus rien à ranger, une opération encore en attente chez la banque', () => {
+  test.use({ month: { day: 13, pendingAtBank: 1 } })
+
+  test('le trait du sol ne barre pas la note de l’attente', async ({ page }) => {
+    await page.goto('/budget/operations')
+    await expect(page.locator('.bulle')).toHaveText('Tout est rangé.')
+    const note = page.getByText('Une autre opération est en attente chez ta banque')
+    await expect(note).toBeVisible()
+    await expectClearOfTheGround(page, note)
   })
 })
 
