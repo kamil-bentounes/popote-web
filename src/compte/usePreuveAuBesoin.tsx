@@ -14,7 +14,8 @@ export const preuveRequise = (erreur: unknown) => erreur instanceof ErreurApi &&
  * La preuve demandée en chemin (spec « Entrer », § 5) : après un refus `preuveRequise`, `demande()` fait paraître « Prouve que c'est toi »,
  * avec la raison, et y met le focus. La preuve faite, `reprend` relance le geste s'il est donné (un téléchargement) ; sans lui, la personne
  * refait son geste (un geste rejoué après un code tapé n'aurait plus l'activation que Safari exige pour créer une clé). Une preuve faite puis
- * échue fait renaître un bouton neuf. Le geste repassé, réussi ou en panne, `oublie()` retire le bloc : il a servi.
+ * échue fait renaître un bouton neuf. Le geste repassé, réussi ou en panne, `oublie()` retire le bloc : il a servi. Repris seul, le geste
+ * laisse le focus dans le bloc : `oublie(voisin)` le rend à `voisin` plutôt qu'à la page (spec Accessibilité § 18).
  */
 export function usePreuveAuBesoin(reprend?: () => void) {
   const { data: moi } = useMoi()
@@ -45,7 +46,11 @@ export function usePreuveAuBesoin(reprend?: () => void) {
       />
     </>
   )
-  const oublie = () => setPreuve(undefined)
+  /** Retiré sur-le-champ, le bloc lâche le focus qu'il avait (son bouton, ou la feuille du code qui descend encore) : tombé sur la page, il va à `voisin`. */
+  function oublie(voisin?: HTMLElement | null) {
+    flushSync(() => setPreuve(undefined))
+    if (document.activeElement === document.body) voisin?.focus()
+  }
 
   return { demande, oublie, rendu }
 }
