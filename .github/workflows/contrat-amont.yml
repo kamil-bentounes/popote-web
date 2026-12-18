@@ -7,6 +7,10 @@ on:
         description: "Une rupture d'amont fait échouer le contrôle (sinon : un avertissement)"
         type: boolean
         required: true
+    secrets:
+      POPOTE_API_READ_TOKEN:
+        description: "Lecture seule sur popote-api : ne sert qu'en dépôt privé"
+        required: false
 permissions: {}
 jobs:
   contrat-amont:
@@ -49,6 +53,8 @@ jobs:
           exit "$code"
         env:
           OASDIFF: ${{ runner.temp }}/oasdiff
+          # popote-api privée ne se lit qu'avec ce jeton (lecture seule, sur ce seul dépôt) ; en public, il reste vide.
+          POPOTE_API_READ_TOKEN: ${{ github.event.repository.private && secrets.POPOTE_API_READ_TOKEN || '' }}
       - name: Avertir d'un écart avec l'amont
         if: steps.amont.outcome == 'failure'
         env:
