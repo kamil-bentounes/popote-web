@@ -86,6 +86,40 @@ describe('la session expirée', () => {
     expect(routeur.state.location.search).toEqual(recherche)
   })
 
+  describe('une fin voulue dans un autre onglet (la session que les deux partagent)', () => {
+    /** La fin annoncée par l'autre onglet, arrivée ici : les messages d'un canal vont à ses écouteurs dans l'ordre de leur création. */
+    async function finAnnoncee(raison: Parameters<typeof oublieLaSession>[0]) {
+      const temoin = new BroadcastChannel('popote:fin-de-session')
+      const recue = new Promise((recois) => (temoin.onmessage = recois))
+      oublieLaSession(raison)
+      await recue
+      temoin.close()
+    }
+
+    it.each([
+      ['fermee', '« Me déconnecter »', { raison: 'fermee', retour: '/?mois=11' }],
+      ['supprime', 'la suppression du compte', { raison: 'supprime' }],
+      ['retiree', 'l’empreinte de la session retirée', { raison: 'retiree', retour: '/?mois=11' }],
+    ] as const)('sa `401 pas_de_session` dit la raison `%s` (%s), et non `expiree`', async (raison, _cas, recherche) => {
+      const { routeur, expire, arrete } = await monte('/?mois=11')
+      await finAnnoncee(raison)
+      expire('GET', '/api/v1/me/budget', 'pas_de_session')
+      await attendLaNavigation(routeur)
+      expect(routeur.state.location.search).toEqual(recherche)
+      arrete()
+    })
+
+    it('une session rouverte depuis : sa vraie expiration redit `expiree`', async () => {
+      const { routeur, expire, reussit, arrete } = await monte('/?mois=11')
+      await finAnnoncee('fermee')
+      reussit('GET', '/api/v1/me')
+      expire('GET', '/api/v1/me/budget', 'pas_de_session')
+      await attendLaNavigation(routeur)
+      expect(routeur.state.location.search).toEqual({ raison: 'expiree', retour: '/?mois=11' })
+      arrete()
+    })
+  })
+
   it('trois 401 d’un coup ne font QU’UNE navigation', async () => {
     const { routeur, expire } = await monte('/')
     const navigue = vi.spyOn(routeur, 'navigate')

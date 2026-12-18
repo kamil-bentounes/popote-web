@@ -42,6 +42,9 @@ export const bugReportOptions = (id: string) =>
     queryFn: ({ signal }) => lit(client.GET('/api/v1/me/bug-reports/{id}', { params: { path: { id } }, signal })),
   })
 
+/** L'image jointe à un signalement : une adresse pour `<img>`, lue avec la session de son auteur seul. */
+export const bugReportImageUrl = (reportId: string) => `/api/v1/me/bug-reports/${encodeURIComponent(reportId)}/image`
+
 const updateLines = (queryClient: QueryClient, update: (line: BugReportLine) => BugReportLine) =>
   queryClient.setQueryData<InfiniteData<BugReportPage, string | null>>(REPORTS, (data) =>
     data === undefined ? data : { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.map(update) })) },

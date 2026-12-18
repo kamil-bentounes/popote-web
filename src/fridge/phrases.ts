@@ -117,8 +117,23 @@ export function productQuantity(product: Product): string | null {
 /** Les choses à faire d'une part que la bulle du frigo et celle de l'accueil disent au mot près (§ 4.4, § 8). */
 export type PortionChore = Extract<FridgeBubble, { kind: 'discard' | 'ask_eaten' | 'ask_fate' }>
 
+/**
+ * Qui lit la bulle : son identifiant, connu dès la connexion, et les membres du foyer, de quoi nommer l'autre ; `undefined` tant
+ * qu'ils ne sont pas lus.
+ */
+export interface Reader {
+  me: string
+  members: readonly MembreDuFoyer[] | undefined
+}
+
+/** À qui est le repas d'une question : nul pour qui lit la bulle, sinon le prénom de l'autre membre, ou « l'autre membre ». */
+function ownerOf(personId: string, { me, members }: Reader): string | null {
+  if (personId === me) return null
+  return members?.find((member) => member.id === personId)?.first_name ?? texts.bubble.otherMember
+}
+
 /** `today` : le jour de l'API à Paris, d'où se dit le jour d'un repas passé. */
-export function portionChorePhrase(chore: PortionChore, today: string): Phrase {
+export function portionChorePhrase(chore: PortionChore, today: string, reader: Reader): Phrase {
   const count = chore.portion_ids.length
   switch (chore.kind) {
     case 'discard': {
@@ -128,9 +143,14 @@ export function portionChorePhrase(chore: PortionChore, today: string): Phrase {
       return texts.bubble.discard(count, chore.dish_short_name, since === today ? null : formatDayMonth(since), thawedOn !== null)
     }
     case 'ask_eaten':
-      return texts.bubble.askEaten(count, chore.dish_short_name, texts.mealOn(formatWeekdayIn(today, chore.meal.day), chore.meal.meal))
+      return texts.bubble.askEaten(
+        count,
+        chore.dish_short_name,
+        texts.mealOn(formatWeekdayIn(today, chore.meal.day), chore.meal.meal),
+        ownerOf(chore.person_id, reader),
+      )
     case 'ask_fate':
-      return texts.bubble.askFate(count, chore.dish_short_name, chore.noted)
+      return texts.bubble.askFate(count, chore.dish_short_name, chore.noted, ownerOf(chore.person_id, reader))
   }
 }
 
@@ -138,14 +158,14 @@ export function portionChorePhrase(chore: PortionChore, today: string): Phrase {
  * La bulle : la chose à faire que l'API a choisie (§ 8), un plat à la fois. Les moments se disent depuis le jour de l'API à Paris
  * (`server_now`), jamais depuis l'horloge de l'appareil.
  */
-export function bubblePhrase(view: FridgeView): Phrase {
+export function bubblePhrase(view: FridgeView, reader: Reader): Phrase {
   const { bubble } = view
   const today = parisDay(view.server_now)
   switch (bubble.kind) {
     case 'discard':
     case 'ask_eaten':
     case 'ask_fate':
-      return portionChorePhrase(bubble, today)
+      return portionChorePhrase(bubble, today, reader)
     case 'take_out': {
       const { day, meal } = bubble.for
       return texts.bubble.takeOut(bubble.portion_ids.length, bubble.dish_short_name, week.moment(offsetFrom(today, day), formatWeekdayIn(today, day), meal))

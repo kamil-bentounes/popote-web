@@ -15785,10 +15785,10 @@ export interface components {
             due_on: string;
             /**
              * Freezable
-             * @description « Congèle-les » n'est offert que pour `yes` et `check` (à vérifier sur la recette) ; `no` : la recette ne se congèle pas, ou la part est sortie du congélateur ; `too_late` : cuite il y a plus de deux jours, trop tard pour la congeler.
+             * @description « Congèle-les » n'est offert que pour `yes` et `check` (à vérifier sur la recette) ; `no` : la recette ne se congèle pas ; `too_late` : cuite il y a plus de deux jours, trop tard pour la congeler ; `taken_out` : sortie du congélateur, elle ne se recongèle pas.
              * @enum {string}
              */
-            freezable: "yes" | "check" | "no" | "too_late";
+            freezable: "yes" | "check" | "no" | "too_late" | "taken_out";
         };
         /** Poste */
         Poste: {
