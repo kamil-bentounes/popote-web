@@ -179,9 +179,26 @@ describe('la lecture (§ 13)', () => {
     setUp([receiptDraft(READ.lines, { receipt_id: '00000000-0000-4000-a000-000000000009' })])
     const { user } = await opens()
     await reads(user)
-    expect(bubbleText()).toBe('C’est noté. Ces prix serviront aux prochaines listes.')
+    expect(bubbleText()).toBe('C’est noté. Les prix des articles reconnus serviront aux prochaines listes.')
     expect(screen.getByRole('button', { name: texts.saved })).toHaveAttribute('aria-disabled', 'true')
     expect(within(ticket()).queryAllByRole('button')).toEqual([])
+  })
+
+  // Vérification finale (banc, tour 4) : l'estimation d'une liste ne lit que le prix d'un aliment reconnu ; un ticket qui n'en
+  // reconnaît aucun ne promet rien aux listes. Une remise n'a pas d'aliment, et n'apprend rien à personne.
+  it.each([
+    ['tout est reconnu', [receiptLine('CHOU-FLEUR 1KG', 249, known('a1')), receiptLine('REMISE', -50)], 'C’est noté. Ces prix serviront aux prochaines listes.'],
+    [
+      'une partie est reconnue',
+      [receiptLine('CHOU-FLEUR 1KG', 249, known('a1')), receiptLine('STEAK HACHE 5% X2', 589, { line_key: 'label:steak-hache' })],
+      'C’est noté. Les prix des articles reconnus serviront aux prochaines listes.',
+    ],
+    ['rien n’est reconnu', [receiptLine('STEAK HACHE 5% X2', 589, { line_key: 'label:steak-hache' }), receiptLine('FARINE T55 1KG', 95)], 'C’est noté.'],
+  ])('enregistré quand %s : la bulle ne promet aux listes que ce qu’elles apprennent', async (_, lines, said) => {
+    setUp([receiptDraft(lines, { receipt_id: '00000000-0000-4000-a000-000000000009' })])
+    const { user } = await opens()
+    await reads(user)
+    expect(bubbleText()).toBe(said)
   })
 
   it.each([
@@ -355,7 +372,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await reads(user)
     await user.click(screen.getByRole('button', { name: texts.save }))
 
-    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Ces prix serviront aux prochaines listes.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Les prix des articles reconnus serviront aux prochaines listes.'))
     expect(screen.getByRole('button', { name: texts.saved })).toHaveAttribute('aria-disabled', 'true')
     expect(within(ticket()).queryAllByRole('button')).toEqual([])
     expect(received.writes).toEqual([
@@ -371,7 +388,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     fireEvent.click(save)
     fireEvent.click(save)
 
-    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Ces prix serviront aux prochaines listes.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Les prix des articles reconnus serviront aux prochaines listes.'))
     expect(received.writes).toHaveLength(1)
     expect(screen.queryByText(plain(texts.failed))).toBeNull()
   })
