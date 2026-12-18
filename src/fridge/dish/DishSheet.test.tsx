@@ -654,7 +654,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
   describe('« Sortir » une part prévue plus loin que sa nouvelle date (§ 4.6)', () => {
     // Prévue samedi soir, sortie dimanche : à manger d'ici mardi, samedi soir la lâche et Popote propose demain midi.
-    const SATURDAY = frozen({ for_person_id: SAM, version: 2, planned_on: { day: '2026-11-21', meal: 'dinner', person_id: SAM, slot_version: 5 } })
+    const SATURDAY = frozen({ for_person_id: SAM, version: 2, planned_on: { day: '2026-11-21', meal: 'dinner', person_id: SAM, slot_version: 5 }, take_out_releases_meal: true })
     const SATURDAY_DINNER = { day: '2026-11-21', meal: 'dinner', person_id: SAM }
     const TOMORROW_LUNCH = { day: '2026-11-16', meal: 'lunch', person_id: SAM, portion_id: SATURDAY.portion_id, slot_version: 3 }
     const takenOut = dishPortion({ portion_id: SATURDAY.portion_id, version: 3, state: 'taken_out', due_on: '2026-11-17' })
@@ -676,6 +676,20 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       )
       return changes
     }
+
+    it('« Combien ? » dit avant le repas qu’elle quittera ; une part prévue d’ici sa nouvelle date ne quitte rien', async () => {
+      const tomorrow = frozen({ for_person_id: SAM, planned_on: { day: '2026-11-16', meal: 'dinner', person_id: SAM, slot_version: 1 } })
+      gestureApi({ selection: (count) => [tomorrow, SATURDAY].slice(0, count) })
+      const { user } = await opensWith(tomorrow, SATURDAY)
+
+      await user.click(button('Sortir'))
+      await within(sheet()).findByRole('button', { name: 'Sortir 1 part' })
+      expect(within(sheet()).queryByText(/retire/)).toBeNull()
+
+      await user.click(button(gestures.more))
+      await within(sheet()).findByRole('button', { name: 'Sortir 2 parts' })
+      expect(within(sheet()).getByText('Je la retire de samedi soir.')).toBeInTheDocument()
+    })
 
     it('dit le repas qu’elle quitte, puis demande où la mettre : le focus sur la question', async () => {
       gestureApi({ selection: () => [SATURDAY], gesture: tookOut([TOMORROW_LUNCH]) })
