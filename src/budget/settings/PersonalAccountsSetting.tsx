@@ -30,7 +30,7 @@ export function PersonalAccountsSetting({ paused }: { paused: boolean }) {
   const [removing, setRemoving] = useState<string | null>(null)
   const remove = (connection: BankConnection) => {
     setRemoving(connection.id)
-    write.start(connection)
+    return write.run(connection)
   }
   if (state === undefined) {
     return (
@@ -85,7 +85,7 @@ export function PersonalAccountsSetting({ paused }: { paused: boolean }) {
       }
     >
       {paused && <p className="text-note">{budgetSettings.paused}</p>}
-      <SettingsWriteLine write={write} onRetry={remove} />
+      <SettingsWriteLine write={write} onRetry={(connection) => void remove(connection)} />
     </SettingRow>
   )
 }

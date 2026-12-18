@@ -38,8 +38,19 @@ export function MenuStep() {
   const { id } = route.useParams()
   const { state } = useSession(id)
   const { propose } = route.useSearch()
-  if (propose === true && state === 'menu') return <ProposedMenu id={id} />
-  return <ChosenMenu id={id} />
+  const proposed = propose === true && state === 'menu'
+
+  // D'un menu à l'autre l'adresse garde son chemin : la coque ne déplace pas le focus, et le lien activé part avec le menu qu'il
+  // quitte. Il va à ce que dit Popote du menu qui arrive.
+  const said = useRef<HTMLParagraphElement>(null)
+  const shown = useRef(proposed)
+  useEffect(() => {
+    if (shown.current === proposed) return
+    shown.current = proposed
+    if (focusLost()) said.current?.focus()
+  }, [proposed])
+
+  return proposed ? <ProposedMenu id={id} saidRef={said} /> : <ChosenMenu id={id} saidRef={said} />
 }
 
 /**
@@ -47,7 +58,7 @@ export function MenuStep() {
  * dit, sous la cible ce qu'il propose, les recettes retenues et leurs parts, puis la liste des recettes à retenir d'un « + » (à sa
  * droite sur PC). Tout vient de la session que rend l'API : rien ne change à l'écran avant sa réponse.
  */
-function ChosenMenu({ id }: { id: string }) {
+function ChosenMenu({ id, saidRef }: { id: string; saidRef: Ref<HTMLParagraphElement> }) {
   const session = useSession(id)
   const address = route.useSearch()
   const navigate = route.useNavigate()
@@ -127,7 +138,7 @@ function ChosenMenu({ id }: { id: string }) {
           </p>
           <div className="flex min-h-30 items-center gap-2">
             <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-            <Bubble announce className="min-w-0 flex-auto text-texte">
+            <Bubble ref={saidRef} tabIndex={-1} announce className="min-w-0 flex-auto text-texte">
               {said}
             </Bubble>
           </div>

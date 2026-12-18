@@ -50,7 +50,7 @@ const focusLost = () => document.activeElement === null || document.activeElemen
  * résumé à trois chiffres, « Ça me va », « Autre menu » et « Changer » ; ce qu'on en dit, écrit ou au micro, dans sa barre
  * « Parle-moi ». « Je choisis » mène au menu choisi à la main, où « J'en propose » ramène.
  */
-export function ProposedMenu({ id }: { id: string }) {
+export function ProposedMenu({ id, saidRef }: { id: string; saidRef: Ref<HTMLParagraphElement> }) {
   const session = useSession(id)
   const menu = useProposedMenu(session)
   const { shown, outcome } = menu
@@ -86,7 +86,7 @@ export function ProposedMenu({ id }: { id: string }) {
   if (shown.isPending) {
     return (
       <div className={COLUMN}>
-        <Said worried={false}>{texts.loading}</Said>
+        <Said ref={saidRef} worried={false}>{texts.loading}</Said>
       </div>
     )
   }
@@ -94,7 +94,7 @@ export function ProposedMenu({ id }: { id: string }) {
     const nothing = shown.error instanceof ErreurApi && shown.error.code === 'plus_de_menu'
     return (
       <div className={COLUMN}>
-        <Said worried>{nothing ? <StrongPhrase phrase={texts.nothing} /> : phraseDErreur(shown.error).phrase}</Said>
+        <Said ref={saidRef} worried>{nothing ? <StrongPhrase phrase={texts.nothing} /> : phraseDErreur(shown.error).phrase}</Said>
         <ToChosen />
       </div>
     )
@@ -119,7 +119,7 @@ export function ProposedMenu({ id }: { id: string }) {
   // La barre de la coque part avec sa place : le menu réserve la sienne.
   return (
     <div className={classes(COLUMN, TALK_BAR_CLEARANCE)}>
-      <Said worried={outcome?.kind === 'failed'}>{said}</Said>
+      <Said ref={saidRef} worried={outcome?.kind === 'failed'}>{said}</Said>
       {confirmed && <Celebration onDone={menu.celebrated} />}
       {proposal.allergy_notice === 'unknown' && (
         <p className="text-note">
@@ -160,11 +160,11 @@ export function ProposedMenu({ id }: { id: string }) {
   )
 }
 
-function Said({ worried, children }: { worried: boolean; children: ReactNode }) {
+function Said({ ref, worried, children }: { ref: Ref<HTMLParagraphElement>; worried: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-30 items-center gap-2">
       <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-      <Bubble announce className="min-w-0 flex-auto text-texte">
+      <Bubble ref={ref} tabIndex={-1} announce className="min-w-0 flex-auto text-texte">
         {children}
       </Bubble>
     </div>

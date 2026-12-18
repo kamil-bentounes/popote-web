@@ -314,7 +314,7 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
         <>
           {opening.gesture === 'correct' && (
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 font-extrabold">{texts.target[opening.field]}</legend>
+              <legend className="mb-2 font-extrabold">{texts.target(opening.field, choice.count)}</legend>
               <div className="flex flex-wrap gap-2">
                 {targetsOf(opening.field, detail.dish, members).map((target) => (
                   <button

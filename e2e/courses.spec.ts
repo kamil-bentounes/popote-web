@@ -123,7 +123,7 @@ test('chaque ligne du ticket se nomme par tout ce qu’elle montre : son texte, 
   await takeReceiptPhoto(page)
   await expect(ticketLines(page)).toHaveCount(3)
 
-  const names = [/^Corriger ESSAI NOIX 200G, 4,15\s€$/, /^Corriger ESSAI POMMES, à vérifier, 2,50\s€$/, /^Corriger REMISE, -3\s€$/]
+  const names = [/^Corriger ESSAI NOIX 200G, 4,15\s€$/, /^Corriger ESSAI POMMES, à vérifier, 2,50\s€$/, /^Corriger REMISE, −3\s€$/]
   for (const [index, name] of names.entries()) await expect(ticketLines(page).nth(index)).toHaveAccessibleName(name)
   const axe = await new AxeBuilder({ page }).include('ul[aria-label="Les lignes du ticket"]').withRules(['label-content-name-mismatch']).analyze()
   expect(axe.violations).toEqual([])

@@ -420,10 +420,12 @@ describe('brancher le compte joint : le retour de la banque', () => {
     expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe('/budget/banque')
   })
 
-  it('aucun compte rendu par la banque : rien n’est branché', async () => {
+  it('aucun compte à proposer, ceux de la banque déjà branchés : Popote le dit, rien de neuf n’est branché', async () => {
     serveur.use(http.post(`${API}/budget/bank-authorizations/returns`, () => HttpResponse.json({ outcome: 'no_accounts', ...JOINT_NEW })))
     mount()
-    expect(await screen.findByText('Ta banque ne m’a donné aucun compte.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { name: 'Rien de neuf à brancher. Les comptes que ta banque m’a donnés sont déjà branchés.' }, { timeout: 4000 }),
+    ).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Plus tard' })).toBeTruthy()
   })
 

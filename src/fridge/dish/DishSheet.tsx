@@ -123,7 +123,7 @@ function DishContent({ detail, members, today, freezeFree, landedRef }: DishCont
           {dish.short_name.charAt(0)}
         </span>
         <div data-dish-dates className="flex flex-col text-note font-extrabold text-gris">
-          {dish.cooked_on !== null && <p>{dish.bought ? texts.bought(formatDayMonth(dish.cooked_on)) : texts.cooked(formatWeekdayNumber(dish.cooked_on))}</p>}
+          {dish.cooked_on !== null && <p>{dish.bought ? texts.bought(formatDayMonth(dish.cooked_on), portions.length) : texts.cooked(formatWeekdayNumber(dish.cooked_on), portions.length)}</p>}
           {firstGood !== undefined && (
             <p className="text-encre">
               {firstGood.state === 'freezer' ? texts.eatBeforeDate(formatDayMonth(firstGood.due_on)) : texts.eatBefore(formatWeekdayIn(today, firstGood.due_on))}

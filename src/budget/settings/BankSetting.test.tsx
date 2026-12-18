@@ -309,6 +309,51 @@ describe('La ligne « Comptes perso »', () => {
   })
 })
 
+describe('La confirmation pendant l’envoi', () => {
+  it('reste en place, son bouton occupé, tant que le débranchement court : un second toucher retombe sur elle, rien ne glisse dessous', async () => {
+    const { api, user } = await opens({
+      connections: [jointConnection(), personalConnection()],
+      state: budgetState({ bank: jointBank(), personal: { any_connected: true, mine: { connected: true, to_sort: 0, read_state: 'fresh' }, partner: { connected: false } } }),
+    })
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    // Retenu, puis laissé à la fausse API, qui le note et débranche.
+    serveur.use(http.delete(`${API}/budget/bank-connections/:id`, async () => void (await released)))
+    await openAccounts(user)
+    await user.click(await within(setting('Comptes perso')).findByRole('button', { name: 'Débrancher •••• 1234' }))
+    const confirm = within(confirmation(setting('Comptes perso'))).getByRole('button', { name: 'Débrancher' })
+    await user.click(confirm)
+    await user.click(confirm)
+    expect(confirmation(setting('Comptes perso'))).toContainElement(confirm)
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+
+    release()
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Aucun compte perso branché.'))
+    expect(within(setting('Comptes perso')).queryByRole('group')).not.toBeInTheDocument()
+    expect(setting('Comptes perso')).toHaveFocus()
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('l’envoi refusé, elle se referme, et le focus reste sur la carte relue', async () => {
+    const { api, user } = await opens()
+    await user.click(await within(bank()).findByRole('button', { name: 'Débrancher' }))
+    api.connections = [jointConnection({ version: 4 })]
+    await user.click(within(confirmation(bank())).getByRole('button', { name: 'Débrancher' }))
+    expect(await within(bank()).findByText('Pas noté.')).toBeInTheDocument()
+    await waitFor(() => expect(within(bank()).queryByRole('group')).not.toBeInTheDocument())
+    expect(within(bank()).getByText(SAM_S_BANK)).toHaveFocus()
+  })
+
+  it('refusée sans relecture (500), elle se referme et rend le focus à « Débrancher »', async () => {
+    const { user } = await opens()
+    serveur.use(http.delete(`${API}/budget/bank-connections/:id`, () => HttpResponse.json({ code: 'erreur' }, { status: 500 })))
+    await user.click(await within(bank()).findByRole('button', { name: 'Débrancher' }))
+    await user.click(within(confirmation(bank())).getByRole('button', { name: 'Débrancher' }))
+    await waitFor(() => expect(within(bank()).queryByRole('group')).not.toBeInTheDocument())
+    expect(within(bank()).getByRole('button', { name: 'Débrancher' })).toHaveFocus()
+  })
+})
+
 describe('L’état du budget qui ne répond pas', () => {
   it('la carte « Banque » et la ligne « Comptes perso » le disent, et se relisent, le focus sur la carte relue', async () => {
     fakeSettings(serveur, { bank: {} })

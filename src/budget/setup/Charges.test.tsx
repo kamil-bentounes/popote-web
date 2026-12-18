@@ -499,6 +499,29 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       expect(bubbleText()).toBe('Le logement. Touche ce que vous payez, ou dis-le-moi.')
     })
 
+    it('Léa a posé une autre charge entre-temps : la nôtre est notée, l’écran montre aussi la sienne et Popote le dit', async () => {
+      const { api, user } = await opens()
+      api.draft = { ...api.draft, charges: [charge({ id: LEA_SAID, label: 'Gaz', code: 'gas', amount: euros(4_000) })] }
+      await says(user, 'Électricité', '60', 'À deux')
+      await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer le budget. Je te montre.'))
+      expect(pills()).toEqual(expect.arrayContaining(['Électricité 60 €, à deux, cochée', 'Gaz 40 €, à deux, cochée']))
+      await waitFor(() => expect(totals()).toBe('À deux, par mois 100 € À toi, par mois 0 €'))
+    })
+
+    it('Léa a changé son revenu entre-temps : la charge notée, Popote le dit aussi', async () => {
+      const { api, user } = await opens()
+      api.draft = { ...api.draft, places: api.draft.places.map((place) => (place.is_me ? place : { ...place, income: euros(150_000) })) }
+      await says(user, 'Électricité', '60', 'À deux')
+      await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer le budget. Je te montre.'))
+    })
+
+    it('rien d’autre n’a changé : la charge notée, Popote continue le thème', async () => {
+      const { user } = await opens()
+      await says(user, 'Électricité', '60', 'À deux')
+      await waitFor(() => expect(totals()).toBe('À deux, par mois 60 € À toi, par mois 0 €'))
+      expect(bubbleText()).toBe('Le logement. Touche ce que vous payez, ou dis-le-moi.')
+    })
+
     it('Léa l’a dite avec un autre montant : refusée, l’écran recharge la sienne et Popote le dit', async () => {
       const { api, user } = await opens()
       api.draft = { ...api.draft, charges: [charge({ id: LEA_SAID, amount: euros(6_500) })] }
