@@ -20,10 +20,12 @@ function leave(router: AnyRouter): Promise<void> {
 }
 
 /**
- * Quitter l'écran depuis sa feuille, en remplaçant son adresse (une recette supprimée) : l'entrée de la feuille part d'abord, sinon
- * le remplacement la prendrait, et le retour suivant ramènerait sur l'écran quitté.
+ * Quitter l'écran depuis sa feuille, en remplaçant son adresse (une recette supprimée) ou en en ouvrant une autre (un brouillon lu) :
+ * l'entrée de la feuille part d'abord, sinon le remplacement la prendrait, ou le retour encore à jouer de la feuille fermée retirerait
+ * l'adresse ouverte, et l'on reviendrait sur l'écran quitté.
  */
 export async function leaveSheet(router: AnyRouter, sheet: BackSheet): Promise<void> {
+  await leaving
   if (router.history.location.state.sheet === sheet) await leave(router)
 }
 
