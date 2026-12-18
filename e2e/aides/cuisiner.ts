@@ -153,16 +153,17 @@ function sheetOf(recipe: (typeof RECIPES)[number], servings: number): RecipeShee
       {
         rank: 1,
         text: '400 g d’épinards',
+        name: 'épinards',
         quantity: 400 * factor,
         unit: 'g',
         state: 'recognized',
         food: { id: 'a1', name: 'épinard, cru', everyday_name: 'épinards' },
       },
-      { rank: 2, text: '250 g de ricotta', quantity: 250 * factor, unit: 'g', state: 'recognized', food: { id: 'a2', name: 'ricotta', everyday_name: 'ricotta' } },
-      { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+      { rank: 2, text: '250 g de ricotta', name: 'ricotta', quantity: 250 * factor, unit: 'g', state: 'recognized', food: { id: 'a2', name: 'ricotta', everyday_name: 'ricotta' } },
+      { rank: 3, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
       ...(recipe.withoutQuantity === undefined
         ? []
-        : [{ rank: 4, text: recipe.withoutQuantity, quantity: null, unit: null, state: 'no_quantity' as const, food: null }]),
+        : [{ rank: 4, text: recipe.withoutQuantity, name: recipe.withoutQuantity, quantity: null, unit: null, state: 'no_quantity' as const, food: null }]),
     ],
     steps: [
       {

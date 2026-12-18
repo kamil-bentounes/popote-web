@@ -86,7 +86,7 @@ export function understood(heard: string): VoiceRequest | null {
 }
 
 /**
- * La ligne de la fiche que nomme `food` (des mots déjà rapportés par `understood`) : son aliment, au singulier, ou son texte quand elle
+ * La ligne de la fiche que nomme `food` (des mots déjà rapportés par `understood`) : son aliment, au singulier, ou son nom quand elle
  * n'en a pas ; d'abord le même nom, sinon un nom qui commence par ces mots (« bœuf » : « bœuf haché »).
  */
 export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
@@ -96,13 +96,13 @@ export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
 }
 
 interface NamedLine {
-  text: string
-  unit: string | null
+  /** Ce que la ligne écrit sans quantité ni mesure, lu par l'API : « Piment doux » pour « 1 cuil. à café Piment doux ». */
+  name: string
   food: { everyday_name: string } | null
 }
 
 /**
- * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son texte sans sa quantité
+ * Les lignes de la fiche que nomme le texte d'une étape (« Émincer l'oignon. » : l'oignon) : son aliment, ou son nom sans quantité ni mesure
  * quand elle n'en a pas, au singulier, en entier ou par son premier mot (« riz blanc » : « Rincer le riz »), sauf quand ce mot dit
  * de quoi est fait un produit (« olive noire » : pas « l'huile d'olive »).
  */
@@ -132,23 +132,7 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
   return named.length > 0 ? named : lines
 }
 
-const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(line.food.everyday_name))
-
-/** Une ligne sans aliment reconnu comme la recette l'écrit, sans sa quantité ni son unité : « 80 g Artichauts marinés », « Artichauts marinés ». */
-export function writtenLabel({ text, unit }: { text: string; unit: string | null }) {
-  const unmeasured = text.replace(/^[\d\s.,/½¼¾⅓⅔]+/, '')
-  const measure = unit === null ? null : `${unit.toLocaleLowerCase('fr')} `
-  const named = measure !== null && unmeasured.toLocaleLowerCase('fr').startsWith(measure) ? unmeasured.slice(measure.length) : unmeasured
-  return named.replace(/^(?:de |d['’]|du |des )/i, '') || text
-}
-
-/** Le texte d'une ligne sans aliment reconnu, sans sa quantité ni son unité : « 100 g de Laguiole AOP » se nomme « laguiole aop ». */
-function writtenName({ text, unit }: NamedLine) {
-  const written = normalized(text).replace(/^(?:\d+ )+/, '')
-  const measure = unit === null ? null : `${normalized(unit)} `
-  const named = measure !== null && written.startsWith(measure) ? written.slice(measure.length) : written
-  return named.replace(/^(?:de|d|du|des) /, '')
-}
+const nameOf = (line: NamedLine) => singular(normalized(line.food === null ? line.name : line.food.everyday_name))
 
 function normalized(text: string) {
   return text

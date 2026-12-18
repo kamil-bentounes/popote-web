@@ -140,13 +140,14 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
       screens: { me: kitchen({ current: card('c1', { text: 'Émince 3 oignons.', recipe_ids: [CURRY, LASAGNES] }) }) },
       sheets: [
         sheet(CURRY, 'Curry', [
-          { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } },
-          { rank: 2, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 1, text: '3 oignons', name: 'oignons', quantity: 3, unit: null, state: 'recognized', food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } },
+          { rank: 2, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
         ]),
         sheet(LASAGNES, 'Lasagnes', [
           {
             rank: 1,
             text: '600 g de bœuf haché',
+            name: 'bœuf haché',
             quantity: 900,
             unit: 'g',
             state: 'recognized',
@@ -177,12 +178,13 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
 
   it('au dos, une ligne sans aliment reconnu se dit comme la recette l’écrit, mais sans ses nombres : une seule quantité, celle de la session', async () => {
     const { user } = open({
-      screens: { me: kitchen({ current: card('c1', { text: 'Égouttez les artichauts, puis arrosez d’huile de noix et ajoutez le sel.', recipe_ids: [CURRY] }) }) },
+      screens: { me: kitchen({ current: card('c1', { text: 'Égouttez les artichauts, puis arrosez d’huile de noix et ajoutez le sel et le piment doux.', recipe_ids: [CURRY] }) }) },
       sheets: [
         sheet(CURRY, 'Curry', [
-          { rank: 1, text: '80 g Artichauts marinés', quantity: 320, unit: 'g', state: 'not_recognized', food: null },
-          { rank: 2, text: '2 c. à soupe d’huile de noix', quantity: 8, unit: 'c. à soupe', state: 'not_recognized', food: null },
-          { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 1, text: '80 g Artichauts marinés', name: 'Artichauts marinés', quantity: 320, unit: 'g', state: 'not_recognized', food: null },
+          { rank: 2, text: '2 c. à soupe d’huile de noix', name: 'huile de noix', quantity: 8, unit: 'c. à soupe', state: 'not_recognized', food: null },
+          { rank: 3, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 4, text: '1 cuil. à café Piment doux', name: 'Piment doux', quantity: 4, unit: 'c. à café', state: 'to_confirm', food: null },
         ]),
       ],
     })
@@ -190,10 +192,11 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await user.click(await screen.findByRole('button', { name: 'Retourner la carte' }))
     const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
 
-    const [artichokes, oil, salt] = within(curry).getAllByRole('listitem')
+    const [artichokes, oil, salt, pepper] = within(curry).getAllByRole('listitem')
     expect(artichokes).toHaveTextContent(/^Artichauts marinés320 g$/)
     expect(oil).toHaveTextContent(/^Huile de noix8 c. à soupe$/)
     expect(salt).toHaveTextContent(/^sel$/)
+    expect(pepper).toHaveTextContent(/^Piment doux4 c. à café$/)
   })
 
   it('au dos, les lignes que l’étape demande, portées par la carte : sans lire la fiche, même sans réseau ; une recette sans ligne liée montre sa fiche', async () => {
@@ -203,11 +206,11 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
           current: card('c1', {
             text: 'Émince les oignons.',
             recipe_ids: [CURRY, LASAGNES],
-            ingredients: [{ recipe_id: CURRY, text: '2 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon jaune, cru', everyday_name: 'oignon' } }],
+            ingredients: [{ recipe_id: CURRY, text: '2 oignons', name: 'oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon jaune, cru', everyday_name: 'oignon' } }],
           }),
         }),
       },
-      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
     })
     const flip = await screen.findByRole('button', { name: 'Retourner la carte' })
     onlineManager.setOnline(false)
@@ -225,7 +228,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
   it('au dos, une fiche qui se cherche puis ne se lit pas le dit sous son titre ; les ingrédients des autres recettes restent', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY, LASAGNES] }) }) },
-      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
     })
     let refuse = () => {}
     const refused = new Promise<void>((resolve) => {
