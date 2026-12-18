@@ -108,6 +108,15 @@ export const budget = {
       strong: `${amount} bien reçus.`,
       after: ` ${partner} a annoncé le sien\u202f: je regarde ce soir s’il est arrivé.`,
     }),
+    /** Spec § 7 : le virement est reçu quand la somme de ses crédits atteint le montant attendu ; en dessous, ce qui manque. */
+    transferPartlyReceived: (received: string, expected: string, missing: string): Phrase => ({
+      strong: `${received} reçus sur ${expected}.`,
+      after: ` Il manque ${missing}.`,
+    }),
+    transferReceivedOtherPartly: (amount: string, partner: string, received: string, expected: string): Phrase => ({
+      strong: `${amount} bien reçus.`,
+      after: ` ${partner} a versé ${received} sur ${expected}.`,
+    }),
     toSort: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération' : 'opérations'}`, after: ' à ranger ce soir.' }),
     /**
      * `since` : de quand datent les chiffres (« d’hier soir », « du 1er nov. »), nul quand la banque n'a jamais été lue. Le point

@@ -1,4 +1,4 @@
-import { isJointConnected, type BudgetState } from '../api/ressources/budget'
+import { isJointConnected, type BudgetState, type BudgetTransfer } from '../api/ressources/budget'
 import type { LeftoverChoice } from '../api/ressources/budget-leftover'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { budgetSettings } from '../textes/budget-settings'
@@ -47,12 +47,19 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
       if (bubble.other_already_paid) return texts.bubble.transferOtherPaid(myName, amount)
       if (bubble.since === 'prepared' && !bubble.late) return texts.bubble.transferPrepared(formatMonth(bubble.month ?? state.month), amount)
       return texts.bubble.transferNewMonth(amount)
-    case 'transfer_announced':
+    case 'transfer_announced': {
+      const mine = transferOf(state, bubble.month ?? state.month, true)
+      // L'API donne à la bulle ce qui manque (rang 5 d'un virement reçu en partie) ; la ligne, ce qui est arrivé.
+      if (mine?.state === 'partly_received') return texts.bubble.transferPartlyReceived(received(mine), expected(mine), amount)
       return isJointConnected(state.bank) ? texts.bubble.transferAnnounced : texts.bubble.transferAnnouncedWithoutBank
-    case 'transfer_received_other_pending':
-      return partnerAnnounced(state, bubble.month ?? state.month)
+    }
+    case 'transfer_received_other_pending': {
+      const theirs = transferOf(state, bubble.month ?? state.month, false)
+      if (theirs?.state === 'partly_received') return texts.bubble.transferReceivedOtherPartly(amount, partner, received(theirs), expected(theirs))
+      return theirs?.state === 'announced'
         ? texts.bubble.transferReceivedOtherAnnounced(amount, partner)
         : texts.bubble.transferReceivedOtherPending(amount, partner)
+    }
     case 'to_sort':
       return texts.bubble.toSort(bubble.count ?? 0)
     case 'bank_unreachable':
@@ -75,8 +82,10 @@ function figuresFrom(state: BudgetState): string | null {
   return from.on(read.day)
 }
 
-const partnerAnnounced = (state: BudgetState, month: string) =>
-  [...state.late_transfers, ...state.transfers, ...state.next_transfers].some((transfer) => !transfer.person.is_me && transfer.month === month && transfer.state === 'announced')
+const transferOf = (state: BudgetState, month: string, mine: boolean) =>
+  [...state.late_transfers, ...state.transfers, ...state.next_transfers].find((transfer) => transfer.person.is_me === mine && transfer.month === month)
+const received = (transfer: BudgetTransfer) => formatAmount(transfer.received.amount_cents)
+const expected = (transfer: BudgetTransfer) => formatAmount(transfer.amount.amount_cents)
 
 function proposalPhrase(state: BudgetState, read: ProposalDetail | undefined): Phrase {
   const pending = state.pending_for_me.proposal

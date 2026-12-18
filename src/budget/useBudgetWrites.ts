@@ -42,6 +42,8 @@ const SCOPE = 'budget-writes'
 // Ce que la personne a lu n'est plus : rejouer la même demande serait refusé encore.
 const STALE_CODES: ReadonlySet<string> = new Set(['virement_perime', 'plan_perime'])
 
+const alreadyPaid = (error: Error) => estRefus(error, 409, 'virement_deja_annonce') || estRefus(error, 409, 'virement_recu')
+
 const transferOf = (state: BudgetState, id: string) => [...state.transfers, ...state.next_transfers].find((transfer) => transfer.id === id)
 
 /** Vrai si le budget relu porte déjà ce que l'écriture voulait. */
@@ -161,9 +163,9 @@ export function useBudgetWrites() {
     setFocus(focusAfter(write))
   }
 
-  // Un rappel est parti d'ailleurs depuis la lecture (une autre page, un autre appareil) : celui-ci n'est pas parti, et il n'y en a
-  // qu'un par jour. Le budget relu porte le rappel du jour, que la bulle dit.
-  const alreadyReminded = async (write: BudgetWrite) => {
+  // Un rappel est parti d'ailleurs depuis la lecture (une autre page, un autre appareil), ou l'autre a annoncé ou versé le sien :
+  // celui-ci n'est pas parti, et le rejouer serait refusé encore. Le budget relu porte le rappel du jour, ou l'annonce, que la bulle dit.
+  const reminderNotNeeded = async (write: BudgetWrite) => {
     await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     setFocus(focusAfter(write))
   }
@@ -178,7 +180,7 @@ export function useBudgetWrites() {
       if (error instanceof ErreurApi && STALE_CODES.has(error.code ?? '')) return stale(write)
       if (write.kind === 'answer' && estRefus(error, 409, 'proposition_close')) return reread(write, 'closed')
       if (write.kind === 'accept' && estRefus(error, 409, 'proposition_en_cours')) return reread(write, 'proposed')
-      if (write.kind === 'remind' && estRefus(error, 429, 'rappel_deja_envoye')) return alreadyReminded(write)
+      if (write.kind === 'remind' && (estRefus(error, 429, 'rappel_deja_envoye') || alreadyPaid(error))) return reminderNotNeeded(write)
       setFailure({ status: 'refused', write })
       // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.
       // « Réessayer » rejoue, lui, la demande refusée.
