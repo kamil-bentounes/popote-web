@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { recipeSheet as texts } from '../textes/recipes'
 import { Button } from '../ui/Button'
@@ -17,11 +18,13 @@ interface RemovalSheetProps {
 /**
  * Confirmer « Supprimer » : ça ne se défait pas. Refusé, la feuille dit pourquoi et propose ce qui reste possible (« Plus jamais »
  * pour une recette déjà cuisinée ; rien pour une recette au menu, qui se supprime une fois retirée) ; une panne laisse redemander.
+ * Elle s'ouvre sur « Garder » : au clavier, deux fois Entrée ne suppriment rien.
  */
 export function RemovalSheet({ open, close, outcome, busy, remove, never }: RemovalSheetProps) {
   const refused = outcome?.kind === 'cooked' || outcome?.kind === 'catalogue'
+  const keepButton = useRef<HTMLButtonElement>(null)
   return (
-    <Sheet open={open} onClose={close} title={texts.removal.title}>
+    <Sheet open={open} onClose={close} title={texts.removal.title} initialFocus={keepButton}>
       <output className="block text-texte">
         {outcome === null
           ? texts.removal.warning
@@ -47,7 +50,7 @@ export function RemovalSheet({ open, close, outcome, busy, remove, never }: Remo
             </Button>
           )
         )}
-        <Button variant="blanc" onClick={close}>
+        <Button ref={keepButton} variant="blanc" onClick={close}>
           {outcome === null || outcome.kind === 'failed' ? texts.removal.keep : texts.removal.close}
         </Button>
       </div>

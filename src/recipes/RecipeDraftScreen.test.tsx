@@ -1296,7 +1296,7 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(field('La ligne')).toHaveValue('800 g de courgettes')
     expect(field('Quantité (facultatif)')).toHaveValue('800')
     expect(field('Unité (facultatif)')).toHaveValue('g')
-    expect(within(editor()).getByText('courgette, crue')).toBeInTheDocument()
+    expect(within(editor()).getByText('courgette, crue').closest('p')).toHaveTextContent('Aliment reconnu : courgette, crue')
     expect(within(editor()).getByRole('checkbox', { name: 'Pas compté (le sel, un filet d’huile)' })).not.toBeChecked()
     expect(field('La ligne')).toHaveFocus()
     expect(await verifieAxe(container)).toEqual([])
@@ -1407,13 +1407,38 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(field('Quantité (facultatif)')).toHaveFocus()
     expect(sent).toEqual([])
 
+    await user.clear(field('La ligne'))
+    await user.type(field('La ligne'), 'de la crème')
     await user.clear(field('Quantité (facultatif)'))
     await user.clear(field('Unité (facultatif)'))
     await user.type(field('Unité (facultatif)'), '   ')
     await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
 
     await waitFor(() => expect(sent).toHaveLength(1))
-    expect((sent[0]!.body as typeof AS_SENT).ingredients[1]).toEqual({ ...CREME, quantity: null, unit: null })
+    expect((sent[0]!.body as typeof AS_SENT).ingredients[1]).toEqual({ ...CREME, text: 'de la crème', quantity: null, unit: null })
+  })
+
+  // « 1500 g de farine — quelle quantité ? » : la ligne disait encore le nombre que la quantité vidée n'avait plus.
+  it.each([
+    ['laissée telle quelle', '800 g de courgettes', '800'],
+    ['réécrite', '600 g de courgettes', '600'],
+  ])('une ligne %s qui commence par sa quantité ne la perd pas en silence', async (_case, after, written) => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton('800 g de courgettes'))
+    await user.clear(field('La ligne'))
+    await user.type(field('La ligne'), after)
+    await user.clear(field('Quantité (facultatif)'))
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    expect(within(editor()).getByRole('alert').textContent).toBe(
+      `La ligne commence par ${written}\u202f: mets la même quantité, ou corrige la ligne.`,
+    )
+    expect(field('Quantité (facultatif)')).toHaveFocus()
+    expect(sent).toEqual([])
   })
 
   it('« Pas compté » et un autre aliment, cherché par son nom, sont envoyés avec la ligne', async () => {
@@ -1424,13 +1449,15 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await screen.findByRole('heading', { level: 1 })
 
     await user.click(lineButton('du fromage'))
+    // « laquelle ? » : l'aliment n'est que proposé, pas reconnu.
+    expect(within(editor()).getByText('chèvre').closest('p')).toHaveTextContent('Aliment proposé : chèvre')
     await user.click(within(editor()).getByRole('button', { name: 'Changer l’aliment' }))
     expect(within(editor()).getByRole('searchbox', { name: 'Chercher un aliment' })).toHaveFocus()
     await user.type(within(editor()).getByRole('searchbox', { name: 'Chercher un aliment' }), 'chèvre{Enter}')
     await user.click(await within(editor()).findByRole('button', { name: 'chèvre frais' }))
     expect(sent).toEqual([])
     expect(within(editor()).queryByRole('searchbox')).toBeNull()
-    expect(within(editor()).getByText('chèvre frais')).toBeInTheDocument()
+    expect(within(editor()).getByText('chèvre frais').closest('p')).toHaveTextContent('Aliment choisi : chèvre frais')
     // Le bouton choisi disparaît avec la recherche : le focus revient là où elle s'est ouverte, pas en haut de la page.
     expect(within(editor()).getByRole('button', { name: 'Changer l’aliment' })).toHaveFocus()
     await user.click(within(editor()).getByRole('checkbox', { name: 'Pas compté (le sel, un filet d’huile)' }))
