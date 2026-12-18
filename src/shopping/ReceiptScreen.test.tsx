@@ -328,7 +328,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await user.clear(field(texts.sheet.price))
     await user.type(field(texts.sheet.price), '-0,50')
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.submit }))
-    await waitFor(() => expect(ticketLines()[2]).toBe('EMMENTAL 200G -0,50 € reconnue'))
+    await waitFor(() => expect(ticketLines()[2]).toBe('EMMENTAL 200G \u22120,50 € reconnue'))
 
     await user.click(lineButton('CHOU-FLEUR 1KG'))
     await user.clear(field(texts.sheet.price))
