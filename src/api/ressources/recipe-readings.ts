@@ -67,12 +67,15 @@ export const openCorrection = (recipeId: string, version: number, draftId: strin
     }),
   )
 
-/** « Garder la recette », sur la version lue ; `force` : « Garder quand même », les questions restantes marquées sur la fiche. */
-export const keepDraft = (id: string, version: number, force: boolean, key: CleIdempotence) =>
+/**
+ * « Garder la recette », sur la version lue ; `force` : « Garder quand même », les questions restantes marquées sur la fiche ;
+ * `asNew` : une correction dont la recette a été supprimée entre-temps devient une nouvelle recette.
+ */
+export const keepDraft = (id: string, version: number, force: boolean, asNew: boolean, key: CleIdempotence) =>
   lit(
     client.POST('/api/v1/recipe-drafts/{id}/keeps', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
-      body: { force },
+      body: { force, as_new: asNew },
     }),
   )
 

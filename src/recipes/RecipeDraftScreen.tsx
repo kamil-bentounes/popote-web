@@ -6,6 +6,7 @@ import { phraseDErreur } from '../etats/phrase-erreur'
 import { addRecipe, fix, invention, recipeDraft as texts, type Said } from '../textes/recipe-drafts'
 import { usePopoteResting } from '../today/usePopoteView'
 import { Bubble } from '../ui/Bubble'
+import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Retour } from '../ui/icones'
@@ -48,6 +49,7 @@ function said(
   if (outcome?.kind === 'recipe_changed') return { pot: 'inquiet', said: texts.correctionRefused.recipeChanged }
   if (outcome?.kind === 'cooking') return { pot: 'inquiet', said: texts.correctionRefused.cooking }
   if (outcome?.kind === 'replaced') return { pot: 'parole', said: texts.correctionRefused.replaced }
+  if (outcome?.kind === 'recipe_deleted') return { pot: 'inquiet', said: texts.correctionRefused.deleted }
   // Séparé, ce brouillon garde la première recette du texte : son titre est le sien.
   if (outcome?.kind === 'separated' && draft.state === 'ready')
     return { pot: 'joie', said: texts.parts.separated(draft.title ?? texts.untitled, outcome.others.map(({ title }) => title)) }
@@ -183,6 +185,7 @@ export function RecipeDraftScreen() {
   const choosing = draft.state === 'ready' && draft.parts.length > 0 ? draft : null
   const ready = draft.state === 'ready' && choosing === null ? draft : null
   const question = ready?.questions[0]
+  const deleted = writes.outcome?.kind === 'recipe_deleted' ? writes.outcome : null
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -208,6 +211,11 @@ export function RecipeDraftScreen() {
           <Link to="/recettes/$id" params={{ id: writes.outcome.recipeId }} className="bouton self-start">
             {texts.correctionRefused.seeCopy}
           </Link>
+        )}
+        {deleted !== null && ready !== null && (
+          <Button className="self-start" busy={writes.busy} onClick={() => writes.keepAsNew(ready.version, deleted.force)}>
+            {texts.correctionRefused.keepAsNew}
+          </Button>
         )}
         {writes.outcome?.kind === 'separated' && (
           <ul className="flex flex-wrap gap-3">
