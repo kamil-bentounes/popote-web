@@ -125,6 +125,27 @@ describe('« Fait » sans réseau (§ 19)', () => {
     expect(screen.getByText('Pas avant 21 h 45')).toBeInTheDocument()
   })
 
+  it('la carte d’avance qui attend ce qui mijote seul après mon « Fait » dit son heure, comptée depuis l’appui', async () => {
+    vi.setSystemTime(new Date('2026-11-14T19:00:00Z'))
+    const { user } = open({
+      ahead: [
+        { ...card('c2', { text: 'Coupe le feu.' }), not_before: '2026-11-14T19:10:00Z', after_done_min: 20 },
+        { ...card('c3', { text: 'Sors le gratin.' }), not_before: '2026-11-14T19:40:00Z', after_done_min: 25 },
+      ],
+    })
+    await heading('Émince 3 oignons.')
+    offline()
+    await elapse(2 * 60_000)
+    await user.click(done())
+
+    await heading('Coupe le feu.')
+    expect(screen.getByText('Pas avant 20 h 22'), 'le chili mijote 20 minutes à partir du « Fait » de 20 h 02').toBeInTheDocument()
+    await elapse(1_000)
+    await user.click(done())
+    await heading('Sors le gratin.')
+    expect(screen.getByText('Pas avant 20 h 40'), 'la fin du gratin, plus tardive, l’emporte').toBeInTheDocument()
+  })
+
   it('l’anneau compte chaque « Fait » sans réseau, sans attendre l’API', async () => {
     const { user } = open()
     await heading('Émince 3 oignons.')

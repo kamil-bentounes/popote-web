@@ -226,6 +226,20 @@ function progressOf({ done, total }: KitchenRead['kitchen']['progress'], pending
 }
 
 /**
+ * Sans réseau, une carte d'avance qui attend ce qui se fait seul après le « Fait » de la carte en cours (le chili qui mijote) ne vient
+ * pas avant ce « Fait » plus `after_done_min`. L'heure de l'appui est celle que l'API en tirera : la lecture qui a signé son jeton, plus
+ * le temps écoulé depuis ; sans jeton de cette lecture, elle ne se sait pas, et la carte garde l'heure de l'API.
+ */
+function afterTheDone(card: CardAhead, currentGesture: KitchenGesture, kitchen: KitchenRead['kitchen']): CardAhead {
+  if (card.after_done_min === null || currentGesture.kind !== 'done' || currentGesture.sync_token !== kitchen.sync_token) return card
+  const elapsed = currentGesture.elapsed_ms
+  if (elapsed == null) return card
+  const comesAt = Date.parse(kitchen.server_now) + elapsed + card.after_done_min * 60_000
+  if (card.not_before !== null && Date.parse(card.not_before) >= comesAt) return card
+  return { ...card, not_before: new Date(comesAt).toISOString() }
+}
+
+/**
  * « Fait », « Annuler », « Passer », « Aider », « C'est raté » et « Il me manque un ingrédient » (§ 11.2), « Sorti » et « + 5 min »
  * d'un minuteur et un minuteur à la demande (§ 11.3), un cuisinier qui s'en va ou qui revient et un appareil pris (§ 11.4), « Pause » et
  * « Reprendre » (§ 11.6), et la cuisine sans réseau (§ 19 ; K-C14).
@@ -588,12 +602,17 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
 
   /**
    * La carte qu'un cuisinier voit. En ligne, celle de l'écran lu, jusqu'à sa relecture. Sans réseau, la première des cartes données
-   * d'avance dont le « Fait » n'attend pas ; `null` quand il n'en reste aucune (« Pas d'autre carte sans réseau. »).
+   * d'avance dont le « Fait » n'attend pas, à son heure (`afterTheDone`) ; `null` quand il n'en reste aucune (« Pas d'autre carte sans
+   * réseau. »).
    */
   const shownCard = (cookId: string | null, cookRead: KitchenRead): CurrentCard | CardAhead | null => {
     const { current, ahead } = cookRead.kitchen
     if (online || current === null) return current
-    return [current, ...ahead].find((card) => !pending.some(isStepOf(cookId, card.step_id))) ?? null
+    const currentPending = pending.find(isStepOf(cookId, current.step_id))
+    if (currentPending === undefined) return current
+    const card = ahead.find((each) => !pending.some(isStepOf(cookId, each.step_id)))
+    // Le geste est daté sur la lecture de l'écran (`queue`), même pour la carte d'un cuisinier aidé.
+    return card === undefined ? null : afterTheDone(card, currentPending.gesture, read.kitchen)
   }
 
   return {
