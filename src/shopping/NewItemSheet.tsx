@@ -36,11 +36,19 @@ const AMOUNT_MAX = { g: 100_000, cl: 10_000, piece: 1_000 } satisfies Record<Add
 
 const grouped = new Intl.NumberFormat('fr-FR')
 
-/** Ce qui ne va pas dans la quantité lue : l'API arrondirait des pièces à virgule sans le dire, et refuserait plus que son plafond. */
+/** Le dixième, que la liste écrit et que l'API prend au plus fin : « 0,0001 g » s'y lirait « 0 g ». */
+const isTenth = (amount: number) => amount >= 0.1 && Number(amount.toFixed(1)) === amount
+
+/**
+ * Ce qui ne va pas dans la quantité lue : l'API arrondirait des pièces à virgule sans le dire, et refuserait plus fin que le
+ * dixième ou plus que son plafond.
+ */
 function amountError(amount: number | null | undefined, unit: AddedUnit) {
   if (amount === undefined) return texts.add.badQuantity
-  if (amount !== null && unit === 'piece' && !Number.isInteger(amount)) return texts.add.wholePieces
-  if (amount !== null && amount > AMOUNT_MAX[unit]) return texts.add.tooMuch(`${grouped.format(AMOUNT_MAX[unit])} ${texts.add.units[unit]}`)
+  if (amount === null) return undefined
+  if (unit === 'piece' && !Number.isInteger(amount)) return texts.add.wholePieces
+  if (!isTenth(amount)) return texts.add.tooFine(texts.add.units[unit])
+  if (amount > AMOUNT_MAX[unit]) return texts.add.tooMuch(`${grouped.format(AMOUNT_MAX[unit])} ${texts.add.units[unit]}`)
   return undefined
 }
 
