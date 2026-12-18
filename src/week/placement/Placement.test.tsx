@@ -212,6 +212,16 @@ describe('Popote place les parts (§ 5.1)', () => {
     expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.')
   })
 
+  it('une seule part congelée posée : « Je te dirai quand sortir la part de curry. »', async () => {
+    placementApi({ proposals: [proposal({ assignments: [...together(0, 'lasagnes'), assignment(3, 'curry', { portion_state: 'freezer' })] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem(10))!)
+
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir la part de curry.'))
+  })
+
   it('avec le mouvement réduit, la semaine prête ne lance pas de confettis', async () => {
     placementApi()
     const { user, container } = await opens({ reducedMotion: true })
@@ -409,7 +419,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     onBubble()
   })
 
-  it('sans aucun repas coché, « C’est ça » ne se touche pas', async () => {
+  it('sans aucun repas coché, « C’est ça » ne se touche pas, et la feuille dit pourquoi', async () => {
     placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] })] })
     const { user } = await opens()
     await user.click(button(texts.placement.placeThem(10))!)
@@ -418,6 +428,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     await user.click(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.dinners }))
 
     expect(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm })).toBeDisabled()
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Coche au moins un repas : sinon, je n’ai rien à remplir.')
   })
 
   it('la question n’est posée qu’une fois : si la proposition la redemande, la feuille ne rouvre pas', async () => {
@@ -463,6 +474,19 @@ describe('Popote place les parts : « … » (§ 5.1)', () => {
     expect(api.sent).toEqual([{ path: '/me/placement-settings', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { fill_meals: { lunch: true, dinner: true } } }])
     await waitFor(() => expect(bubbleText()).toBe(texts.bubble.nothingToDo))
     expect(api.reads).toEqual([])
+  })
+
+  it('aucun repas, comme dans Réglages › La cuisine : la feuille dit que Popote ne remplira rien, et « C’est ça » le note', async () => {
+    const api = placementApi({ settings: [fillMeals({ lunch: true, dinner: false })] })
+    const { user } = await opens()
+    const sheet = await openSetting(user)
+
+    await user.click(await box(sheet, texts.placement.fillMeals.lunches))
+
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Aucun repas coché : je ne remplirai rien pour toi.')
+    await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { fill_meals: { lunch: false, dinner: false } } }])
   })
 
   it('un choix jamais fait se lit « les soirs » : ce que le placement remplit d’office', async () => {
