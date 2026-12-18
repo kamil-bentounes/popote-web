@@ -24,8 +24,9 @@ const REGLES: readonly Regle[] = [
   // `fetch` : l'appel (`fetch(`, `fetch<T>(`, `fetch /* x */ (`, `fetch\`x\``), le nom passé ou rangé (`.then(fetch)`, `= fetch;`,
   // `{ fetch: f }`) et l'accès par l'objet global (`window.fetch`, `globalThis?.fetch`, `self["fetch"]`). Une phrase qui cite le mot
   // (« Failed to fetch dynamically ») n'en est pas un.
-  // Le service worker n'a pas le client généré : son seul appel (l'enregistrement d'un abonnement renouvelé) passe par `fetch`.
-  { nom: 'fetch', motif: /(?<![\w$-])fetch\s*(?:[(`;,)\]}:<]|\/\*)|\b(?:window|globalThis|self)\s*(?:\?\.|\.|\[)\s*['"]?fetch\b/, horsDeLApi: true, sauf: ['sw/push-api.ts'] },
+  // Le service worker n'a pas le client généré : ses deux appels passent par `fetch`, l'enregistrement d'un abonnement renouvelé
+  // (`sw/push-api.ts`) et la navigation envoyée au réseau quand le navigateur a vidé le précache (`sw/sw.ts`, jamais vers `/api/`).
+  { nom: 'fetch', motif: /(?<![\w$-])fetch\s*(?:[(`;,)\]}:<]|\/\*)|\b(?:window|globalThis|self)\s*(?:\?\.|\.|\[)\s*['"]?fetch\b/, horsDeLApi: true, sauf: ['sw/push-api.ts', 'sw/sw.ts'] },
   { nom: 'XMLHttpRequest', motif: /XMLHttpRequest/, horsDeLApi: true },
   { nom: 'WebSocket', motif: /\bWebSocket\b/, horsDeLApi: true },
   { nom: 'EventSource', motif: /\bEventSource\b/, horsDeLApi: true },
