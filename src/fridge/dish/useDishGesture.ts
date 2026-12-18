@@ -52,6 +52,14 @@ type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
 // Le serveur traite encore la même clé : l'issue n'est pas connue, et rejouer la même clé ne fera pas le geste deux fois.
 const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
 
+function refusalPhrase({ refusal, reasons }: GestureRefused): Phrase {
+  if (refusal === 'repas_change') return texts.mealChanged
+  if (refusal === 'repas_deja_note') return texts.mealNoted
+  // Les parts n'ont pas changé : c'est le repas choisi qui précède la cuisson.
+  if (refusal === 'part_non_eligible' && reasons.length > 0 && reasons.every((reason) => reason === 'cooked_after')) return texts.cookedAfter
+  return texts.changed
+}
+
 /** Congelées, les parts se gardent jusqu'à la date que le serveur leur donne : la plus proche, lue sur la fiche relue. */
 function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | null {
   const ids = new Set(write.parts.map((part) => part.portion_id))
@@ -198,7 +206,7 @@ export function useDishGesture(
           setSaid(texts.tooLate)
           setUndoableGestureId(null)
         } else {
-          setSaid(error.refusal === 'repas_change' ? texts.mealChanged : error.refusal === 'repas_deja_note' ? texts.mealNoted : texts.changed)
+          setSaid(refusalPhrase(error))
           closeChoice()
         }
         land({ on: 'phrase' })
