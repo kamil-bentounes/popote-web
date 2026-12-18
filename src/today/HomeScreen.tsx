@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import type { MembreDuFoyer } from '../api/ressources/foyer'
 import { useToday, type MealEntryCancelled, type Today } from '../api/ressources/today'
 import { formatDayHeader } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -9,6 +10,7 @@ import { useBubbleGesture } from '../fridge/useBubbleGesture'
 import { useReader } from '../fridge/useReader'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
+import type { Who } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
 import { memberTone } from '../ui/memberTone'
 import { Button } from '../ui/Button'
@@ -20,6 +22,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { offsetFrom } from '../week/days'
 import { momentIn } from '../week/meal/phrases'
 import { ChoreAction } from './ChoreBubble'
 import { choreMood, choreSaid } from './chores'
@@ -55,10 +58,38 @@ function notedPhrase(state: Today): Phrase {
   return texts.eaten.proteinReached
 }
 
-/** « C’est annulé. », et les repas pris entre-temps où les parts rendues étaient prévues, chacun une fois (§ 10 de la spec Semaine). */
-function cancelledPhrase(state: Today, lostMeals: MealEntryCancelled['lost_meals']): Phrase {
-  const moments = new Set(lostMeals.map(({ day, meal }) => momentIn(state.day, day, meal)))
-  return texts.eaten.cancelled(lostMeals.length, [...moments])
+const MEALS: readonly Today['meal'][] = ['lunch', 'dinner']
+
+/** À qui étaient ces repas, d'après le foyer : nul si aucun de ces membres n'y est connu. */
+function whose(personIds: ReadonlySet<string>, members: readonly MembreDuFoyer[]): Who | null {
+  const known = members.filter(({ id }) => personIds.has(id))
+  const other = known.find(({ is_me }) => !is_me)
+  if (other === undefined) return known.length === 0 ? null : { kind: 'me' }
+  if (known.length > 1) return { kind: 'both' }
+  return other.first_name === null ? null : { kind: 'other', firstName: other.first_name }
+}
+
+/**
+ * « C’est annulé. », et les repas que les parts rendues ne retrouvent pas, selon pourquoi (§ 10 de la spec Semaine) : ceux pris
+ * entre-temps, avec à qui ils étaient, du plus proche au plus loin ; ceux qu'une part sortie n'atteint plus. Chacun une fois.
+ */
+function cancelledPhrase(state: Today, lostMeals: MealEntryCancelled['lost_meals'], members: readonly MembreDuFoyer[]): Phrase {
+  const taken = lostMeals.filter(({ reason }) => reason === 'taken')
+  const expired = lostMeals.filter(({ reason }) => reason === 'expires_before')
+  const changed = new Map<string, { day: string; meal: Today['meal']; personIds: Set<string> }>()
+  const inOrder = taken.toSorted((one, other) => one.day.localeCompare(other.day) || MEALS.indexOf(one.meal) - MEALS.indexOf(other.meal))
+  for (const { day, meal, person_id } of inOrder) {
+    const group = changed.get(`${day} ${meal}`) ?? { day, meal, personIds: new Set<string>() }
+    group.personIds.add(person_id)
+    changed.set(`${day} ${meal}`, group)
+  }
+  const meals = [...changed.values()].map(({ day, meal, personIds }) => ({
+    moment: momentIn(state.day, day, meal),
+    offset: offsetFrom(state.day, day),
+    who: whose(personIds, members),
+  }))
+  const moments = new Set(expired.map(({ day, meal }) => momentIn(state.day, day, meal)))
+  return texts.eaten.cancelled({ parts: taken.length, meals }, { parts: expired.length, moments: [...moments] })
 }
 
 const isLastPortionTaken = (step: EatenStep | null): step is { name: 'conflict'; code: string; taker: string } =>
@@ -79,7 +110,7 @@ function bubblePhrase(state: Today, { step, dessert, other }: Pick<Eaten, 'step'
       if (other) return otherNotedPhrase(state.journey)
       return dessert ? dessertNotedPhrase(state) : notedPhrase(state)
     case 'cancelled':
-      return cancelledPhrase(state, step.lostMeals)
+      return cancelledPhrase(state, step.lostMeals, step.members)
     case 'not-cancelled':
       return texts.eaten.notCancelled
     // Le plat a changé, le repas est déjà noté, ou la dernière part est partie sans qu'on sache à qui : l'écran est à jour.

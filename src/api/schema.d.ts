@@ -662,7 +662,7 @@ export interface paths {
         put?: never;
         /**
          * Changer une charge de mains, ou de pastille
-         * @description Pose la charge du corps, comme `POST /budget/charges`, et retire la charge `{id}`, d'un bloc : un refus de l'une ou de l'autre ne laisse rien de changé. `If-Match: "v<version>"` est celle de la charge retirée ; périmée : `412` avec la charge à jour. La même charge existe déjà chez son nouveau propriétaire, au même montant : elle reste seule (`200` `outcome: already_exists`). Le corps qui désigne la charge retirée elle-même : `422 deplacement_sur_elle_meme`. Sur un budget posé, la pose ou le retrait d'une charge à deux ouvre la proposition ; les deux à la fois : `409 proposition_en_cours`.
+         * @description Pose la charge du corps, comme `POST /budget/charges`, et retire la charge `{id}`, d'un bloc : un refus de l'une ou de l'autre ne laisse rien de changé. `If-Match: "v<version>"` est celle de la charge retirée ; périmée : `412` avec la charge à jour. La même charge existe déjà chez son nouveau propriétaire, au même montant : elle reste seule (`200` `outcome: already_exists`). Une charge posée depuis la carte des oublis le reste, si sa pastille est toujours un oubli. Le corps qui désigne la charge retirée elle-même : `422 deplacement_sur_elle_meme`. Sur un budget posé, la pose ou le retrait d'une charge à deux ouvre la proposition ; les deux à la fois : `409 proposition_en_cours`.
          */
         post: operations["move_budget_charge"];
         delete?: never;
@@ -1774,7 +1774,7 @@ export interface paths {
         put?: never;
         /**
          * « Fait », « Passer », « Sorti », « + 5 min » ou « Pause »
-         * @description `done` marque faite la carte en cours du cuisinier (`target_id`, l'étape), à l'heure du serveur. `skip` (« Passer ») remet à plus tard une étape à faire du cuisinier, si aucune étape à faire ne l'attend (`passable` de la carte) : elle ne revient plus comme carte, et « Terminer quand même » la nomme. `pause` met la session en pause pour tout le monde, les minuteurs continuent ; une session déjà en pause rend `outcome: already_done`. `out` (« Sorti ») arrête le minuteur `target_id` et, pour le minuteur d'une étape, finit l'étape et le geste de sortie que le plan lui ajoute ; `plus5` le rallonge de 5 minutes après la plus tardive de sa fin et de maintenant. Un minuteur déjà arrêté, un repos que son minuteur a fini, ou un `plus5` d'une autre personne à moins de 10 s d'un `plus5` appliqué au même minuteur, rend `outcome: already_done`, sans effet : un autre téléphone l'a devancé. Tout membre du foyer peut dire « Sorti », « + 5 min » ou « Pause ». « Fait » et « Sorti » démarrent les minuteurs des étapes qui se font seules qu'ils libèrent ; si c'était la dernière étape, la session passe à ranger et `finished` porte le bilan (« C'est cuit ! »). `key` est l'identifiant du geste : la même clé rejouée par la même personne rend le même accusé sans rien refaire. L'écran relit ensuite sa cuisine. `409 etape_non_passable` (avec les étapes qui l'attendent, `needed_by`), `409 etape_deja_prise` pour l'étape d'un autre cuisinier, `409 plan_perime` pour une étape qui n'est pas la carte en cours (ou, pour `skip`, plus à faire), avec la cuisine à jour (`kitchen`) ; `409 cuisinier_absent` pour `done` ou `skip` d'un cuisinier qui n'était pas en cuisine à l'heure de l'appui, avec la cuisine à jour ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson, ou après elle pour le minuteur d'une étape ; `409 identifiant_pris` pour une clé d'un autre geste ; `403 geste_d_un_autre_compte` pour la clé d'une autre personne ou un `cook_id` qui n'est pas le sien ; `404 minuteur_introuvable` pour un minuteur qui n'est pas de la session ; `404 session_introuvable` hors du foyer. Hors ligne : le geste porte `sync_token` (celui de la dernière cuisine lue) et `elapsed_ms` (le temps écoulé depuis, mesuré par l'appareil), et s'applique à l'heure de l'appui, avec les mêmes règles ; `422 jeton_de_synchro_invalide` pour un jeton qui n'est pas le sien pour cette session, `422 geste_hors_bornes` pour une heure dans le futur, de plus de 12 h, ou avant le départ, l'étape précédente du cuisinier, sa carte, le minuteur ou la dernière pause.
+         * @description `done` marque faite la carte en cours du cuisinier (`target_id`, l'étape), à l'heure du serveur. `skip` (« Passer ») remet à plus tard une étape à faire du cuisinier, si aucune étape à faire ne l'attend (`passable` de la carte) : elle revient comme carte quand le cuisinier n'a plus rien d'autre à faire, et « Terminer quand même » la nomme. `pause` met la session en pause pour tout le monde, les minuteurs continuent ; une session déjà en pause rend `outcome: already_done`. `out` (« Sorti ») arrête le minuteur `target_id` et, pour le minuteur d'une étape, finit l'étape et le geste de sortie que le plan lui ajoute ; `plus5` le rallonge de 5 minutes après la plus tardive de sa fin et de maintenant. Un minuteur déjà arrêté, un repos que son minuteur a fini, ou un `plus5` d'une autre personne à moins de 10 s d'un `plus5` appliqué au même minuteur, rend `outcome: already_done`, sans effet : un autre téléphone l'a devancé. Tout membre du foyer peut dire « Sorti », « + 5 min » ou « Pause ». « Fait » et « Sorti » démarrent les minuteurs des étapes qui se font seules qu'ils libèrent ; si c'était la dernière étape, la session passe à ranger et `finished` porte le bilan (« C'est cuit ! »). `key` est l'identifiant du geste : la même clé rejouée par la même personne rend le même accusé sans rien refaire. L'écran relit ensuite sa cuisine. `409 etape_non_passable` (avec les étapes qui l'attendent, `needed_by`), `409 etape_deja_prise` pour l'étape d'un autre cuisinier, `409 plan_perime` pour une étape qui n'est pas la carte en cours (ou, pour `skip`, plus à faire), avec la cuisine à jour (`kitchen`) ; `409 cuisinier_absent` pour `done` ou `skip` d'un cuisinier qui n'était pas en cuisine à l'heure de l'appui, avec la cuisine à jour ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson, ou après elle pour le minuteur d'une étape ; `409 identifiant_pris` pour une clé d'un autre geste ; `403 geste_d_un_autre_compte` pour la clé d'une autre personne ou un `cook_id` qui n'est pas le sien ; `404 minuteur_introuvable` pour un minuteur qui n'est pas de la session ; `404 session_introuvable` hors du foyer. Hors ligne : le geste porte `sync_token` (celui de la dernière cuisine lue) et `elapsed_ms` (le temps écoulé depuis, mesuré par l'appareil), et s'applique à l'heure de l'appui, avec les mêmes règles ; `422 jeton_de_synchro_invalide` pour un jeton qui n'est pas le sien pour cette session, `422 geste_hors_bornes` pour une heure dans le futur, de plus de 12 h, ou avant le départ, l'étape précédente du cuisinier, sa carte, le minuteur ou la dernière pause.
          */
         post: operations["post_cooking_gesture"];
         delete?: never;
@@ -6544,6 +6544,11 @@ export interface components {
         };
         /** CardAhead */
         CardAhead: {
+            /**
+             * After Done Min
+             * @description Les minutes au moins entre le « Fait » de la carte en cours et elle, quand ce qu'elle attend se fait seul après ce « Fait » ; nul sinon. Hors ligne, l'écran en tire l'heure de son « Fait ».
+             */
+            after_done_min: number | null;
             /** Appliance */
             appliance: string | null;
             /** Duration Min */
@@ -7044,6 +7049,12 @@ export interface components {
              * @description Le mois de l'échéance ; obligatoire si la période n'est pas `month`.
              */
             due_month?: number | null;
+            /**
+             * From Forgotten
+             * @description Posée depuis la carte « On oublie souvent » : `code` est alors l'un de ses oublis, et la carte la garde (`forgotten` du brouillon). Une charge qui change de mains garde ce qu'elle était.
+             * @default false
+             */
+            from_forgotten: boolean;
             /**
              * Id
              * Format: uuid
@@ -8108,6 +8119,11 @@ export interface components {
              * @description Sans carte en cours : ce que sa prochaine étape attend encore, dans l'ordre du plan.
              */
             waiting_for: components["schemas"]["Awaited"][];
+            /**
+             * Without Food Ids
+             * @description Les aliments dont la session fait sans (« On fait sans » d'un aliment pas trouvé aux courses). Le dos d'une carte sans ligne liée montre la fiche de la recette, qui les compte encore : l'écran les en retire.
+             */
+            without_food_ids: string[];
         };
         /**
          * CookingPlan
@@ -9323,7 +9339,7 @@ export interface components {
             diagnosis: components["schemas"]["DressingDiagnosis"] | null;
             /**
              * Estimated G
-             * @description Le poids cuit estimé ; nul quand aucun ingrédient n'a de poids : il faut peser le plat.
+             * @description Le poids cuit estimé ; nul quand un ingrédient dont la quantité est écrite n'a pas de poids (« 2 boîtes » sans le poids d'une boîte), ou qu'aucun n'en a : il faut peser le plat.
              */
             estimated_g: number | null;
             /**
@@ -11439,11 +11455,14 @@ export interface components {
              * @description À rendre en `replacement_food_id` avec `choice: replace`.
              */
             food_id: string;
-            /** Name */
+            /**
+             * Name
+             * @description Son nom courant, comme aux courses : « Oignon surgelé ».
+             */
             name: string;
             /**
              * Quantities
-             * @description Ce que les recettes en demanderont, en g, cl puis pièces : autant que l'aliment manquant.
+             * @description Ce que les recettes en demanderont, en g, cl puis pièces : autant que l'aliment manquant, une pièce ou un contenant entamé compté entier.
              */
             quantities: components["schemas"]["Quantity-Output"][];
         };
@@ -12278,9 +12297,9 @@ export interface components {
             ask_discarded: boolean;
             /**
              * Lost Meals
-             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis (`taken`), ou que la part n'atteint plus avant sa date (`expires_before`). Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
              */
-            lost_meals: components["schemas"]["ReleasedMeal"][];
+            lost_meals: components["schemas"]["LostAgainMeal"][];
             /** @description Le morceau d'« Aujourd'hui » à jour, au moment de la réponse. */
             patch: components["schemas"]["MealPatch"];
             /**
@@ -12378,6 +12397,33 @@ export interface components {
              * Format: uuid
              */
             recipe_id: string;
+        };
+        /**
+         * LostAgainMeal
+         * @description Un repas que la part rendue ne reprend pas : « Le samedi soir de Sam a changé entre-temps ».
+         */
+        LostAgainMeal: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Meal
+             * @enum {string}
+             */
+            meal: "lunch" | "dinner";
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /**
+             * Reason
+             * @description `taken` : le repas a pris autre chose depuis ; `expires_before` : il est encore libre, mais la part, sortie du congélateur, n'y tient plus.
+             * @enum {string}
+             */
+            reason: "taken" | "expires_before";
         };
         /** MaPart */
         MaPart: {
@@ -12539,9 +12585,9 @@ export interface components {
             entry: components["schemas"]["CancelledMealEntry"];
             /**
              * Lost Meals
-             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis (`taken`), ou que la part n'atteint plus avant sa date (`expires_before`). Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
              */
-            lost_meals: components["schemas"]["ReleasedMeal"][];
+            lost_meals: components["schemas"]["LostAgainMeal"][];
             patch: components["schemas"]["MealPatch"];
             /**
              * Restored Planned
@@ -16981,6 +17027,11 @@ export interface components {
         };
         /** Proposition */
         Proposition: {
+            /**
+             * Answer Seen At
+             * @description Quand l'auteur a lu le refus (`POST /budget/proposals/{id}/acknowledgements`) ; nulle tant qu'il ne l'a pas lu, et pour une proposition qui n'est pas refusée.
+             */
+            answer_seen_at: string | null;
             /** Answered At */
             answered_at: string | null;
             /** Author Name */
@@ -18128,6 +18179,11 @@ export interface components {
              */
             created_at: string;
             created_by: components["schemas"]["PersonneNommee"] | null;
+            /**
+             * Example Label
+             * @description Le libellé de la dernière opération que la règle reconnaît, tel que la banque l'écrit, dans son périmètre : de quoi la nommer à la personne. Nul si aucune opération gardée ne le porte.
+             */
+            example_label: string | null;
             /**
              * Id
              * Format: uuid
@@ -19519,7 +19575,7 @@ export interface components {
             charges: components["schemas"]["Charge"][];
             /**
              * Forgotten
-             * @description Les oublis fréquents sans aucune charge déjà posée dans le foyer, les annuelles d'abord.
+             * @description La carte « On oublie souvent » : les oublis fréquents qu'aucune charge du foyer ne pose ailleurs (ceux posés depuis la carte y restent), les annuelles d'abord.
              */
             forgotten: components["schemas"]["Oubli"][];
             /**
