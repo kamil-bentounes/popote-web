@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
-import { rereadCooking } from '../api/ressources/cooking'
+import { removeWaitingRecipes, rereadCooking } from '../api/ressources/cooking'
 import { foyerOptions } from '../api/ressources/foyer'
 import {
   crewOptions,
@@ -28,10 +28,11 @@ const isRunning = (job: PlanJob) => job.state === 'queued' || job.state === 'run
  * Pourquoi le plan n'est pas là ou ne part pas : un refus (d'avant le calcul, ou une recette disparue au lancement), un calcul qui n'a
  * pas abouti, l'équipage ou le menu changés entre-temps (`412`, `entrees_perimees`, un calcul remplacé par celui de l'autre téléphone,
  * un plan périmé au lancement), une personne cochée partie du foyer, un équipage refusé, une autre session déjà en cuisine, ou une
- * panne (on peut redemander).
+ * panne (on peut redemander). Ou les recettes qu'un refus a fait retirer du menu, nommées : le plan se redemande sans elles.
  */
 export type PlanOutcome =
   | { kind: 'refused'; refusal: PlanRefusal }
+  | { kind: 'removed'; titles: readonly string[] }
   | { kind: 'not_computed' | 'stale' | 'cook_left' | 'invalid' }
   | { kind: 'elsewhere'; sessionId: string }
   | { kind: 'failed'; error: Error }
@@ -64,9 +65,16 @@ interface Start {
   key: CleIdempotence
 }
 
+interface Removal {
+  recipeIds: readonly string[]
+  /** Lus avant l'envoi : retirées, les recettes ne sont plus dans la session relue. */
+  titles: readonly string[]
+}
+
 /**
  * « Préparer le plan » (§ 10.1) : poser l'équipage s'il a changé, demander le plan, relire son calcul jusqu'à la fin, puis lire le
- * plan. « C'est parti ! » (§ 10.4) : lancer la session sur le plan lu, puis la relire, lancée. Un envoi à la fois, rien à l'écran
+ * plan. « Je l'enlève » (§ 10.1) : retirer du menu les recettes d'un appareil manquant, puis relire la session sans elles. « C'est
+ * parti ! » (§ 10.4) : lancer la session sur le plan lu, puis la relire, lancée. Un envoi à la fois, rien à l'écran
  * avant la réponse. Les clés et l'identifiant du calcul sont tirés à l'appui et gardent leur valeur aux reprises : une reprise repose
  * le même équipage, retrouve le même calcul, rejoue le même lancement. `onPosed` dit que l'équipage de l'API fait foi : posé, refusé
  * pour une raison qui ne tient pas à lui, ou changé ailleurs.
@@ -129,6 +137,19 @@ export function usePlanRequests(id: string, onPosed: () => void) {
     onError,
   })
 
+  const removal = useMutation<'removed' | 'started', Error, Removal>({
+    scope: { id: `session-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ recipeIds }) => removeWaitingRecipes(queryClient, id, recipeIds),
+    onSuccess: (answer, { titles }) => {
+      sending.current = false
+      // Une recette commencée entre-temps : la session est en cuisine, sa relecture y mène.
+      return reread(answer === 'removed' ? { kind: 'removed', titles } : null)
+    },
+    onError,
+  })
+
   // L'équipage, le menu ou la session ont changé ailleurs : l'écran montre ce que l'API garde, une fois relu.
   async function reread(next: PlanOutcome | null) {
     setOutcome(next)
@@ -147,8 +168,9 @@ export function usePlanRequests(id: string, onPosed: () => void) {
     prepare: (change: CrewChange | null, version: number) =>
       send(() => preparation.mutate({ change, version, crewKey: nouvelleCle(), planKey: nouvelleCle(), jobId: crypto.randomUUID() })),
     start: (planVersion: string) => send(() => launch.mutate({ planVersion, key: nouvelleCle() })),
+    remove: (recipeIds: readonly string[], titles: readonly string[]) => send(() => removal.mutate({ recipeIds, titles })),
     preparing: preparation.isPending,
-    busy: preparation.isPending || launch.isPending,
+    busy: preparation.isPending || launch.isPending || removal.isPending,
     outcome,
   }
 }

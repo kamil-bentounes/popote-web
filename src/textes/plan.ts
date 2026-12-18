@@ -144,6 +144,8 @@ export const plan = {
   failed: { strong: 'Je n’ai pas réussi à préparer le plan.', after: ' Réessaie.' } satisfies Phrase,
   /** Proposé : le menu ou l'équipage a changé pendant la demande, ou depuis la lecture. */
   stale: 'Le menu ou les cuisiniers viennent de changer\u202f: voici ce qui est posé.',
+  /** Proposé : « Je l'enlève » a retiré du menu les recettes sans leur appareil (§ 10.1). */
+  removed: (titles: readonly string[]): Phrase => ({ strong: `${quotedList(titles)} ${titles.length === 1 ? 'n’est' : 'ne sont'} plus au menu.` }),
   /** Proposé : une personne cochée n'est plus du foyer. */
   cookLeft: 'Une personne cochée n’est plus du foyer\u202f: voici qui reste.',
   /** Proposé : un équipage que l'API refuse (un prénom blanc, une personne deux fois). */
