@@ -144,10 +144,22 @@ export const budget = {
     refuse: 'Non',
     allSortedRemaining: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` ${amount} pour finir ${month}.` }),
     allSortedShortfall: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` Il manque ${amount} pour finir ${month}.` }),
-    /** Sans banque, rien ne se range : les dépenses se disent à Popote (§ 3). Proposées. */
-    withoutBank: { strong: 'Dis-moi tes dépenses pour le foyer\u202f:', after: ' je tiens les comptes.' },
-    withoutBankRemaining: (amount: string, month: string): Phrase => ({ strong: `${amount} pour finir ${month}.`, after: ' Dis-moi tes dépenses pour le foyer.' }),
-    withoutBankShortfall: (amount: string, month: string): Phrase => ({ strong: `Il manque ${amount} pour finir ${month}.`, after: ' Dis-moi tes dépenses pour le foyer.' }),
+    /**
+     * Sans banque, rien ne se range : les dépenses se disent à Popote (§ 3). Proposées. Au repos, son champ est éteint : la bulle
+     * n'invite pas à lui parler.
+     */
+    withoutBank: (resting: boolean): Phrase =>
+      resting
+        ? { strong: 'Je me repose.', after: ' Tes dépenses pour le foyer se noteront à mon retour.' }
+        : { strong: 'Dis-moi tes dépenses pour le foyer\u202f:', after: ' je tiens les comptes.' },
+    withoutBankRemaining: (amount: string, month: string, resting: boolean): Phrase => ({
+      strong: `${amount} pour finir ${month}.`,
+      ...(resting ? {} : { after: ' Dis-moi tes dépenses pour le foyer.' }),
+    }),
+    withoutBankShortfall: (amount: string, month: string, resting: boolean): Phrase => ({
+      strong: `Il manque ${amount} pour finir ${month}.`,
+      ...(resting ? {} : { after: ' Dis-moi tes dépenses pour le foyer.' }),
+    }),
   },
 
   top: {
