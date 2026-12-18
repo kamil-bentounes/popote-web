@@ -12,7 +12,7 @@ import { Badge } from '../ui/Badge'
 import { classes } from '../ui/classes'
 import { Horloge } from '../ui/icones'
 import { gestureOf, titleIn } from './kitchenPhrases'
-import { namedOrAll } from './kitchenVoice'
+import { namedOrAll, writtenLabel } from './kitchenVoice'
 import { formatTime } from './phrases'
 
 type SessionRecipe = CookingSession['recipes'][number]
@@ -144,8 +144,8 @@ function Ingredients({ recipeId, title, servings, stepText, stepLines }: Ingredi
 }
 
 /**
- * L'aliment par son nom de tous les jours, sinon la ligne telle que la recette l'écrit, et une seule quantité : celle des parts de la
- * session. Les nombres de la recette, que la fiche montre sous l'aliment, se liraient ici d'un coup d'œil à la place des siens.
+ * L'aliment par son nom de tous les jours, sinon la ligne telle que la recette l'écrit sans ses nombres, et une seule quantité : celle
+ * des parts de la session. Les nombres de la recette, que la fiche montre sous l'aliment, se liraient ici d'un coup d'œil à la place des siens.
  */
 function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: readonly Line[] }) {
   return (
@@ -154,12 +154,19 @@ function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: rea
       {lines.map((line, index) => (
         // Les lignes d'une recette ne se réordonnent jamais : leur place les nomme.
         <li key={index} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
-          <span className="min-w-0 break-words">{line.food === null ? line.text : planTexts.timeline.capitalized(line.food.everyday_name)}</span>
+          <span className="min-w-0 break-words">{nameOnCard(line)}</span>
           {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
         </li>
       ))}
     </ul>
   )
+}
+
+function nameOnCard(line: Line) {
+  if (line.food !== null) return planTexts.timeline.capitalized(line.food.everyday_name)
+  // Sans quantité de la session à côté, la mesure de la recette (« 1 pincée de sel ») est la seule : elle reste.
+  if (line.quantity === null) return line.text
+  return planTexts.timeline.capitalized(writtenLabel(line))
 }
 
 /** La carte d'un autre sur un écran partagé : à qui elle est et son geste, ou qu'il n'a rien pour l'instant. */

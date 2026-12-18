@@ -134,6 +134,14 @@ export function namedOrAll<Line extends NamedLine>(text: string | null, lines: r
 
 const nameOf = (line: NamedLine) => singular(line.food === null ? writtenName(line) : normalized(line.food.everyday_name))
 
+/** Une ligne sans aliment reconnu comme la recette l'écrit, sans sa quantité ni son unité : « 80 g Artichauts marinés », « Artichauts marinés ». */
+export function writtenLabel({ text, unit }: { text: string; unit: string | null }) {
+  const unmeasured = text.replace(/^[\d\s.,/½¼¾⅓⅔]+/, '')
+  const measure = unit === null ? null : `${unit.toLocaleLowerCase('fr')} `
+  const named = measure !== null && unmeasured.toLocaleLowerCase('fr').startsWith(measure) ? unmeasured.slice(measure.length) : unmeasured
+  return named.replace(/^(?:de |d['’]|du |des )/i, '') || text
+}
+
 /** Le texte d'une ligne sans aliment reconnu, sans sa quantité ni son unité : « 100 g de Laguiole AOP » se nomme « laguiole aop ». */
 function writtenName({ text, unit }: NamedLine) {
   const written = normalized(text).replace(/^(?:\d+ )+/, '')

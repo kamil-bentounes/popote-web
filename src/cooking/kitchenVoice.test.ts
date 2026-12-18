@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecipeSheet } from '../api/ressources/recipes'
-import { addressesPopote, lineFor, linesNamedIn, understood } from './kitchenVoice'
+import { addressesPopote, lineFor, linesNamedIn, understood, writtenLabel } from './kitchenVoice'
 
 describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
   it.each([
@@ -144,5 +144,19 @@ describe('linesNamedIn', () => {
 
     expect(named('Coupez le laguiole AOP en fines lamelles.')).toEqual([2])
     expect(named('Arrosez d’huile de noix.')).toEqual([3])
+  })
+})
+
+describe('une ligne sans aliment reconnu, sans ses nombres', () => {
+  it('ôte la quantité, l’unité et son « de », garde la casse de la recette ; un mot qui commence comme l’unité reste', () => {
+    expect(writtenLabel({ text: '80 g Artichauts marinés', unit: 'g' })).toBe('Artichauts marinés')
+    expect(writtenLabel({ text: '1/2 L de lait ribot', unit: 'l' })).toBe('lait ribot')
+    expect(writtenLabel({ text: '2 c. à soupe d’huile de noix', unit: 'c. à soupe' })).toBe('huile de noix')
+    expect(writtenLabel({ text: '2 Gros sel', unit: 'g' })).toBe('Gros sel')
+    expect(writtenLabel({ text: '3 échalotes', unit: null })).toBe('échalotes')
+  })
+
+  it('une ligne qui n’est qu’un nombre se garde telle quelle', () => {
+    expect(writtenLabel({ text: '200', unit: 'g' })).toBe('200')
   })
 })
