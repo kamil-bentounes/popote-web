@@ -247,12 +247,13 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
     unit: 'g',
     recipe_id,
     text: '800 g d’épinards frais',
+    name: 'épinards frais',
   })
   // Les épinards des deux recettes, et une ligne que l'API n'a pas reconnue : elle ne se propose pas.
   const washing = card('c1', {
     text: 'Lave les épinards.',
     recipe_ids: [CURRY, LASAGNES],
-    ingredients: [spinach(CURRY), spinach(LASAGNES), { food: null, quantity: null, unit: null, recipe_id: CURRY, text: 'Un peu d’amour' }],
+    ingredients: [spinach(CURRY), spinach(LASAGNES), { food: null, quantity: null, unit: null, recipe_id: CURRY, text: 'Un peu d’amour', name: 'Un peu d’amour' }],
   })
   const options = (overrides: Record<string, unknown> = {}) => ({
     outcome: 'options',
@@ -297,7 +298,7 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
   })
 
   it('une carte dont les lignes ne sont pas reconnues ne propose pas « Il me manque un ingrédient »', async () => {
-    const unknown = { food: null, quantity: null, unit: null, recipe_id: CURRY, text: 'Un peu d’amour' }
+    const unknown = { food: null, quantity: null, unit: null, recipe_id: CURRY, text: 'Un peu d’amour', name: 'Un peu d’amour' }
     const { api, user } = open({ screens: { me: kitchen({ current: card('c1', { ingredients: [unknown] }) }) } })
     await gesture('Émince 3 oignons.')
     await user.click(button('Un souci'))
@@ -312,9 +313,9 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
     const ONION = 'f0000000-0000-4000-8000-000000000003'
     const RICE = 'f0000000-0000-4000-8000-000000000004'
     const curry = recipeSheet(CURRY, 'Curry', [
-      { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: ONION, name: 'Oignon, cru', everyday_name: 'oignon' } },
-      { rank: 2, text: '200 g de riz', quantity: 200, unit: 'g', state: 'recognized', food: { id: RICE, name: 'Riz blanc, cru', everyday_name: 'riz' } },
-      { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+      { rank: 1, text: '3 oignons', name: 'oignons', quantity: 3, unit: null, state: 'recognized', food: { id: ONION, name: 'Oignon, cru', everyday_name: 'oignon' } },
+      { rank: 2, text: '200 g de riz', name: 'riz', quantity: 200, unit: 'g', state: 'recognized', food: { id: RICE, name: 'Riz blanc, cru', everyday_name: 'riz' } },
+      { rank: 3, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
     ])
     const choices = (sheet: HTMLElement) => within(sheet).queryAllByRole('button', { name: /^(?!Fermer)/ }).map((each) => each.textContent)
 
@@ -362,7 +363,7 @@ describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, §
     })
 
     it('une fiche dont aucun aliment n’est reconnu le dit', async () => {
-      const salted = recipeSheet(CURRY, 'Curry', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])
+      const salted = recipeSheet(CURRY, 'Curry', [{ rank: 1, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])
       const { user } = open({ screens: { me: kitchen({ current: card('c1') }) }, sheets: [salted] })
       await gesture('Émince 3 oignons.')
       const sheet = await whichOne(user)
@@ -981,7 +982,7 @@ describe('accessibilité', () => {
     const replacement = { food_id: 'f0000000-0000-4000-8000-000000000002', name: 'Épinards surgelés', quantities: [] }
     const answer = { outcome: 'options', food_id: food.id, step_id: 'c1', recipe_ids: [LASAGNES], replacement, state: 'cooking' }
     const { user, container } = open({
-      screens: { me: kitchen({ current: card('c1', { ingredients: [{ food, quantity: null, unit: null, recipe_id: LASAGNES, text: 'Épinards' }] }) }) },
+      screens: { me: kitchen({ current: card('c1', { ingredients: [{ food, quantity: null, unit: null, recipe_id: LASAGNES, text: 'Épinards', name: 'Épinards' }] }) }) },
       onProblem: () =>
         HttpResponse.json({ ...answer, can_continue_without: false, can_drop_recipe: true, allergies_known: false, finished: null }),
     })
