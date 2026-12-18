@@ -751,6 +751,27 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     expect(sent).toEqual([])
   })
 
+  // Au toucher, « Répondre » prend le focus : sans le rendre au champ, le clavier du téléphone se ferme sur une réponse à corriger.
+  it.each<[string, DraftQuestion, string]>([
+    ['des parts', { id: 'q', kind: 'servings', choices: [2] }, 'Combien de parts\u202f?'],
+    ['une quantité', { id: 'q', kind: 'quantity', ingredient_id: 'i5', choices: [] }, 'Quelle quantité\u202f?'],
+  ])('« Autre » %s, un nombre refusé : le champ en erreur reprend le focus, à chaque refus', async (_, asked, label) => {
+    fakeApi({ ...GRATIN, questions: [asked] })
+    const sent = answers()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+    await user.click(pill('Autre'))
+    const field = within(question()).getByRole('textbox', { name: label })
+    await user.type(field, '0')
+
+    for (const attempt of [1, 2]) {
+      await user.click(pill('Répondre'))
+      await waitFor(() => expect(field, `refus ${attempt}`).toHaveFocus())
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(sent).toEqual([])
+  })
+
   it('une quantité tapée sans unité compte des pièces', async () => {
     fakeApi(
       {
