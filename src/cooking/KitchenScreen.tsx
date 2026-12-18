@@ -459,7 +459,14 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
         <>
           {/* « Fait » colle au-dessus de la barre tant que sa carte est à l'écran : une longue carte ne le pousse pas dessous. */}
           <div className="flex flex-col gap-5">
-            <KitchenCard key={card.step_id} card={card} owner={owner} recipes={recipes} gestureRef={gestureRef} />
+            <KitchenCard
+              key={card.step_id}
+              card={card}
+              owner={owner}
+              recipes={recipes}
+              withoutFoodIds={read.kitchen.without_food_ids}
+              gestureRef={gestureRef}
+            />
             <Button
               variant="jaune"
               busy={gestures.busy}

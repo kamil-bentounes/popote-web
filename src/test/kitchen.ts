@@ -41,6 +41,7 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   others: [],
   others_todo: [],
   timers: [],
+  without_food_ids: [],
   finished: null,
   forced_finish: null,
   sync_token: SYNC_TOKEN,

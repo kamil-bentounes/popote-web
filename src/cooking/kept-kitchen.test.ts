@@ -107,6 +107,15 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     expect((await keptKitchenOf('s1'))?.kitchen.undoable_dones).toEqual([])
   })
 
+  it('garde les aliments dont la session fait sans ; une cuisine gardée par une version d’avant se relit sans aucun', async () => {
+    await keepKitchen({ ...keptKitchen('s1'), kitchen: screenOf({ without_food_ids: ['a3'] }) })
+    expect((await keptKitchenOf('s1'))?.kitchen.without_food_ids).toEqual(['a3'])
+
+    const { without_food_ids: _withoutFoodIds, ...before } = screenOf()
+    await putAsBefore({ ...keptKitchen('s1'), kitchen: before })
+    expect((await keptKitchenOf('s1'))?.kitchen.without_food_ids).toEqual([])
+  })
+
   it('une cuisine gardée par une version d’avant les noms de tous les jours dit ses aliments sans les précisions de la table', async () => {
     const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'Oignon' } }
     const { everyday_name: _everydayName, ...food } = line.food

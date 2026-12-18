@@ -377,7 +377,7 @@ export interface paths {
         put?: never;
         /**
          * Annuler une avance
-         * @description La personne qui a payé, ou celle qui l'a dite (`403 reserve_au_payeur` pour toute autre), tant que le point de son mois n'est pas validé (`409 mois_valide`). Ce qu'elle retirait du virement est rendu. Rejouée : `200`, `outcome: already_done`.
+         * @description La personne qui a payé, ou celle qui l'a dite (`403 reserve_au_payeur` pour toute autre), tant que le point de son mois n'est pas validé (`409 mois_valide`). Ce qu'elle retirait du virement est rendu ; l'opération perso qui l'avait notée redevient à ranger. Rejouée : `200`, `outcome: already_done`.
          */
         post: operations["create_budget_advance_cancellation"];
         delete?: never;
@@ -8108,6 +8108,11 @@ export interface components {
              * @description Sans carte en cours : ce que sa prochaine étape attend encore, dans l'ordre du plan.
              */
             waiting_for: components["schemas"]["Awaited"][];
+            /**
+             * Without Food Ids
+             * @description Les aliments dont la session fait sans (« On fait sans » d'un aliment pas trouvé aux courses). Le dos d'une carte sans ligne liée montre la fiche de la recette, qui les compte encore : l'écran les en retire.
+             */
+            without_food_ids: string[];
         };
         /**
          * CookingPlan
@@ -19660,7 +19665,7 @@ export interface components {
             recurring: boolean;
             /**
              * State
-             * @description `partly` : prise, mais le besoin a monté depuis ; `to_buy` dit la différence.
+             * @description `partly` : prise, mais le besoin a monté depuis ; `to_buy` dit la différence. `to_resume` : gardée pour plus tard (« Je repasserai »), même prise en partie.
              * @enum {string}
              */
             state: "to_buy" | "to_resume" | "partly" | "checked" | "at_home";

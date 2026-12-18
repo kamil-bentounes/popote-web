@@ -67,10 +67,13 @@ type Food = NonNullable<CardIngredient['food']>
 type StoredIngredient = Omit<CardIngredient, 'food'> & { food: (Omit<Food, 'everyday_name'> & Partial<Pick<Food, 'everyday_name'>>) | null }
 type StoredCard<Card extends { ingredients: CardIngredient[] }> = Omit<Card, 'ingredients'> & { ingredients: StoredIngredient[] }
 
-/** Ce qu'une version d'avant a pu garder : une cuisine sans `undoable_dones`, des aliments sans leur nom de tous les jours. */
+/**
+ * Ce qu'une version d'avant a pu garder : une cuisine sans `undoable_dones` ni `without_food_ids`, des aliments sans leur nom de tous
+ * les jours.
+ */
 type StoredKitchen = Omit<KeptKitchen, 'kitchen'> & {
-  kitchen: Omit<Kitchen, 'undoable_dones' | 'current' | 'ahead'> &
-    Partial<Pick<Kitchen, 'undoable_dones'>> & { current: StoredCard<CurrentCard> | null; ahead: StoredCard<CardAhead>[] }
+  kitchen: Omit<Kitchen, 'undoable_dones' | 'without_food_ids' | 'current' | 'ahead'> &
+    Partial<Pick<Kitchen, 'undoable_dones' | 'without_food_ids'>> & { current: StoredCard<CurrentCard> | null; ahead: StoredCard<CardAhead>[] }
 }
 
 /** La cuisine gardée d'une session, la plus récente si deux comptes en avaient une (`forgetKitchens` l'empêche). */
@@ -78,7 +81,7 @@ export async function keptKitchenOf(session: string): Promise<KeptKitchen | null
   const kept = await inStore('readonly', (store) => store.index('session').getAll(session) as IDBRequest<StoredKitchen[]>)
   const latest = (kept ?? []).reduce<StoredKitchen | null>((found, each) => (found === null || each.savedOn > found.savedOn ? each : found), null)
   if (latest === null) return null
-  const { current, ahead, undoable_dones } = latest.kitchen
+  const { current, ahead, undoable_dones, without_food_ids } = latest.kitchen
   return {
     ...latest,
     kitchen: {
@@ -87,6 +90,7 @@ export async function keptKitchenOf(session: string): Promise<KeptKitchen | null
       ahead: ahead.map((card) => ({ ...card, ingredients: card.ingredients.map(everydayNamed) })),
       // Sans la liste de l'API, aucun « Fait » ne se dit annulable : la prochaine lecture la rend.
       undoable_dones: undoable_dones ?? [],
+      without_food_ids: without_food_ids ?? [],
     },
   }
 }
@@ -138,6 +142,7 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     others: kitchen.others.map(otherCook),
     others_todo: [],
     timers: kitchen.timers.map(timer),
+    without_food_ids: [...kitchen.without_food_ids],
     finished: null,
     forced_finish: null,
     undoable_dones: [...kitchen.undoable_dones],

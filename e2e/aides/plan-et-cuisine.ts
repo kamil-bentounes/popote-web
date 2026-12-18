@@ -310,6 +310,7 @@ export function kitchen(
         ends_at: new Date(endsAt).toISOString(),
         state: endsAt <= at ? 'ringing' : 'running',
       })),
+      without_food_ids: [],
       finished,
       forced_finish: null,
       undoable_dones: [...done].filter(([stepId]) => undoable(stepId)).map(([, key]) => key),
