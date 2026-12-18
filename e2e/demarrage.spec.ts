@@ -19,6 +19,14 @@ async function entreeDeLAppli(request: APIRequestContext) {
   return `**${/<script type="module"[^>]* src="([^"]+)"/.exec(page)![1]}`
 }
 
+/** Ouvre `chemin` sous le service worker de l'appli. */
+async function ouvreSousServiceWorker(page: Page, chemin: string) {
+  await page.goto(chemin)
+  await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state)
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+}
+
 /** Compte les chargements de la page (ses demandes au serveur : un rechargement fait tôt coupe le précédent avant son `load`). */
 function compteLesChargements(page: Page) {
   const chargements = { nombre: 0 }
@@ -71,14 +79,6 @@ test.describe('une nouvelle version, l’appli ouverte', () => {
   // Un service worker se joue dans Chromium seul : WebKit sous Playwright n'en garantit pas l'installation.
   test.skip(({ browserName }) => browserName !== 'chromium', 'service worker : Chromium seul')
 
-  /** Ouvre `chemin` sous le service worker de l'appli. */
-  async function ouvreSousServiceWorker(page: Page, chemin: string) {
-    await page.goto(chemin)
-    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state)
-    await page.reload()
-    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
-  }
-
   /**
    * Un déploiement : un nouveau service worker s'installe et prend la main sur la page ouverte. Playwright ne voit pas la requête par
    * laquelle Chromium vérifie `sw.js` : le même script sous une autre adresse en fait un nouveau. Ce qui déclenche la vérification (le
@@ -113,5 +113,22 @@ test.describe('une nouvelle version, l’appli ouverte', () => {
     const rechargee = page.waitForEvent('load')
     await champ.clear()
     await rechargee
+  })
+})
+
+test.describe('le précache vidé, le service worker toujours là', () => {
+  // Un service worker se joue dans Chromium seul : WebKit sous Playwright n'en garantit pas l'installation.
+  test.skip(({ browserName }) => browserName !== 'chromium', 'service worker : Chromium seul')
+
+  // Un navigateur peut vider le stockage d'un site sans désinscrire son service worker (verif-monde-budget, tour 6, sur iPhone).
+  test('un rechargement et une adresse de l’appli ouverte de zéro s’ouvrent encore', async ({ page }) => {
+    await ouvreSousServiceWorker(page, '/entrer')
+    await page.evaluate(async () => Promise.all((await caches.keys()).map((nom) => caches.delete(nom))))
+
+    await page.reload()
+    await expect(page.locator('#coque')).toBeAttached()
+    await page.goto('/recettes')
+    await expect(page.locator('#coque')).toBeAttached()
+    expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
   })
 })
