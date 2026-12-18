@@ -194,6 +194,30 @@ describe('la chose à faire', () => {
     expect(bubbleButtons()).toEqual(['Annuler le jet'])
   })
 
+  // La tuile dit encore « 1 à jeter » juste dessous : « Frigo propre. » la contredirait.
+  const OLD_CURRY: Chore = { ...OLD_CHILI, dish_id: CURRY, dish_short_name: 'curry', portion_ids: [portion(6)] }
+  const TWO_TO_DISCARD: Stage[] = [
+    { chore: OLD_CHILI, fridge: fridge({ state: 'to_discard', portions: 18, to_discard: 2 }) },
+    { chore: OLD_CURRY, fridge: fridge({ state: 'to_discard', portions: 18, to_discard: 1 }) },
+    { chore: null, fridge: fridge({}) },
+  ]
+
+  it('« Jeté » quand une autre part reste à jeter : « Merci ! » seul, le frigo n’est pas encore propre', async () => {
+    const { user } = await opens(TWO_TO_DISCARD, { reduced: true })
+    await user.click(bubbleButton('Jeté'))
+    await says('Merci !')
+    expect(fridgeTile()).toBe('Frigo : 18 parts, 1 à jeter')
+    expect(bubbleButtons()).toEqual(['Annuler le jet'])
+  })
+
+  it('« Non » à « Tu l’as mangée ? » quand une autre part reste à jeter : « Merci ! » seul', async () => {
+    const asked: Chore = { kind: 'ask_eaten', dish_id: CHILI, dish_short_name: 'chili', portion_ids: [portion(7)], meal: { day: '2026-11-11', meal: 'dinner' }, person_id: SAM_ID, slot_version: 3 }
+    const { user } = await opens([{ ...TWO_TO_DISCARD[0]!, chore: asked }, ...TWO_TO_DISCARD.slice(1)], { reduced: true })
+    await user.click(bubbleButton('Non'))
+    await says('Merci !')
+    expect(fridgeTile()).toBe('Frigo : 18 parts, 1 à jeter')
+  })
+
   const LASAGNES = { dish_id: '00000000-0000-4000-8000-0000000000a1', dish_short_name: 'lasagnes', portion_ids: [portion(5)] }
   const ASK_EATEN: Chore = { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: SAM_ID, slot_version: 3 }
   const ASK_FATE: Extract<Chore, { kind: 'ask_fate' }> = {

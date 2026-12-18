@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, expectNoHorizontalScroll, surveille, test as guarded } from './garde.ts'
 import { installClock } from './horloge.ts'
-import { capturesOf, settle } from './parcours/journey.ts'
+import { capturesOf, settle, textLines } from './parcours/journey.ts'
 import { DISHES, LEA, SAM, WeekWorld, type WeekWorldOptions } from './parcours/week-world.ts'
 
 /*
@@ -65,27 +65,6 @@ async function tooSmall(page: Page) {
       .filter(({ name, box }) => name !== 'Aller au contenu' && box.width > 0 && (box.height < 44 || box.width < 44))
       .map(({ name, box }) => `${name} ${Math.round(box.width)}×${Math.round(box.height)}`),
   )
-}
-
-/** Chaque morceau de texte d'un élément : le nombre de lignes qu'il prend à l'écran (un mot coupé en prend deux), son haut et son bas. */
-async function textLines(element: Locator) {
-  return element.evaluate((root) => {
-    const pieces: Record<string, { lines: number; top: number; bottom: number }> = {}
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      const text = node.textContent?.trim()
-      if (!text) continue
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      const rects = [...range.getClientRects()]
-      pieces[text] = {
-        lines: new Set(rects.map(({ top }) => Math.round(top))).size,
-        top: Math.min(...rects.map(({ top }) => top)),
-        bottom: Math.max(...rects.map(({ bottom }) => bottom)),
-      }
-    }
-    return pieces
-  })
 }
 
 /** Ce que chaque écran doit tenir : des cibles de 44 px, aucun défilement horizontal, aucune violation axe. */

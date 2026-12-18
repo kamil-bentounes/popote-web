@@ -307,8 +307,8 @@ interface LigneProps {
 function LigneDAppareil({ appareil, maintenant, occupe, retenu, deconnecte, refBouton }: LigneProps) {
   const present = useIsPresent()
   const reduit = useMouvementReduit()
-  const detailId = useId()
   const nom = nomDeLAppareil(appareil)
+  const detail = detailDeLAppareil(appareil, maintenant)
   const Icone = estUnTelephone(appareil.os) ? Telephone : Ordinateur
   return (
     <m.li {...variantesFermeture(reduit)} inert={!present} className={classes('flex items-center gap-3 py-2.5', !present && 'overflow-hidden')}>
@@ -317,9 +317,7 @@ function LigneDAppareil({ appareil, maintenant, occupe, retenu, deconnecte, refB
       </span>
       <div className="min-w-0 flex-auto">
         <p className="font-extrabold">{nom}</p>
-        <p id={detailId} className="text-pastille text-gris">
-          {detailDeLAppareil(appareil, maintenant)}
-        </p>
+        <p className="text-pastille text-gris">{detail}</p>
       </div>
       {appareil.current ? (
         <Badge tone="menthe">{textes.ici}</Badge>
@@ -329,8 +327,7 @@ function LigneDAppareil({ appareil, maintenant, occupe, retenu, deconnecte, refB
           variant="blanc"
           size="petit"
           className="px-3 text-effet"
-          aria-label={textes.deconnecterLAppareil(nom)}
-          aria-describedby={detailId}
+          aria-label={textes.deconnecterLAppareil(nom, detail)}
           busy={occupe}
           pause={retenu && !occupe}
           onClick={deconnecte}

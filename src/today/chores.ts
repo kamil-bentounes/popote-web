@@ -35,9 +35,12 @@ export function chorePhrase(chore: Chore, today: string, reader: Reader): Phrase
   }
 }
 
-/** La confirmation, au compte des parts que le serveur a réglées : l'autre membre a pu en régler une partie. */
-export function resolvedPhrase(chore: ResolvableChore, count: number, today: string): Phrase {
-  return chore.kind === 'discard' ? texts.chore.discarded : texts.chore.takenOut(count, whenFor(chore.for, today))
+/**
+ * La confirmation, au compte des parts que le serveur a réglées : l'autre membre a pu en régler une partie. `toDiscard` : les parts
+ * encore à jeter après ce règlement.
+ */
+export function resolvedPhrase(chore: ResolvableChore, count: number, today: string, toDiscard: number): Phrase {
+  return chore.kind === 'discard' ? texts.chore.discarded(toDiscard) : texts.chore.takenOut(count, whenFor(chore.for, today))
 }
 
 /**
@@ -55,10 +58,11 @@ export function invitationPhrase(kitchen: Today['worlds']['kitchen'], today: str
  */
 export function choreSaid(state: Today, chores: Chores, arrived: boolean, resting: boolean, reader: Reader): Phrase | null {
   const { step, chore: touched } = chores
+  const toDiscard = state.worlds.fridge.to_discard
   if (step !== null && touched !== null) {
     switch (step.name) {
       case 'sending':
-        return chores.write === 'undo' ? texts.chore.discarded : chorePhrase(touched, state.day, reader)
+        return chores.write === 'undo' ? texts.chore.discarded(toDiscard) : chorePhrase(touched, state.day, reader)
       case 'pending':
         return texts.chore.pending
       case 'checking':
@@ -70,7 +74,7 @@ export function choreSaid(state: Today, chores: Chores, arrived: boolean, restin
       case 'refused':
         return texts.chore.refused
       case 'resolved':
-        return resolvedPhrase(touched, step.count, state.day)
+        return resolvedPhrase(touched, step.count, state.day, toDiscard)
       case 'undone':
         return texts.chore.undone
       case 'too-late':

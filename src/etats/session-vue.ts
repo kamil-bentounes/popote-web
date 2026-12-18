@@ -62,6 +62,18 @@ export function ecouteLesFins(surFin: (raison: RaisonDuRetour) => void): () => v
 }
 
 /**
+ * Écoute les sessions vues ouvertes dans un autre onglet de l'appareil : son drapeau passe à « vue ». Le navigateur ne prévient que les
+ * autres onglets, et seulement quand la valeur change : une entrée, pas chaque réponse. Rend la fonction qui arrête.
+ */
+export function ecouteLesOuvertures(surOuverture: () => void): () => void {
+  const ecoute = ({ key, newValue }: StorageEvent) => {
+    if (key === SESSION_VUE && newValue === '1') surOuverture()
+  }
+  window.addEventListener('storage', ecoute)
+  return () => window.removeEventListener('storage', ecoute)
+}
+
+/**
  * La personne de la session ouverte, ou `null`. Seule une `moi` relue le dit, et seulement si une session a été vue ici : pas celle du
  * cache, qui survit un instant à « Me déconnecter ». Tout échec (`401`, panne, pas de réseau) vaut `null`, sans reprise. Une API endormie
  * fait attendre.

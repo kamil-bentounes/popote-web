@@ -113,7 +113,8 @@ réduit). Elle tient en une phrase et porte son bouton dans la bulle :
   une part à jeter.
 - Après l'appui : la bulle confirme 2,3 s (« **Merci !** Frigo propre. », « **2 parts sorties !** Prêtes pour demain
   midi. »), la tuile concernée met sa phrase à jour avec un petit rebond, puis la bulle passe à la chose suivante.
-  Exception : « Jeté » garde sa confirmation 6 secondes, avec « Annuler » (ci-dessous).
+  Exception : « Jeté » garde sa confirmation 6 secondes, avec « Annuler » (ci-dessous). Tant qu'une autre part reste
+  à jeter, « Jeté » ne dit que « **Merci !** » : la tuile Frigo dit encore « 1 à jeter » juste dessous.
 - **Après « Jeté », « Annuler » reste 6 secondes** (décision du propriétaire, 14/11/2026). Pendant ce délai, la bulle
   garde « **Merci !** Frigo propre. » et son bouton « Jeté » est remplacé par « Annuler ». Un appui remet la part dans
   son état d'avant : la bulle dit « **C'est annulé.** », la tuile Frigo reprend sa phrase d'avant et la chose revient

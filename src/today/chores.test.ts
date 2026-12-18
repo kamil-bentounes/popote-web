@@ -86,13 +86,13 @@ describe('les choses à faire de la bulle du frigo, reprises au mot près (§ 4.
 })
 
 describe('la confirmation d’une chose réglée (§ 4.2)', () => {
-  it.each<[string, ResolvableChore, number, string]>([
-    ['une part jetée', discard(1), 1, 'Merci\u202f! Frigo propre.'],
-    ['des parts sorties', takeOut(2, '2026-11-14', 'lunch'), 2, '2 parts sorties\u202f! Prêtes pour demain midi.'],
-    ['une seule', takeOut(1, '2026-11-14', 'dinner'), 1, 'Une part sortie\u202f! Prête pour demain soir.'],
-    ['le compte est celui des parts réglées, pas celui de la chose', takeOut(3, FRIDAY, 'dinner'), 2, '2 parts sorties\u202f! Prêtes pour ce soir.'],
-  ])('%s', (_case, chore, count, phrase) => {
-    expect(text(resolvedPhrase(chore, count, FRIDAY))).toBe(phrase)
+  it.each<[string, ResolvableChore, number, number, string]>([
+    ['une part jetée', discard(1), 1, 0, 'Merci\u202f! Frigo propre.'],
+    ['des parts sorties', takeOut(2, '2026-11-14', 'lunch'), 2, 0, '2 parts sorties\u202f! Prêtes pour demain midi.'],
+    ['une seule', takeOut(1, '2026-11-14', 'dinner'), 1, 0, 'Une part sortie\u202f! Prête pour demain soir.'],
+    ['le compte est celui des parts réglées, pas celui de la chose', takeOut(3, FRIDAY, 'dinner'), 2, 0, '2 parts sorties\u202f! Prêtes pour ce soir.'],
+  ])('%s', (_case, chore, count, toDiscard, phrase) => {
+    expect(text(resolvedPhrase(chore, count, FRIDAY, toDiscard))).toBe(phrase)
   })
 })
 

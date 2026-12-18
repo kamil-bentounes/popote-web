@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -258,6 +258,34 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(await within(allergies()).findByText(textes.allergies.saved)).toHaveRole('status')
     expect(envois).toEqual([{ method: 'PUT', url: '/api/v1/me/allergies', body: { allergens: ['peanut', 'milk'], consent: true }, key: expect.stringMatching(CLE) }])
     expect(allergene('Arachides')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  // Chaque étape se pose à la place de la précédente : le second clic d'une double tape (`detail` 2) tombe sur ce qui vient d'apparaître.
+  it('une double tape sur « J’accepte » ouvre la liste sans cocher l’allergène posé à sa place ; la tape suivante, si', async () => {
+    api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(within(allergies()).getByRole('button', { name: textes.allergies.tell }))
+    await user.click(within(allergies()).getByRole('button', { name: textes.allergies.consent.accept }))
+    fireEvent.click(allergene('Poisson'), { detail: 2 })
+    expect(allergene('Poisson')).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(allergene('Poisson'))
+    expect(allergene('Poisson')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('une double tape sur « Retirer » pose la question sans y répondre', async () => {
+    const { envois } = api({ moi: { ...MOI, allergies: { consented: true, allergens: ['gluten'] } } })
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdraw }))
+    fireEvent.click(within(allergies()).getByRole('button', { name: textes.allergies.withdrawYes }), { detail: 2 })
+    fireEvent.click(within(allergies()).getByRole('button', { name: textes.allergies.withdrawNo }), { detail: 2 })
+
+    expect(allergies()).toHaveTextContent(plain(textes.allergies.withdrawQuestion))
+    expect(envois).toEqual([])
   })
 
   it('un allergène touché pendant l’enregistrement : l’enregistrement suivant part quand même', async () => {
