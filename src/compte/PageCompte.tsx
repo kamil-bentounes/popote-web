@@ -9,6 +9,7 @@ import { nouvelleCle } from '../api/idempotence'
 import { useFoyer } from '../api/ressources/foyer'
 import { moiOptions, useChangementDePrenom, useMoi } from '../api/ressources/moi'
 import { forgetEveryKitchen } from '../cooking/kept-kitchen'
+import { isFirstNameTooLong } from '../entrer/first-name'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { oublieLaSession } from '../etats/session-vue'
 import { useAnnonce } from '../etats/useAnnonce'
@@ -31,9 +32,6 @@ import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { detailDeLAppareil, estUnTelephone, nomDeLAppareil, rangeLesAppareils } from './appareil'
 import { MesEmpreintes } from './MesEmpreintes'
 import { TelechargerMesDonnees } from './TelechargerMesDonnees'
-
-/** La limite du prénom dans l'API (lettres, espaces, tirets, apostrophes : elle seule juge le reste). */
-const PRENOM_MAX = 30
 
 /** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, sur quels appareils, avec quelles empreintes ; et la sortie (§ 4.10). */
 export function PageCompte() {
@@ -135,7 +133,7 @@ function Identite() {
 }
 
 /**
- * Le nouveau prénom, dans la feuille. Vide, il ne part pas (le prénom ne se retire pas) ; l'API juge le reste (`422`). Une clé
+ * Le nouveau prénom, dans la feuille. Vide (le prénom ne se retire pas) ou trop long, il ne part pas ; l'API juge le reste (`422`). Une clé
  * d'idempotence par envoi : les reprises automatiques d'un même envoi la gardent, un prénom corrigé en prend une neuve.
  */
 function FormulaireDuPrenom({ prenom, surChange }: { prenom: string; surChange: (prenom: string) => void }) {
@@ -151,7 +149,7 @@ function FormulaireDuPrenom({ prenom, surChange }: { prenom: string; surChange: 
     if (enCours.current) return
     const nouveau = String(new FormData(evenement.currentTarget).get('prenom') ?? '').trim()
     setAlerte(undefined)
-    if (nouveau === '') {
+    if (nouveau === '' || isFirstNameTooLong(nouveau)) {
       setErreur(textes.prenomRefuse)
       champ.current?.focus()
       return
@@ -174,7 +172,7 @@ function FormulaireDuPrenom({ prenom, surChange }: { prenom: string; surChange: 
 
   return (
     <form noValidate onSubmit={(evenement) => void envoie(evenement)} className="mt-4 flex flex-col gap-3">
-      <Field ref={champ} name="prenom" label={textes.tonPrenom} autoComplete="given-name" maxLength={PRENOM_MAX} defaultValue={prenom} erreur={erreur} />
+      <Field ref={champ} name="prenom" label={textes.tonPrenom} autoComplete="given-name" defaultValue={prenom} erreur={erreur} />
       {alerte && (
         <p role="alert" className="text-erreur">
           {alerte}

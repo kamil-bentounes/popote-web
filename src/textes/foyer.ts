@@ -52,6 +52,7 @@ export const foyer = {
   envoyer: 'Envoyer l’invitation',
   note: 'Je lui écris de ta part. Le lien marche 7 jours, pour cette personne seulement.',
   prenomRefuse: 'Juste un prénom, sans chiffre ni symbole.',
+  prenomTropLong: 'Un prénom de 30 caractères au plus.',
   dejaInvitee: 'Cette personne est déjà invitée.',
   tonAdresse: 'C’est ton adresse. Écris celle de la personne que tu invites.',
   quota: 'Trop d’invitations aujourd’hui. Réessaie demain.',
