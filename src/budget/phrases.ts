@@ -1,6 +1,7 @@
 import { isJointConnected, type BudgetState } from '../api/ressources/budget'
 import type { LeftoverChoice } from '../api/ressources/budget-leftover'
 import { budget as texts, type Phrase } from '../textes/budget'
+import { point } from '../textes/budget-point'
 import { budgetSettings } from '../textes/budget-settings'
 import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatMonths, formatReadAt, parisHour } from './calendar'
@@ -38,6 +39,9 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
     case 'proposal_refused':
       return budgetSettings.proposal.refused(partner, refused)
     case 'month_review':
+      // Le point validé, il ne reste que le choix du reste (§ 10) : la question revient, le point est fait.
+      if (state.review.reason === 'leftover' && state.leftover.amount !== null)
+        return { strong: point.leftover.question(formatAmount(state.leftover.amount.amount_cents)) }
       return texts.bubble.monthReview(formatMonth(bubble.month ?? state.month))
     case 'transfer_due':
       // Le virement d'un mois passé reste dû (§ 4), comme, dès le jour de préparation, celui en retard du mois qui finit : la bulle
