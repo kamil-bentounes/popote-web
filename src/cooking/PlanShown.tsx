@@ -15,7 +15,7 @@ export function Gained({ phrases }: { phrases: readonly string[] }) {
   return (
     <ul aria-label={texts.gained.label} className="flex flex-col gap-2">
       {phrases.map((phrase, rank) => (
-        <Enter key={phrase} as="li" rang={rank + 1} className="bloc px-4 py-3 text-texte">
+        <Enter key={phrase} as="li" rang={rank + 1} className="bloc px-4 py-3 text-texte break-words">
           {phrase}
         </Enter>
       ))}
