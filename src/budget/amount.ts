@@ -11,10 +11,14 @@ const FORMATS = {
 function write(cents: number, style: keyof typeof FORMATS): string {
   if (!Number.isSafeInteger(cents)) throw new RangeError(`Montant en centimes invalide : ${cents}`)
   const formats = FORMATS[style]
-  return (cents % 100 === 0 ? formats.round : formats.withCents).format(cents / 100)
+  // Intl écrit le trait d'union en français ; l'écran écrit le moins typographique, comme les opérations.
+  return (cents % 100 === 0 ? formats.round : formats.withCents)
+    .formatToParts(cents / 100)
+    .map((part) => (part.type === 'minusSign' ? '\u2212' : part.value))
+    .join('')
 }
 
-/** « 299 € », « 379,30 € ». */
+/** « 299 € », « 379,30 € », « −3 466,16 € ». */
 export const formatAmount = (cents: number): string => write(cents, 'currency')
 
 /** « 262 », « 262,40 » : le dépensé d'un poste, que suit « / 500 € ». */

@@ -66,9 +66,12 @@ export const advances = {
   },
 
   cancel: {
-    /** Le bouton d'une ligne de « Les dernières opérations » (proposée), avec ce qu'il annule pour le lecteur d'écran. */
+    /**
+     * Le bouton d'une ligne de « Les dernières opérations » (proposée), avec ce qu'il annule pour le lecteur d'écran : le montant et
+     * le jour distinguent deux avances du même poste.
+     */
     open: 'Annuler',
-    openFor: (label: string) => `Annuler\u202f: ${label}`,
+    openFor: (label: string, amount: string, day: string) => `Annuler\u202f: ${label}, ${amount}, ${day}`,
     question: { strong: 'L’annuler\u202f?', after: ' Le poste et ton prochain virement reviennent comme avant.' } satisfies Phrase,
     yes: 'Oui, l’annuler',
     no: 'Non, la garder',

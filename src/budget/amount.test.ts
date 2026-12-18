@@ -20,9 +20,10 @@ describe('formatAmount', () => {
     expect(formatAmount(123_456_78)).toBe(`123${NNBSP}456,78${NBSP}€`)
   })
 
-  it('écrit zéro et un montant négatif', () => {
+  it('écrit zéro, et un montant négatif avec le moins typographique comme les opérations', () => {
     expect(formatAmount(0)).toBe(`0${NBSP}€`)
-    expect(formatAmount(-4_200)).toBe(`-42${NBSP}€`)
+    expect(formatAmount(-4_200)).toBe(`\u221242${NBSP}€`)
+    expect(formatAmount(-346_616)).toBe(`\u22123${NNBSP}466,16${NBSP}€`)
   })
 
   it('refuse un montant qui n’est pas un nombre entier de centimes', () => {
@@ -35,6 +36,7 @@ describe('formatNumber', () => {
   it('écrit le nombre sans symbole, avec la même règle des centimes', () => {
     expect(formatNumber(26_200)).toBe('262')
     expect(formatNumber(26_240)).toBe('262,40')
+    expect(formatNumber(-1_050)).toBe('\u221210,50')
   })
 })
 
