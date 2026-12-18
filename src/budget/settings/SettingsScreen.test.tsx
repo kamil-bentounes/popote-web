@@ -342,6 +342,12 @@ describe('La dernière réponse', () => {
     expect(plain(note().textContent)).toBe('Léa a dit non pour le partage « Moitié-moitié ».')
   })
 
+  it('un refus d’un partage « Autre » : les parts de chacun, la mienne d’abord, pas le nom de la règle déjà en place', async () => {
+    const changes = [{ type: 'share_rule' as const, before: { rule: 'custom', custom_bps: 6_000 }, after: { rule: 'custom', custom_bps: 6_500 } }]
+    await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes, new_transfers: [] }) } })
+    expect(plain(note().textContent)).toBe('Léa a dit non pour le partage toi 65 %, Léa 35 %.')
+  })
+
   const netflix = chargeJson(charge({ label: 'Netflix', amount: euros(1_349) }))
   it.each<[string, ProposedChange, string]>([
     [

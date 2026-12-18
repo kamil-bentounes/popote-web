@@ -9,7 +9,7 @@ import { Block } from '../../ui/Block'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
 import { formatMonth } from '../calendar'
-import { catchUpSentence, refusedChange } from '../proposalChanges'
+import { catchUpSentence, firstSeatOf, refusedChange } from '../proposalChanges'
 import { StrongPhrase } from '../StrongPhrase'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -37,7 +37,7 @@ export function ProposalNote({ setup, current, partner, onWithdrawn }: { setup: 
     return (
       <Note>
         <p>
-          <StrongPhrase phrase={texts.proposal.refused(partner, refusedChange(last))} />
+          <StrongPhrase phrase={texts.proposal.refused(partner, refusedChange(last, partner, firstSeatOf(setup)))} />
         </p>
       </Note>
     )
