@@ -44,7 +44,16 @@ export const receipt = {
   },
   save: 'Enregistrer',
   saved: 'Enregistré',
-  savedSaid: { strong: 'C’est noté.', after: ' Ces prix serviront aux prochaines listes.' } satisfies Phrase,
+  /** Proposé : l'estimation d'une liste ne lit que le prix d'un aliment reconnu ; la bulle ne promet que ce que les listes apprennent. */
+  savedSaid: (learned: 'all' | 'some' | 'none'): Phrase => ({
+    strong: 'C’est noté.',
+    after:
+      learned === 'all'
+        ? ' Ces prix serviront aux prochaines listes.'
+        : learned === 'some'
+          ? ' Les prix des articles reconnus serviront aux prochaines listes.'
+          : undefined,
+  }),
   photo: {
     unreadable: 'Je n’arrive pas à ouvrir cette image. Choisis une photo du ticket.',
     tooHeavy: 'Cette photo est trop lourde, même réduite. Reprends-la, ou choisis-en une autre.',

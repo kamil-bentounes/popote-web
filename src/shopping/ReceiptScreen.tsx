@@ -68,6 +68,13 @@ function checkMention(draft: ReceiptDraft): string {
   return draft.total_cents === null ? texts.noTotal : texts.totalOff
 }
 
+/** Ce que l'enregistrement apprend aux listes : le prix payé d'un aliment reconnu. Une remise n'a pas d'aliment, et n'en enseigne aucun. */
+function learned(draft: ReceiptDraft): 'all' | 'some' | 'none' {
+  const paid = draft.lines.filter((line) => line.price_cents !== null && line.price_cents > 0)
+  const known = paid.filter((line) => line.food_id !== null).length
+  return known === 0 ? 'none' : known === paid.length ? 'all' : 'some'
+}
+
 const sent = ({ label, quantity, unit, price_cents }: ReceiptDraftLine): ReceiptLine => ({ label, quantity, unit, price_cents })
 
 /** Le nom de la ligne de la liste que Popote rapproche de la ligne du ticket. */
@@ -253,7 +260,7 @@ export function ReceiptScreen() {
           ? stage.phrase
           : draft !== undefined
             ? saved
-              ? texts.savedSaid
+              ? texts.savedSaid(learned(draft))
               : texts.recap(draft.lines.filter(recognized).length, draft.lines.filter((line) => line.needs_check).length)
             : texts.take
   const pot: EtatMarmite =

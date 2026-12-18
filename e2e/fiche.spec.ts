@@ -12,9 +12,10 @@ const INVENTEE = '00000000-0000-4000-8000-000000000002'
 const BROUILLON_ID = '00000000-0000-4000-8000-0000000000d1'
 
 const valeur = (value: number, low = value, high = value) => ({ value, low, high })
-const ligne = (rank: number, text: string, quantity: number | null, unit: string | null, food: string | null, state = 'recognized') => ({
+const ligne = (rank: number, text: string, name: string, quantity: number | null, unit: string | null, food: string | null, state = 'recognized') => ({
   rank,
   text,
+  name,
   quantity,
   unit,
   state,
@@ -46,13 +47,13 @@ const BASQUAISE = {
   preference: { kind: null, version: 0 },
   times: { for_you: 15, in_all: 70 },
   ingredients: [
-    ligne(1, '800 g de cuisses de poulet', 800, 'g', 'poulet, cuisse, crue'),
-    ligne(2, '3 poivrons rouges', 3, null, 'poivron rouge, cru'),
-    ligne(3, '2 oignons', 2, null, 'oignon, cru'),
-    ligne(4, '400 g de tomates concassées', 400, 'g', 'tomate, concassée, en conserve'),
-    ligne(5, '2 gousses d’ail', 2, null, 'ail, cru'),
-    ligne(6, '1 pincée de piment d’Espelette', null, null, null, 'seasoning'),
-    ligne(7, 'un trait d’huile d’olive', null, null, 'huile d’olive', 'no_quantity'),
+    ligne(1, '800 g de cuisses de poulet', 'cuisses de poulet', 800, 'g', 'poulet, cuisse, crue'),
+    ligne(2, '3 poivrons rouges', 'poivrons rouges', 3, null, 'poivron rouge, cru'),
+    ligne(3, '2 oignons', 'oignons', 2, null, 'oignon, cru'),
+    ligne(4, '400 g de tomates concassées', 'tomates concassées', 400, 'g', 'tomate, concassée, en conserve'),
+    ligne(5, '2 gousses d’ail', 'ail', 2, null, 'ail, cru'),
+    ligne(6, '1 pincée de piment d’Espelette', 'piment d’Espelette', null, null, null, 'seasoning'),
+    ligne(7, 'un trait d’huile d’olive', 'huile d’olive', null, null, 'huile d’olive', 'no_quantity'),
   ],
   steps: [
     etape(1, 'Coupe les poivrons en lanières et émince les oignons.', 'hands', 10),

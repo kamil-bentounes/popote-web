@@ -155,6 +155,36 @@ Par rapport à l'origine (58,3 avant le choix des essais liés) : de 58,3 à 22,
 varie d'un runner à l'autre (12,3 min en médiane, 14,6 min ici) : sur un seul run, l'écart se mêle au bruit. Ce qui reste d'une PR
 ordinaire est le banc sous Chromium au format téléphone (14 minutes-jobs), que la décision garde.
 
+## Le dépôt en privé
+
+Tant que le dépôt est public, rien de ce qui suit ne joue. En privé, le compte gratuit n'a plus que 2 000 minutes par mois pour les deux
+dépôts ensemble, chaque job arrondi à la minute. Chaque workflow se décide donc à l'exécution par `github.event.repository.private`, présent
+dans la charge de chaque événement, `schedule` et `workflow_dispatch` compris (`scripts/private-mode.test.mjs` évalue les conditions pour
+chaque événement, dans les deux visibilités, et joue les scripts des étapes).
+
+| En privé | Ce qui joue | Coût estimé |
+|---|---|---|
+| Brouillon | `secrets` ; `front` est sauté sous le nom `front (au passage en prêt)` | 1 minute-job |
+| Demande prête | `front`, `secrets`, `contrat-amont`, `resultat` : le banc est sauté, `resultat` n'admet que son saut | 10 minutes-jobs |
+| `main` | tout, puis `deploie-essai`, comme en public | 65 minutes-jobs |
+| La nuit, CodeQL | rien | 0 |
+| Crons | `contrat-quotidien.yml` (inchangé), `bout-en-bout.yml` le lundi seulement (et plus sur `main`) | 50 minutes par mois |
+
+- **Le banc ne joue plus que sur `main`** : c'est le job le plus cher (quatre parts, WebKit compris). Un rouge s'y corrige en avant.
+- **`popote-api` privée ne se lit plus sans jeton** : le secret de dépôt `POPOTE_API_READ_TOKEN` (un jeton à grain fin, lecture seule du contenu
+  de `popote-api`, rien d'autre) sert à `sync-contrat --verifie`, à `contrat-amont.sh` et au checkout de `bout-en-bout.yml`. Avec lui, tout
+  passe par l'API de GitHub ; en public, il reste vide et rien ne change. En local, `POPOTE_API_READ_TOKEN=… npm run contrat:sync -- main`.
+- **La relecture avant la prod** : l'environnement `prod` et son relecteur obligatoire n'existent pas dans un dépôt privé gratuit. En privé,
+  `deploie-prod.yml` demande à la place les 7 premiers caractères du commit de `main` à déployer, et refuse tout lanceur qui n'est pas le
+  propriétaire du dépôt (`docs/exploitation-front.md`, « La mise en prod »).
+- **Les environnements n'ont plus ni secrets ni variables** : chaque valeur vient du dépôt. `CLOUDFLARE_ACCOUNT_ID` se recopie tel quel ;
+  le jeton Cloudflare prend un préfixe, `ESSAI_CLOUDFLARE_API_TOKEN` et `PROD_CLOUDFLARE_API_TOKEN`, et l'adresse de la prod devient la
+  variable `PROD_API_ORIGIN`. Ne jamais créer au niveau du dépôt `CLOUDFLARE_API_TOKEN` ni `API_ORIGIN` sans préfixe : un oubli de préfixe
+  enverrait la prod avec la valeur de l'essai.
+- **Les artefacts se gardent un jour** au lieu de sept : le quota d'un dépôt privé gratuit est de 500 Mo.
+- **Risque accepté en privé** : le jeton de prod devient lisible par tout workflow de toute branche du dépôt, et la protection de `main`
+  disparaît (`fusionne-prive.py`, hors dépôt, porte la liste des contrôles requis : `front`, `secrets`, `resultat`).
+
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
 - **Cache de `node_modules`** : 825 Mo à restaurer contre 12 s de `npm ci` sur le cache npm de `setup-node` : rien à gagner.

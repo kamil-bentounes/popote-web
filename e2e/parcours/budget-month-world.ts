@@ -507,6 +507,7 @@ export class MonthWorld {
             target: { ...chosen, kind: chosen.kind },
             created_at: `${this.today}T09:00:00Z`,
             created_by: { first_name: me.firstName, is_me: true },
+            example_label: null,
           }
         : null
     return { status: 200, json: { operation: this.operationFor(me, operation), retained_rule } satisfies Answer<'/api/v1/budget/operations/{id}', 'patch'> }

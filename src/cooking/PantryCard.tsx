@@ -131,10 +131,11 @@ function parseRemaining(item: PantryItem, typed: string): number | null {
 
 function unitOf(item: PantryItem) {
   if (item.volume) return texts.inCentilitres
-  return item.measure === 'mass' ? texts.inGrams : texts.inPieces
+  if (item.measure === 'mass') return texts.inGrams
+  return item.unit === null ? texts.inPieces : texts.inUnits(item.unit)
 }
 
 function quantity(item: PantryItem, value: number) {
   if (item.volume) return formatQuantity(value / MILLILITRES_PER_CENTILITRE, 'cl')
-  return formatQuantity(value, item.measure === 'mass' ? 'g' : null)
+  return formatQuantity(value, item.measure === 'mass' ? 'g' : item.unit)
 }

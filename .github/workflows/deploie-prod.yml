@@ -2,6 +2,12 @@ name: Déploiement de la prod
 # À la main seulement, jamais sur un envoi : la mise en prod est un geste du propriétaire (docs/exploitation-front.md, « La mise en prod »).
 on:
   workflow_dispatch:
+    inputs:
+      confirmation:
+        # Remplace la relecture de l'environnement `prod`, qui n'existe pas dans un dépôt privé gratuit.
+        description: "Dépôt privé seulement : les 7 premiers caractères du commit de main à déployer"
+        type: string
+        required: false
 permissions: {}
 # Un déploiement en cours n'est jamais annulé : le suivant attend son tour.
 concurrency:
@@ -15,6 +21,23 @@ jobs:
     permissions:
       checks: read
     steps:
+      # En privé gratuit, l'environnement `prod` n'a plus de relecteur obligatoire : le propriétaire seul lance, et retape le début du
+      # commit qu'il a relu. Si main a bougé entre sa relecture et son lancement, le commit n'est plus le même : refus.
+      - name: La relecture du propriétaire (dépôt privé)
+        if: ${{ github.event.repository.private }}
+        env:
+          LANCEUR: ${{ github.triggering_actor }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$LANCEUR" != "$PROPRIETAIRE" ]; then
+            echo "::error::en dépôt privé, seul le propriétaire du dépôt lance la mise en prod ($LANCEUR ne l'est pas)"
+            exit 1
+          fi
+          if [ "$CONFIRMATION" != "${GITHUB_SHA:0:7}" ]; then
+            echo "::error::la confirmation n'est pas le début du commit de main à déployer : main a pu bouger depuis la relecture ; relire, puis relancer"
+            exit 1
+          fi
       - name: Le commit est sur main et sa CI est verte
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -49,7 +72,7 @@ jobs:
       # L'adresse directe du conteneur de prod n'est pas dans `wrangler.jsonc` : c'est la variable `API_ORIGIN` de l'environnement.
       - name: L'adresse de l'API de prod est posée
         env:
-          API_ORIGIN: ${{ vars.API_ORIGIN }}
+          API_ORIGIN: ${{ github.event.repository.private && vars.PROD_API_ORIGIN || vars.API_ORIGIN }}
         run: |
           if ! [[ "$API_ORIGIN" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
             echo "::error::la variable API_ORIGIN de l'environnement prod doit être l'origine https du conteneur de prod, sans chemin"
@@ -71,8 +94,9 @@ jobs:
       - name: Déployer le Worker
         run: npx wrangler deploy --env prod --var "API_ORIGIN:$API_ORIGIN"
         env:
-          API_ORIGIN: ${{ vars.API_ORIGIN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          API_ORIGIN: ${{ github.event.repository.private && vars.PROD_API_ORIGIN || vars.API_ORIGIN }}
+          # En privé gratuit, l'environnement n'a plus ni secrets ni variables : ceux du dépôt, préfixés (docs/ci.md, « Le dépôt en privé »).
+          CLOUDFLARE_API_TOKEN: ${{ github.event.repository.private && secrets.PROD_CLOUDFLARE_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # Plus d'essais que pour l'essai : au premier déploiement, Cloudflare crée l'entrée DNS de l'apex et son certificat.
       - name: Fumée après déploiement

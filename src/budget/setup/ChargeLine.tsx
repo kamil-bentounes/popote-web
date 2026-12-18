@@ -131,6 +131,7 @@ export function ChargeLine({
       period,
       ...(dueMonth === null ? {} : { due_month: dueMonth }),
       nature: charge?.nature ?? (opened.kind === 'new' ? opened.pastille.nature : 'fixed'),
+      from_forgotten: false,
     })
     let write: DraftWrite
     if (charge === undefined) write = { kind: 'charge', charge: said(), key: nouvelleCle() }

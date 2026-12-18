@@ -3,11 +3,13 @@ name: Bout en bout
 # tant qu'il n'a pas fait ses preuves ; il dit si le front et l'API s'entendent encore, il ne bloque rien. Jamais sur une
 # demande de fusion (le job occupe un runner une dizaine de minutes, parmi les 20 partagés avec popote-api ; le banc de
 # `ci.yml` couvre déjà le front) : chaque envoi sur main et chaque matin rejouent tout, un écart venu de l'API compris.
+# En dépôt privé (minutes comptées), seulement le lundi et à la main (docs/ci.md, « Le dépôt en privé »).
 on:
   push:
     branches: [main]
   schedule:
     - cron: "41 5 * * *"
+    - cron: "41 5 * * 1"
   workflow_dispatch:
     inputs:
       push_reel:
@@ -21,6 +23,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   bout-en-bout:
+    # Le lundi, les deux horaires partent : en public le quotidien suffit, en privé l'hebdomadaire seul joue.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.repository.private && github.event.schedule == '41 5 * * 1') || (!github.event.repository.private && github.event.schedule != '41 5 * * 1') }}
     runs-on: ubuntu-24.04
     # La pile Supabase démarre en 2 à 3 min sur un runner ; les essais en durent moins de deux.
     timeout-minutes: 20
@@ -35,6 +39,8 @@ jobs:
           repository: kamil-bentounes/popote-api
           path: popote-api
           persist-credentials: false
+          # popote-api privée ne se lit qu'avec le jeton de lecture du dépôt.
+          token: ${{ github.event.repository.private && secrets.POPOTE_API_READ_TOKEN || github.token }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -71,4 +77,4 @@ jobs:
           path: |
             playwright-report-bout-en-bout/
             test-results-bout-en-bout/
-          retention-days: 7
+          retention-days: ${{ github.event.repository.private && 1 || 7 }} # le quota d'artefacts d'un dépôt privé est de 500 Mo
