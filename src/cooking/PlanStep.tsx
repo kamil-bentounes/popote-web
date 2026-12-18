@@ -76,6 +76,7 @@ export function PlanStep() {
   const reducedMotion = useMouvementReduit()
   const top = useRef<HTMLDivElement>(null)
   const applianceList = useRef<HTMLUListElement>(null)
+  const prepareButton = useRef<HTMLButtonElement>(null)
   const countdown = useCountdown(() => {
     if (current?.plan) requests.start(current.version)
   })
@@ -121,7 +122,10 @@ export function PlanStep() {
   const bringAnswer = useEffectEvent(() => top.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' }))
   const answered = requests.busy ? null : outcome
   useEffect(() => {
-    if (answered !== null) bringAnswer()
+    if (answered === null) return
+    bringAnswer()
+    // « Je l'enlève » part avec le refus : le focus va à « Préparer le plan », qui redemande le plan sans la recette.
+    if (answered.kind === 'removed') prepareButton.current?.focus()
   }, [answered])
   const shownPlan = computed?.plan && outcome === null && !requests.preparing ? { version: computed.version, timeline: computed.plan } : null
   const said = requests.preparing ? (
@@ -144,12 +148,24 @@ export function PlanStep() {
         <div ref={top} className={LEFT_TOP}>
           {wide && <MenuAside recipes={session.recipes} />}
           <div className="flex min-h-30 items-center gap-2">
-            <Pot etat={requests.preparing ? 'reflexion' : outcome === null && !noPlan ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
+            <Pot
+              etat={requests.preparing ? 'reflexion' : (outcome === null || outcome.kind === 'removed') && !noPlan ? 'repos' : 'inquiet'}
+              className="size-24 shrink-0"
+            />
             <Bubble announce className="min-w-0 flex-auto text-texte">
               {said}
             </Bubble>
           </div>
-          {!requests.busy && outcome?.kind === 'refused' && <RefusalActions id={id} refusal={outcome.refusal} titleOf={titleOf} turnOn={turnOn} />}
+          {!requests.busy && outcome?.kind === 'refused' && (
+            <RefusalActions
+              id={id}
+              refusal={outcome.refusal}
+              titleOf={titleOf}
+              turnOn={turnOn}
+              remove={(recipeIds) => requests.remove(recipeIds, recipeIds.map(titleOf))}
+              menuSize={session.recipes.length}
+            />
+          )}
           {!requests.busy && outcome?.kind === 'elsewhere' && (
             <p>
               <Link to="/cuisiner/session/$id" params={{ id: outcome.sessionId }} className="lien">
@@ -193,7 +209,7 @@ export function PlanStep() {
               {texts.start}
             </Button>
           ) : (
-            <Button busy={requests.busy} disabled={shown.cooks.length === 0} onClick={() => prepare(shown)}>
+            <Button ref={prepareButton} busy={requests.busy} disabled={shown.cooks.length === 0} onClick={() => prepare(shown)}>
               {texts.prepare}
             </Button>
           )}
@@ -228,6 +244,8 @@ function Said({ outcome, titleOf }: { outcome: PlanOutcome; titleOf: (recipeId: 
   switch (outcome.kind) {
     case 'refused':
       return <StrongPhrase phrase={refusalPhrase(outcome.refusal, titleOf)} />
+    case 'removed':
+      return <StrongPhrase phrase={texts.removed(outcome.titles)} />
     case 'not_computed':
       return <StrongPhrase phrase={texts.failed} />
     case 'stale':
@@ -273,10 +291,13 @@ interface RefusalActionsProps {
   refusal: PlanRefusal
   titleOf: (recipeId: string) => string
   turnOn: (code: string) => void
+  remove: (recipeIds: readonly string[]) => void
+  /** Le nombre de recettes au menu : un refus qui les prend toutes ne les retire pas, le menu se change à son étape. */
+  menuSize: number
 }
 
-/** Ce qu'on fait d'un refus : rallumer l'appareil, retoucher le menu, ou corriger la recette. */
-function RefusalActions({ id, refusal, titleOf, turnOn }: RefusalActionsProps) {
+/** Ce qu'on fait d'un refus : rallumer l'appareil, retirer ses recettes ou retoucher le menu, ou corriger la recette. */
+function RefusalActions({ id, refusal, titleOf, turnOn, remove, menuSize }: RefusalActionsProps) {
   const words = texts.refusal
   const toMenu = (label: string) => (
     <Link to="/cuisiner/session/$id/menu" params={{ id }} className="lien">
@@ -298,7 +319,13 @@ function RefusalActions({ id, refusal, titleOf, turnOn }: RefusalActionsProps) {
           <Button size="petit" variant="jaune" onClick={() => turnOn(refusal.appliance)}>
             {words.turnOn(refusal.appliance)}
           </Button>
-          {toMenu(words.removeThem(refusal.recipeIds.length))}
+          {refusal.recipeIds.length < menuSize ? (
+            <Button size="petit" variant="blanc" onClick={() => remove(refusal.recipeIds)}>
+              {words.removeThem(refusal.recipeIds.length)}
+            </Button>
+          ) : (
+            toMenu(words.seeMenu)
+          )}
         </div>
       )
     case 'appareil_trop_petit':

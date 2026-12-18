@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { rereadCooking } from '../api/ressources/cooking'
 import { forceFinish, stopPreviewOptions, stopSession, type Stop } from '../api/ressources/cooking-end'
@@ -28,9 +28,11 @@ interface EndSheetProps {
 
 /**
  * La fin avant la dernière étape (spec du monde Cuisiner, § 11.6) : pour chaque recette pas finie, « il est cuit ? », une à la fois.
- * « Terminer quand même » nomme d'abord les étapes qui restent. Pour l'arrêt, une recette commencée et pas cuite montre ensuite ce
- * qu'elle a pris au placard (§ 12.4). La cuisine qui a bougé entre-temps fait tout redemander ; l'arrêt fait, l'écran relu mène au
- * rangement des recettes cuites, ou à l'entrée de Cuisiner sans aucune.
+ * Une question répondue reste là, sa réponse marquée et changeable jusqu'à l'envoi : la suivante s'ajoute dessous, hors du doigt qui
+ * vient de toucher (un double toucher ne répond pas à une question pas lue). « Terminer quand même » nomme d'abord les étapes qui
+ * restent. Pour l'arrêt, une recette commencée et pas cuite montre ensuite ce qu'elle a pris au placard (§ 12.4). La cuisine qui a
+ * bougé entre-temps fait tout redemander ; l'arrêt fait, l'écran relu mène au rangement des recettes cuites, ou à l'entrée de
+ * Cuisiner sans aucune.
  */
 export function EndSheet({ id, ending, open, onClose, titleOf }: EndSheetProps) {
   useBackCloses('end', open, onClose)
@@ -68,6 +70,7 @@ function EndQuestions({ id, ending, title, titleOf, outdated, onOutdated }: EndQ
   const [answers, setAnswers] = useState<Readonly<Record<string, boolean>>>({})
   const [corrections, setCorrections] = useState<ReadonlyMap<string, number>>(new Map())
   const [touch, setTouch] = useState(true)
+  const questionIds = useId()
   // La clé d'un envoi qui n'est pas parti resservira au même envoi : l'API ne l'écrit qu'une fois.
   const sent = useRef<{ body: string; key: CleIdempotence } | null>(null)
   const questionRef = useRef<HTMLParagraphElement>(null)
@@ -81,6 +84,7 @@ function EndQuestions({ id, ending, title, titleOf, outdated, onOutdated }: EndQ
     .filter(({ recipe_id, started }) => started && answers[recipe_id] === false)
     .map(({ recipe_id }) => recipe_id)
   const answered = asked !== undefined && next === undefined
+  const shown = asked === undefined ? [] : next === undefined ? asked : asked.slice(0, asked.indexOf(next) + 1)
   const pantry = useQuery({ ...stopPreviewOptions(id, notCooked), enabled: answered && notCooked.length > 0 })
   const ready = answered && (notCooked.length === 0 || pantry.data !== undefined)
 
@@ -135,21 +139,25 @@ function EndQuestions({ id, ending, title, titleOf, outdated, onOutdated }: EndQ
       )}
       {(preview.isPending && stopping) || pantry.isFetching ? <p>{texts.reading}</p> : null}
       {preview.isError || pantry.isError ? <p>{texts.readFailed}</p> : null}
-      {next !== undefined && (
-        <>
-          <p ref={questionRef} tabIndex={-1}>
-            <StrongPhrase phrase={texts.cooked(titleOf(next))} />
+      {shown.map((recipeId) => (
+        <fieldset key={recipeId} aria-labelledby={`${questionIds}-${recipeId}`} className="flex min-w-0 flex-col gap-2.5">
+          <p id={`${questionIds}-${recipeId}`} ref={recipeId === next ? questionRef : undefined} tabIndex={-1}>
+            <StrongPhrase phrase={texts.cooked(titleOf(recipeId))} />
           </p>
           <div className="flex gap-2.5">
-            <Button variant="blanc" onClick={() => setAnswers({ ...answers, [next]: true })}>
-              {texts.yes}
-            </Button>
-            <Button variant="blanc" onClick={() => setAnswers({ ...answers, [next]: false })}>
-              {texts.no}
-            </Button>
+            {[true, false].map((cooked) => (
+              <Button
+                key={String(cooked)}
+                variant="blanc"
+                aria-pressed={answers[recipeId] === cooked}
+                onClick={() => setAnswers((previous) => ({ ...previous, [recipeId]: cooked }))}
+              >
+                {cooked ? texts.yes : texts.no}
+              </Button>
+            ))}
           </div>
-        </>
-      )}
+        </fieldset>
+      ))}
       {ready && (
         <>
           {pantry.data !== undefined && (

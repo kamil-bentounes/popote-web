@@ -80,8 +80,7 @@ async function fromMore(user: ReturnType<typeof open>['user'], name: string) {
 /** Répondre « Oui » ou « Non » à chaque question de la feuille, dans l'ordre. */
 async function answer(user: ReturnType<typeof open>['user'], sheet: HTMLElement, answers: [string, 'Oui' | 'Non'][]) {
   for (const [question, said] of answers) {
-    await within(sheet).findByText(phrase(question))
-    await user.click(within(sheet).getByRole('button', { name: said }))
+    await user.click(within(await within(sheet).findByRole('group', { name: (name) => plain(name) === question })).getByRole('button', { name: said }))
   }
 }
 
@@ -299,6 +298,31 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     // Un arrêt ne fête rien : « C'est cuit ! » est la dernière étape faite. On dresse.
     await waitFor(() => expect(bubbleText()).toBe('On dresse ! 4 barquettes.'))
     expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
+  })
+
+  // Vérification finale du 18/12 : un double toucher sur « Non » répondait aussi à la question suivante, sans retour possible.
+  it('un double toucher ne répond qu’à la question lue, et chaque réponse se change jusqu’à l’arrêt', async () => {
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) }, stopPreview: () => questions })
+    await gesture('Émince 3 oignons.')
+
+    await fromMore(user, 'Arrêter la session')
+    const sheet = await screen.findByRole('dialog', { name: 'Arrêter la session' })
+    const lasagnes = await within(sheet).findByRole('group', { name: (name) => plain(name) === '« Lasagnes » : c’est cuit ?' })
+    await user.dblClick(within(lasagnes).getByRole('button', { name: 'Non' }))
+
+    const curry = await within(sheet).findByRole('group', { name: (name) => plain(name) === '« Curry » : c’est cuit ?' })
+    const pressed = (group: HTMLElement) => within(group).getAllByRole('button').map((button) => button.getAttribute('aria-pressed'))
+    expect(pressed(lasagnes)).toEqual(['false', 'true'])
+    expect(pressed(curry)).toEqual(['false', 'false'])
+    expect(within(sheet).queryByRole('button', { name: 'Arrêter la session' })).not.toBeInTheDocument()
+
+    await answer(user, sheet, [
+      ['« Curry » : c’est cuit ?', 'Non'],
+      ['« Lasagnes » : c’est cuit ?', 'Oui'],
+    ])
+    expect(pressed(lasagnes)).toEqual(['true', 'false'])
+    await user.click(within(sheet).getByRole('button', { name: 'Arrêter la session' }))
+    await waitFor(() => expect(api.stops.map(({ body }) => body.cooked)).toEqual([{ [LASAGNES]: true, [CURRY]: false }]))
   })
 
   it('sans aucune recette cuite, la session est arrêtée : retour à l’entrée de Cuisiner', async () => {
