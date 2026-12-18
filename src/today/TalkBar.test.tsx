@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -24,6 +24,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   vi.unstubAllGlobals()
+  onlineManager.setOnline(true)
 })
 afterAll(() => server.close())
 
@@ -47,6 +48,12 @@ function renderBar() {
   )
 }
 
+/** La barre une fois la limite lue : avant, son micro attend, éteint. */
+async function renderReadyBar() {
+  renderBar()
+  await waitFor(() => expect(microphone()).toBeEnabled())
+}
+
 const bar = () => screen.getByRole('button', { name: texts.talkBar.prompt })
 const microphone = () => screen.getByRole('button', { name: texts.talkBar.microphone })
 const column = () => screen.getByRole('region', { name: texts.popote.column.name })
@@ -56,7 +63,7 @@ const content = () => screen.getByRole('button', { name: 'Dernier élément de l
 describe('TalkBar', () => {
   it('a deux boutons distincts, la barre puis le micro, dans cet ordre au clavier', async () => {
     const user = userEvent.setup()
-    renderBar()
+    await renderReadyBar()
     await user.tab()
     await user.tab()
     expect(bar()).toHaveFocus()
@@ -76,7 +83,7 @@ describe('TalkBar', () => {
 
   it('le micro ouvre au clavier le mode vocal, que sa croix referme en rendant le focus au micro', async () => {
     const user = userEvent.setup()
-    renderBar()
+    await renderReadyBar()
     microphone().focus()
     await user.keyboard('{Enter}')
     await screen.findByRole('dialog', { name: texts.voice.name })
@@ -92,6 +99,27 @@ describe('TalkBar', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('le micro attend la limite sur un réseau lent : éteint tant qu’elle n’est pas lue, il s’allume quand Popote est disponible', async () => {
+    let answer = () => {}
+    const read = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get(`${API}/assistant/limite`, async () => {
+        await read
+        return HttpResponse.json(AVAILABLE)
+      }),
+    )
+    renderBar()
+    expect(microphone()).toBeDisabled()
+    answer()
+    await waitFor(() => expect(microphone()).toBeEnabled())
+  })
+
+  it('hors ligne, la limite qui attend le réseau n’éteint pas le micro', () => {
+    onlineManager.setOnline(false)
+    renderBar()
+    expect(microphone()).toBeEnabled()
+  })
+
   it('Popote qui se met au repos, vue par le mode vocal : le micro s’éteint, et le focus revient à la barre', async () => {
     let reads = 0
     server.use(
@@ -101,8 +129,7 @@ describe('TalkBar', () => {
       }),
     )
     const user = userEvent.setup()
-    renderBar()
-    await waitFor(() => expect(reads).toBe(1))
+    await renderReadyBar()
     await user.click(microphone())
     const voice = await screen.findByRole('dialog', { name: texts.voice.name })
     await within(voice).findByText(texts.popote.resting.title)
@@ -161,7 +188,7 @@ describe('sur PC (plan, H8 ; spec § 9)', () => {
   it('le micro de la colonne ouvre le mode vocal ; sa croix le referme en rendant le focus à ce micro', async () => {
     stubWidth(1440)
     const user = userEvent.setup()
-    renderBar()
+    await renderReadyBar()
     await user.click(microphone())
     await screen.findByRole('dialog', { name: texts.voice.name })
     await user.click(screen.getByRole('button', { name: texts.voice.close }))
@@ -190,9 +217,9 @@ describe('sur PC (plan, H8 ; spec § 9)', () => {
       expect(field()).toHaveFocus()
     })
 
-    it('d’un micro, il passe à l’autre', () => {
+    it('d’un micro, il passe à l’autre', async () => {
       const resize = stubWidth(390)
-      renderBar()
+      await renderReadyBar()
       microphone().focus()
       act(() => resize(1440))
       expect(within(column()).getByRole('button', { name: texts.talkBar.microphone })).toHaveFocus()
@@ -217,7 +244,7 @@ describe('sur PC (plan, H8 ; spec § 9)', () => {
     it('le mode vocal ouvert reste le même, et garde le focus', async () => {
       const user = userEvent.setup()
       const resize = stubWidth(390)
-      renderBar()
+      await renderReadyBar()
       await user.click(microphone())
       const voice = await screen.findByRole('dialog', { name: texts.voice.name })
       const focused = document.activeElement

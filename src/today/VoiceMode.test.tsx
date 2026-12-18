@@ -233,6 +233,7 @@ async function openVoice() {
   const user = userEvent.setup()
   const rendu = mountHome({ reduced: true })
   const opener = await screen.findByRole('button', { name: texts.talkBar.microphone })
+  await waitFor(() => expect(opener).toBeEnabled())
   await user.click(opener)
   const dialog = await screen.findByRole('dialog', { name: texts.voice.name })
   return { user, dialog, opener, ...rendu }

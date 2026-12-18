@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
+import { assistantLimitOptions } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { Pot } from '../ui/Pot'
 import { useWideScreen } from '../ui/useWideScreen'
@@ -7,7 +9,6 @@ import { MicrophoneButton } from './MicrophoneButton'
 import type { TalkBarHandle } from './open-popote'
 import { PopoteColumn } from './PopoteColumn'
 import { PopoteSheet } from './PopoteSheet'
-import { usePopoteResting } from './usePopoteView'
 import { VoiceMode } from './VoiceMode'
 
 /** Ce qui avait le focus chez Popote quand la largeur a passé le seuil. */
@@ -41,8 +42,10 @@ export function TalkBar({
   prompt?: () => void
 }) {
   const column = useWideScreen() && !alwaysBar
-  // Lue par la barre elle-même : rien d'autre ne la lit après un chargement, et le micro s'allumerait pour Popote au repos.
-  const resting = usePopoteResting()
+  // Lue par la barre elle-même : rien d'autre ne la lit après un chargement, et le micro s'allumerait pour Popote au repos. Il
+  // attend aussi qu'elle soit lue, sans quoi le mode vocal s'ouvrirait avant le repos ; hors ligne, la lecture en pause ne l'éteint pas.
+  const limit = useQuery(assistantLimitOptions)
+  const resting = limit.data?.mode === 'rest'
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [columnSeen, setColumnSeen] = useState(column)
@@ -76,7 +79,7 @@ export function TalkBar({
     else if (place === 'conversation') (column ? field : bar).current?.focus()
   }, [column])
 
-  const shownMicrophone = microphone === undefined ? <MicrophoneButton ref={microphoneButton} disabled={resting} onClick={() => setVoiceOpen(true)} /> : microphone
+  const shownMicrophone = microphone === undefined ? <MicrophoneButton ref={microphoneButton} disabled={resting || limit.isLoading} onClick={() => setVoiceOpen(true)} /> : microphone
   return (
     <>
       {column ? (

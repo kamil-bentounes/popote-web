@@ -54,6 +54,8 @@ test('le mode vocal occupe la colonne ; Échap le ferme et rend le focus au micr
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/budget/poser')
   const microphone = popoteColumn(page).getByRole('button', { name: 'Parler', exact: true })
+  // Le micro attend, éteint, que la limite de Popote soit lue.
+  await expect(microphone).toBeEnabled()
   await microphone.focus()
   await page.keyboard.press('Enter')
   const voice = page.getByRole('dialog', { name: 'Mode vocal' })

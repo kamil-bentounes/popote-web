@@ -63,6 +63,8 @@ test('sur un téléphone, au clavier, la barre et le micro viennent après le co
   await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
   const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })
   const microphone = page.getByRole('button', { name: 'Parler', exact: true })
+  // Le micro attend, éteint, que la limite de Popote soit lue : la tabulation le sauterait.
+  await expect(microphone).toBeEnabled()
   await bar.focus()
   await page.keyboard.press('Shift+Tab')
   const inContent = await bar.locator('..').evaluate((block) => document.getElementById('contenu')!.contains(document.activeElement) && !block.contains(document.activeElement))
