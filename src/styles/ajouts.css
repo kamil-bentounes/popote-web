@@ -31,7 +31,8 @@
   .curseur-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .curseur-nom { display: block; font-size: var(--text-titre-s); }
   .curseur-tete small { display: block; font-size: var(--text-note); color: var(--color-gris); }
-  .curseur-valeur { display: flex; align-items: center; gap: 6px; font-size: var(--text-titre-s); white-space: nowrap; }
+  /* L'écart dépasse l'anneau de focus du champ (11 px, plus bas) : l'unité reste lisible quand on écrit. */
+  .curseur-valeur { display: flex; align-items: center; gap: 14px; font-size: var(--text-titre-s); white-space: nowrap; }
   /* Le chiffre est le champ, posé sur un fond lilas pour dire qu'il s'écrit ; 22 px, au-dessus des 16 px qui feraient zoomer iOS. */
   .curseur-valeur input { width: calc(5ch + 16px); min-height: var(--cible); padding: 0 8px; border: 0; border-radius: var(--radius-champ); background: var(--color-lilas-pale); color: var(--color-encre);
     font-family: var(--font-titre); font-weight: 600; font-size: var(--text-titre-s); text-align: right; }

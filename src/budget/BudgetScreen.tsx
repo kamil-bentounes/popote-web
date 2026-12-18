@@ -6,6 +6,7 @@ import { foyerOptions } from '../api/ressources/foyer'
 import { useMoi } from '../api/ressources/moi'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { operations } from '../textes/budget-operations'
+import { usePopoteResting } from '../today/usePopoteView'
 import { Avatar } from '../ui/Avatar'
 import { Block } from '../ui/Block'
 import { Enter } from '../ui/Enter'
@@ -64,9 +65,10 @@ export function BudgetScreen() {
   const proposal = usePendingProposal(state, stateRereading)
   const refused = useRefusedChange(state)
   const wide = useWideScreen()
+  const resting = usePopoteResting()
   if (toPose && !stateRereading) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
-  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined, refused) : null
+  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined, refused, resting) : null
   const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
   const first = state?.pending_for_me.advances_to_confirm[0]
   const toConfirm = first?.id === answered?.id ? undefined : first

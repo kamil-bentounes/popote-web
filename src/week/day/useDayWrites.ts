@@ -129,7 +129,7 @@ export function useDayWrites({
         // `due_on` est le jour où la part passe « à jeter » : elle se mange jusqu'à la veille, comme le dit le Frigo.
         const lastDay = shiftDay(portion.due_on, -1)
         const out = portion.taken_out ? { offset: offsetFrom(today, lastDay), weekday: formatWeekdayIn(today, lastDay) } : null
-        settle(texts.day.restored(write.line.label, lost === undefined ? null : { moment: momentIn(today, lost.day, lost.meal), reason: lost.reason }, out))
+        settle(texts.day.restored(write.line.label, lost === undefined ? null : { moment: momentIn(today, lost.day, lost.meal), expired: lost.reason === 'expires_before' }, out))
       }
       await reread(daysKey, fridgeKey, ...(portion === null ? [] : [dishKey(portion.dish_id)]))
     } else if (write.kind === 'removeNothing') {

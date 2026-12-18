@@ -99,3 +99,11 @@ test('le champ prend une valeur tapée, ramenée au pas ; hors bornes, il dit le
   await expect(champ).toHaveValue('1\u202f950')
   await expect(page.locator(ESSAI_CURSEUR).getByRole('alert')).toHaveCount(0)
 })
+
+test('l’anneau du champ (11 px) ne mange pas son unité', async ({ page }) => {
+  await ouvreLeBanc(page)
+  const { champ } = await curseurDEnergie(page)
+  await champ.focus()
+  const ecart = await champ.evaluate((entree) => entree.nextElementSibling!.getBoundingClientRect().left - entree.getBoundingClientRect().right)
+  expect(ecart).toBeGreaterThanOrEqual(11)
+})

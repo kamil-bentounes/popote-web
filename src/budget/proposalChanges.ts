@@ -1,6 +1,6 @@
 import type { LeftoverRule } from '../api/ressources/budget-leftover'
 import type { Proposal, ProposedChange } from '../api/ressources/budget-proposals'
-import type { Charge, ShareRule } from '../api/ressources/budget-setup'
+import type { Charge, Setup, ShareRule } from '../api/ressources/budget-setup'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { point } from '../textes/budget-point'
 import { budgetSettings } from '../textes/budget-settings'
@@ -149,19 +149,23 @@ function comparedCosts(before: Cost, after: Cost): string {
   return texts.bubble.change.costs(formatCost(after, withPeriod), formatCost(before, withPeriod))
 }
 
+/** La première place du foyer, dont « Autre » donne la part (`custom_bps`) ; nulle tant que la mise en place n'est pas lue. */
+export const firstSeatOf = (setup: Setup | undefined) => setup?.places.toSorted((first, second) => first.slot - second.slot)[0]?.id ?? null
+
 /**
  * Ce que disait ma proposition refusée, quand c'est un seul changement (§ 12.1) : mon revenu (« ton revenu à 2 800 € »), la règle de
- * partage (« le partage « Moitié-moitié » »), une charge (« la charge « Électricité » à 65 € ») ou « Verser plus » (« les 240 € de
- * plus de février »). Son lecteur en est l'auteur : un revenu proposé ne peut être que le sien.
+ * partage (« le partage « Moitié-moitié » », ou pour « Autre » les parts de chacun, « le partage toi 65 %, Léa 35 % »), une charge
+ * (« la charge « Électricité » à 65 € ») ou « Verser plus » (« les 240 € de plus de février »). Son lecteur en est l'auteur : un revenu
+ * proposé ne peut être que le sien, et `partner` est celui qui a dit non. `firstSeat` nulle, « Autre » se dit par son nom.
  */
-export function refusedChange(proposal: Proposal): string | null {
+export function refusedChange(proposal: Proposal, partner: string, firstSeat: string | null): string | null {
   const said = budgetSettings.proposal
   const [change, ...others] = proposal.changes
   if (change === undefined || others.length > 0) return null
   switch (change.type) {
     case 'share_rule': {
-      const rule = change.after?.rule
-      return isShareRule(rule) ? said.shareRule(budgetSetup.share.rules[rule]) : null
+      const share = shareSaid(change.after, partner, firstSeat === null ? null : firstSeat === proposal.author_seat_id)
+      return share === null ? null : said.shareRule(share)
     }
     case 'income':
       return change.seat_id === proposal.author_seat_id && typeof change.after_cents === 'number' ? said.myIncome(formatAmount(change.after_cents)) : null
