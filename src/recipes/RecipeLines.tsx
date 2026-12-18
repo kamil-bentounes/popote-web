@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { RecipeSheet } from '../api/ressources/recipes'
 import { recipeSheet as texts } from '../textes/recipes'
 import { classes } from '../ui/classes'
-import { formatDuration, formatQuantity } from './format'
+import { formatDuration, formatLineQuantity } from './format'
 
 const ROW = 'flex items-start gap-3 border-b-2 border-filet py-2.5 last:border-b-0'
 const NATURE = { hands: 'pastille--menthe', watch: '', alone: 'pastille--lilas' } as const
@@ -50,7 +50,7 @@ export function Ingredients({ sheet, busy }: { sheet: RecipeSheet; busy: boolean
               {line.food !== null && <span className="text-note break-words texte-doux">{line.text}</span>}
             </span>
             <span className="flex shrink-0 flex-col items-end gap-1">
-              {line.quantity !== null && <strong className="titre">{formatQuantity(line.quantity, line.unit)}</strong>}
+              {line.quantity !== null && <strong className="titre">{formatLineQuantity(line.quantity, line.unit)}</strong>}
               {line.state !== 'recognized' && <span className="pastille pastille--rose">{texts.lineState[line.state]}</span>}
             </span>
           </li>

@@ -8,7 +8,7 @@ import { preferencesOptions, useHandsFreeOfOtherTabs, useHandsFreeWrite } from '
 import { recipeSheetOptions } from '../api/ressources/recipes'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { useEnLigne } from '../etats/reseau'
-import { formatDuration, formatQuantity } from '../recipes/format'
+import { formatDuration, formatLineQuantity } from '../recipes/format'
 import { hasDeviceVoice, sayWithDeviceVoice } from '../settings/popote/deviceVoice'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
@@ -140,7 +140,7 @@ export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, ti
         const line = lineFor(food, sheet.ingredients)
         if (line === undefined) continue
         if (line.quantity === null) return texts.voice.noQuantity(line.food?.everyday_name ?? line.text)
-        return texts.voice.quantity(formatQuantity(line.quantity, line.unit), sheet.servings)
+        return texts.voice.quantity(formatLineQuantity(line.quantity, line.unit), sheet.servings)
       }
     } catch {
       return { strong: texts.ingredientsFailed }

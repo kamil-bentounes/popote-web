@@ -1,4 +1,12 @@
-import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  useQuery,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { lit, litVide } from '../appel'
 import { client } from '../client'
 import { ErreurApi } from '../erreurs'
@@ -151,6 +159,19 @@ export const rereadSheet = (queryClient: QueryClient, id: string) => queryClient
 export const rereadSheets = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: SHEETS })
 export const forgetSheet = (queryClient: QueryClient, id: string) => queryClient.removeQueries({ queryKey: sheetKey(id) })
 export const rereadRecipes = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: ['recettes', 'liste'] })
+
+// Sous la clé de la liste : les pages d'une recherche, ou « Mes recettes » d'un bloc.
+type ListedRecipes = InfiniteData<{ items: RecipeItem[] }> | { items: RecipeItem[] }
+
+/** Le titre d'une recette déjà lue dans une liste (une recherche, « Mes recettes ») : la fiche pas encore lue a au moins son nom. */
+export function listedRecipeTitle(queryClient: QueryClient, id: string): string | null {
+  for (const [, listed] of queryClient.getQueriesData<ListedRecipes>({ queryKey: ['recettes', 'liste'] })) {
+    const items = listed === undefined ? [] : 'pages' in listed ? listed.pages.flatMap((page) => page.items) : listed.items
+    const item = items.find((recipe) => recipe.id === id)
+    if (item !== undefined) return item.title
+  }
+  return null
+}
 
 /** Le `412` d'un goût : un autre l'a changé depuis la lecture de la fiche, et l'API rend celui qui est posé. */
 export class StalePreference extends Error {

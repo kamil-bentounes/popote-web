@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -201,6 +201,30 @@ describe('La liste des recettes (/recettes)', () => {
     expect(filter('On aime')).toHaveAttribute('aria-pressed', 'false')
     expect(filter('Mes recettes')).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByRole('button', { name: 'Tout effacer' })).not.toBeInTheDocument()
+  })
+
+  it('au clavier, « Tout effacer » rend le focus au premier filtre : le bouton disparaît sous lui', async () => {
+    fakeApi()
+    const { user, routeur } = await opens()
+    await user.click(filter('On aime'))
+    screen.getByRole('button', { name: 'Tout effacer' }).focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(routeur.state.location.search).toEqual({}))
+    expect(filter('Rapide')).toHaveFocus()
+  })
+
+  it('hors ligne, une recherche dit qu’elle attend le réseau au lieu de montrer la liste d’avant, puis part à son retour', async () => {
+    const reads = fakeApi()
+    const { user } = await opens()
+    act(() => onlineManager.setOnline(false))
+    await user.type(screen.getByRole('searchbox', { name: 'Cherche une recette, un ingrédient' }), 'poulet')
+
+    expect(await screen.findByText('Je lirai les recettes quand le réseau revient.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Les recettes' })).not.toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(reads.at(-1)).toEqual({ q: 'poulet', filters: [], cursor: null }))
+    await waitFor(() => expect(tiles()).toHaveLength(10))
+    expect(screen.queryByText('Je lirai les recettes quand le réseau revient.')).not.toBeInTheDocument()
   })
 
   it('la recherche part une fois la frappe finie, telle que tapée (sans accent), et ramène à la première page', async () => {

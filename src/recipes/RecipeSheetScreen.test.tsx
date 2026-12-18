@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -345,7 +345,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     const { reads } = fakeApi()
     const { user, routeur } = await opens()
     await user.click(button('Une part de plus'))
-    await waitFor(() => expect(within(ingredients()[0]!).getByText('1 000 g')).toBeInTheDocument())
+    await waitFor(() => expect(within(ingredients()[0]!).getByText('1 kg')).toBeInTheDocument())
     expect(reads).toEqual([null, '5'])
     expect(routeur.state.location.search).toEqual({ servings: 5 })
     expect(read(summary()[2]!)).toBe('pour 5 parts')
@@ -360,7 +360,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
   it('les parts ouvertes par l’adresse sont lues à l’API ; une adresse hors de 1 à 20 est ignorée', async () => {
     const first = fakeApi()
     const { unmount } = await opens(`/recettes/${ID}?servings=6`)
-    expect(within(ingredients()[0]!).getByText('1 200 g')).toBeInTheDocument()
+    expect(within(ingredients()[0]!).getByText('1,2 kg')).toBeInTheDocument()
     expect(first.reads).toEqual(['6'])
     unmount()
 
@@ -957,5 +957,20 @@ describe('De la liste à la fiche', () => {
     await user.click(screen.getByRole('link', { name: 'Retour' }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
     expect(routeur.state.location.search).toEqual({ filters: ['quick'] })
+  })
+
+  it('hors ligne, une fiche pas encore lue porte le titre de sa vignette et dit qu’elle attend le réseau, puis se lit', async () => {
+    serveur.use(http.get(`${API}/recipes`, () => HttpResponse.json({ items: [ITEM], next_cursor: null })))
+    const { user } = mount('/recettes')
+    const tile = await screen.findByRole('link', { name: 'Cuisses de poulet à la basquaise' })
+    act(() => onlineManager.setOnline(false))
+    await user.click(tile)
+
+    expect(await screen.findByText('Je la lirai quand le réseau revient.')).toBeInTheDocument()
+    expect(heading()).toHaveTextContent('Cuisses de poulet à la basquaise')
+    fakeApi()
+    act(() => onlineManager.setOnline(true))
+    expect(await screen.findByRole('list', { name: 'Ingrédients' })).toBeInTheDocument()
+    expect(screen.queryByText('Je la lirai quand le réseau revient.')).not.toBeInTheDocument()
   })
 })

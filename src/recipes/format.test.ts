@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAmount, formatDuration, formatKcal, formatQuantity } from './format'
+import { formatAmount, formatDuration, formatKcal, formatLineQuantity, formatQuantity } from './format'
 
 // Les unités suivent une espace insécable (spec du monde Cuisiner, § 19) : elle s'écrit ici en clair.
 const nbsp = (text: string) => text.replaceAll(' ', '\u00a0')
@@ -104,6 +104,28 @@ describe('formatQuantity', () => {
     [1.999, 'cl', '2\u00a0cl'],
   ])('l\'unité s\'accorde au nombre écrit : %s %s', (quantity, unit, written) => {
     expect(formatQuantity(quantity, unit)).toBe(written)
+  })
+})
+
+describe('formatLineQuantity', () => {
+  // Une recette portée à 20 parts écrivait « 1 000 g » de tomates et « 100 cl » de vin (verif-monde-recettes, tour 10).
+  it.each([
+    [1000, 'g', '1 kg'],
+    [1333.33, 'g', '1,33 kg'],
+    [999.6, 'g', '1 kg'],
+    [2500, 'ml', '2,5 l'],
+    [100, 'cl', '1 l'],
+    [150, 'cl', '1,5 l'],
+    [12, 'dl', '1,2 l'],
+    // Sous le kilo ou le litre, l'unité de la recette reste.
+    [999, 'g', '999 g'],
+    [75, 'cl', '75 cl'],
+    [800, 'ml', '800 ml'],
+    [2, 'kg', '2 kg'],
+    [3, 'pincée', '3 pincées'],
+    [4, null, '4'],
+  ])('%s %s : « %s »', (quantity, unit, written) => {
+    expect(formatLineQuantity(quantity, unit)).toBe(nbsp(written))
   })
 })
 

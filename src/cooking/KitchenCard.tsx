@@ -4,7 +4,7 @@ import type { CookingSession } from '../api/ressources/cooking'
 import type { CardAhead, CardIngredient, CurrentCard, OtherCard } from '../api/ressources/cooking-kitchen'
 import { recipeSheetOptions } from '../api/ressources/recipes'
 import { StrongPhrase } from '../budget/StrongPhrase'
-import { formatDuration, formatQuantity } from '../recipes/format'
+import { formatDuration, formatLineQuantity } from '../recipes/format'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
 import { plan as planTexts } from '../textes/plan'
@@ -155,7 +155,7 @@ function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: rea
         // Les lignes d'une recette ne se réordonnent jamais : leur place les nomme.
         <li key={index} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
           <span className="min-w-0 break-words">{nameOnCard(line)}</span>
-          {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
+          {line.quantity !== null && <strong className="titre shrink-0">{formatLineQuantity(line.quantity, line.unit)}</strong>}
         </li>
       ))}
     </ul>

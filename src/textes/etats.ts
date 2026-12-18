@@ -3,6 +3,7 @@
 // `message` ou d'une pile : l'écran choisit d'après le `type` du problème, puis la classe de statut (`erreurs.ts`).
 export const etats = {
   chargement: 'Un instant…',
+  chargementHorsLigne: 'J’ouvrirai la page quand le réseau revient.',
   erreurTitre: 'Quelque chose s’est mal passé',
   aide: 'Réessaie dans un instant.',
   moduleIndisponible: 'Popote n’a pas pu charger cette page. Vérifie ta connexion.',
