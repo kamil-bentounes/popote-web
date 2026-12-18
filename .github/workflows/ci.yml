@@ -19,8 +19,8 @@ jobs:
     # Les contrôles courts dans un seul job, à chaque envoi (brouillon compris) : chaque job paie son installation et attend sa place
     # parmi les 20 du compte, partagées avec `popote-api` (docs/ci.md). Les contrôles du contrat y sont ; Lighthouse s'y ajoute sur la CI complète.
     runs-on: ubuntu-24.04
-    # 2 min 20 s en médiane, Lighthouse compris 4 min au plus (docs/ci.md).
-    timeout-minutes: 10
+    # Suite complète (train, main) : 9 min 30 au 18/12/2026, dont `npm test` 7 à 8 min ; le délai garde de la marge (docs/ci.md).
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
