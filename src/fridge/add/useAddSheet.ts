@@ -99,7 +99,8 @@ export function useAddSheet(arrival: Arrival) {
   const [seenCount, setSeenCount] = useState(0)
   const [truncated, setTruncated] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [showErrors, setShowErrors] = useState(false)
+  // Les lignes du ticket au dernier « Ranger » refusé : seules elles montrent leurs erreurs, une ligne ajoutée ensuite naît vierge.
+  const [judged, setJudged] = useState<ReadonlySet<string>>(new Set())
   const [invalidAttempts, setInvalidAttempts] = useState(0)
   const [said, setSaid] = useState<Phrase | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -191,7 +192,7 @@ export function useAddSheet(arrival: Arrival) {
     setWritten(recalled)
     setTruncated(false)
     setEditing(true)
-    setShowErrors(false)
+    setJudged(new Set())
     setSaid(null)
     setStep('ticket')
   }
@@ -200,7 +201,7 @@ export function useAddSheet(arrival: Arrival) {
     const toStore = lines.filter((line) => line.checked)
     if (toStore.some((line) => Object.keys(lineErrors(line)).length > 0)) {
       setEditing(true)
-      setShowErrors(true)
+      setJudged(new Set(lines.map((line) => line.id)))
       setInvalidAttempts((count) => count + 1)
       return
     }
@@ -218,14 +219,13 @@ export function useAddSheet(arrival: Arrival) {
     seenCount,
     truncated,
     editing,
-    showErrors,
     /** Les « Ranger » refusés pour une ligne à corriger : chacun mène le focus à son premier champ en erreur. */
     invalidAttempts,
     said,
     offers,
     reading: reading.isPending,
-    /** Ce qui empêche de ranger une ligne, au jour de l'API. */
-    lineErrors,
+    /** Ce qui empêche de ranger une ligne, au jour de l'API, une fois qu'un « Ranger » l'a refusée. */
+    shownErrors: (line: TicketLine) => (judged.has(line.id) ? lineErrors(line) : {}),
     /** Popote n'a rien reconnu, ne sait pas encore lire une phrase, se repose, ou ne répond pas. */
     readFailure:
       reading.data?.understood === false || reading.data?.items.length === 0

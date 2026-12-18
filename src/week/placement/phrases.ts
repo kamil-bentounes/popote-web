@@ -96,9 +96,13 @@ function lastingFree({ left_free, wont_last }: PlacementProposal): FreePortions[
   })
 }
 
-/** Le plat qu'il faudra sortir le premier : « Je te dirai quand sortir les parts de curry. » */
-export const firstToTakeOut = (proposal: PlacementProposal): string | null =>
-  inEatingOrder(proposal).find((assignment) => assignment.portion_state === 'freezer')?.dish.short_name ?? null
+/** Le plat qu'il faudra sortir le premier, et combien de ses parts congelées sont posées : « Je te dirai quand sortir les parts de curry. » */
+export function firstToTakeOut(proposal: PlacementProposal): { dish: string; count: number } | null {
+  const frozen = inEatingOrder(proposal).filter((assignment) => assignment.portion_state === 'freezer')
+  const first = frozen[0]
+  if (first === undefined) return null
+  return { dish: first.dish.short_name, count: frozen.filter((assignment) => assignment.dish.dish_id === first.dish.dish_id).length }
+}
 
 /** Ce que dit la bulle pendant le placement ; `null` hors du placement : la bulle de la semaine reprend. */
 export function placementPhrase(step: PlacementStep, week: Week): Phrase | null {

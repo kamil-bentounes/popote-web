@@ -674,6 +674,38 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
     expect(cards()).toHaveLength(3)
   })
 
+  it('Popote au repos : la barre ouvre « Je me repose » au lieu de la feuille de la phrase, et son micro est éteint', async () => {
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST], readings: READINGS })
+    server.use(
+      http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/assistant/limite`, () =>
+        HttpResponse.json({
+          available: false,
+          mode: 'rest',
+          cause: 'day',
+          back_at: null,
+          remaining_day_pct: 0,
+          remaining_month_pct: 90,
+          day_back_at: null,
+          month_back_at: null,
+          warn_below_pct: 20,
+        }),
+      ),
+    )
+    const { user } = mount(PROPOSED)
+
+    await waitFor(() => expect(cards()).toHaveLength(3))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Parler' })).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Maintenir pour parler' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Parle-moi, ou écris' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Je me repose' })).toBeVisible()
+    expect(screen.queryByRole('dialog', { name: 'Que veux-tu changer\u202f?' })).toBeNull()
+    expect(proposalsSent(api)).toHaveLength(1)
+  })
+
   it('une phrase vide ne part pas ; sans reconnaissance sur l’appareil, la barre n’a pas de micro', async () => {
     const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
     fakeMenuProposals(server, api, { ranking: [FIRST] })

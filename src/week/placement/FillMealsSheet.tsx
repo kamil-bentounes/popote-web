@@ -13,7 +13,7 @@ const UNANSWERED: FillMeals = { lunch: false, dinner: true }
 
 /**
  * « Je remplis quels repas ? » (§ 5.1), posée une fois, au premier « Oui, place-les » : « Les soirs » cochée d'office, « Les midis » à
- * côté. Sans aucun repas coché, il n'y a rien à remplir : « C'est ça » ne se touche pas.
+ * côté. Sans aucun repas coché, il n'y aurait rien à placer : « C'est ça » ne se touche pas, et la feuille dit pourquoi.
  */
 export function FillMealsSheet({
   open,
@@ -33,12 +33,15 @@ export function FillMealsSheet({
 }) {
   return (
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={texts.placement.fillMeals.title}>
-      <FillMealsForm initial={UNANSWERED} busy={busy} failed={failed} onChoose={onChoose} />
+      <FillMealsForm initial={UNANSWERED} busy={busy} failed={failed} noneAllowed={false} onChoose={onChoose} />
     </Sheet>
   )
 }
 
-/** « Les repas à remplir », dans « … » : le choix noté, relu à l'ouverture, à changer. Rien n'est proposé ensuite. */
+/**
+ * « Les repas à remplir », dans « … » : le choix noté, relu à l'ouverture, à changer. Rien n'est proposé ensuite. Comme dans Réglages
+ * › La cuisine, aucun repas est un choix : Popote ne remplit alors rien pour moi.
+ */
 export function FillMealsSettingSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title={texts.placement.fillMeals.title}>
@@ -67,14 +70,29 @@ function FillMealsSetting({ onSaved }: { onSaved: () => void }) {
       initial={noted.data.fill_meals ?? UNANSWERED}
       busy={save.isPending}
       failed={save.isError}
+      noneAllowed
       onChoose={(fillMeals) => save.mutate({ fillMeals, cle: nouvelleCle() }, { onSuccess: onSaved })}
     />
   )
 }
 
-function FillMealsForm({ initial, busy, failed, onChoose }: { initial: FillMeals; busy: boolean; failed: boolean; onChoose: (fillMeals: FillMeals) => void }) {
+function FillMealsForm({
+  initial,
+  busy,
+  failed,
+  noneAllowed,
+  onChoose,
+}: {
+  initial: FillMeals
+  busy: boolean
+  failed: boolean
+  noneAllowed: boolean
+  onChoose: (fillMeals: FillMeals) => void
+}) {
   const [dinner, setDinner] = useState(initial.dinner)
   const [lunch, setLunch] = useState(initial.lunch)
+  const none = !lunch && !dinner
+  const noneSaid = noneAllowed ? texts.placement.fillMeals.none : texts.placement.fillMeals.pickOne
   const choices = [
     { name: texts.placement.fillMeals.dinners, checked: dinner, change: setDinner },
     { name: texts.placement.fillMeals.lunches, checked: lunch, change: setLunch },
@@ -94,8 +112,8 @@ function FillMealsForm({ initial, busy, failed, onChoose }: { initial: FillMeals
         </label>
       ))}
       <p className="text-note">{texts.placement.fillMeals.remember}</p>
-      <output className="text-note">{failed ? texts.write.refused : ''}</output>
-      <Button type="submit" busy={busy} disabled={!lunch && !dinner}>
+      <output className="text-note">{failed ? texts.write.refused : none ? noneSaid : ''}</output>
+      <Button type="submit" busy={busy} disabled={none && !noneAllowed}>
         {texts.placement.fillMeals.confirm}
       </Button>
     </form>

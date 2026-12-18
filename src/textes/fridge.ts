@@ -173,6 +173,8 @@ export const fridge = {
     ateWhen: 'Tu l’as mangée quand\u202f?',
     ateEarlier: 'Il y a plus longtemps',
     allNoted: 'Tous tes repas de la semaine sont notés.',
+    /** Proposé : des repas restent pas notés, mais tous d'avant le plat ; une part mangée à un repas déjà noté se dit sur ce repas. */
+    noneSince: 'Aucun repas pas noté depuis que ce plat est là. Mangée à un repas déjà noté\u202f? Change ce repas dans Semaine.',
     /** Proposé : le repas où noter les parts (celui d'« Aujourd'hui », ou les repas pas notés) n'a pas pu se lire. */
     unreadMeals: 'Je n’ai pas pu lire tes repas.',
     keep: (count: number) => `Non, je ${isOne(count) ? 'la' : 'les'} ressortirai`,
@@ -324,10 +326,13 @@ export const fridge = {
       parts: 'De 1 à 50 parts.',
       quantity: 'De 0,1 à 100 000.',
       unitWithoutQuantity: 'Dis combien, avec l’unité.',
+      /** Proposé : sur la fiche d'un produit, l'unité est fixée et ne s'écrit pas. */
+      quantityMissing: 'Dis combien.',
       left: 'De 0 à 100 000.',
       kcal: 'De 0 à 5 000 kcal, sans virgule.',
       protein: 'De 0 à 500 g.',
       pastDate: 'Cette date est passée.',
+      yearDigits: 'L’année s’écrit en 4 chiffres.',
     },
     /** Le lieu, dans la ligne d’un produit changé : « Café, placard : ». */
     placeInLine: { fridge: 'frigo', freezer: 'congélateur', pantry: 'placard' },

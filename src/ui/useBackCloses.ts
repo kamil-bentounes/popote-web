@@ -20,6 +20,14 @@ function leave(router: AnyRouter): Promise<void> {
 }
 
 /**
+ * Quitter l'écran depuis sa feuille, en remplaçant son adresse (une recette supprimée) : l'entrée de la feuille part d'abord, sinon
+ * le remplacement la prendrait, et le retour suivant ramènerait sur l'écran quitté.
+ */
+export async function leaveSheet(router: AnyRouter, sheet: BackSheet): Promise<void> {
+  if (router.history.location.state.sheet === sheet) await leave(router)
+}
+
+/**
  * Une feuille ouverte a son entrée d'historique, comme la fiche d'un plat du frigo a son adresse : le retour arrière du navigateur (le
  * geste d'Android, Alt+←) la ferme et laisse sur l'écran. Fermée autrement, elle retire cette entrée : le retour suivant quitte l'écran.
  * « Suivant » ne la rouvre pas : ce qu'elle montrait a pu changer depuis. Chaque feuille a son nom : le retour qui retire l'entrée
