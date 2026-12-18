@@ -133,17 +133,27 @@ export function DishGestures({ detail, members, today, choice, writing, land }: 
       ) : (
         (offered.length > 0 || corrections.length > 0) && (
           <div className="grid grid-cols-2 gap-3">
-            {offered.map((gesture) => (
-              <button key={gesture} type="button" data-gesture={gesture} className="bouton bouton--blanc" onClick={() => open({ gesture })}>
-                {texts.name[gesture]}
-                {gesture === 'freeze' && portions.some((portion) => portion.allowed.freeze === 'check') && (
-                  <>
-                    {' '}
-                    <span className="text-note text-gris">{fridge.toCheck}</span>
-                  </>
-                )}
-              </button>
-            ))}
+            {offered.map((gesture) => {
+              // « à vérifier » passe sous le verbe : à côté, dans un demi-bouton de téléphone, les deux se coupaient en colonnes.
+              const toCheck = gesture === 'freeze' && portions.some((portion) => portion.allowed.freeze === 'check')
+              return (
+                <button
+                  key={gesture}
+                  type="button"
+                  data-gesture={gesture}
+                  className={toCheck ? 'bouton bouton--blanc flex-col gap-0' : 'bouton bouton--blanc'}
+                  onClick={() => open({ gesture })}
+                >
+                  {texts.name[gesture]}
+                  {toCheck && (
+                    <>
+                      {' '}
+                      <span className="text-note text-gris">{fridge.toCheck}</span>
+                    </>
+                  )}
+                </button>
+              )
+            })}
             {corrections.length > 0 && (
               <button type="button" data-gesture="correct" className="bouton bouton--blanc" onClick={correct}>
                 {texts.name.correct}

@@ -593,8 +593,9 @@ plat suivant ensuite. Les textes sont ceux de l'accueil (« Aujourd'hui », § 4
   couvre ici toute part à jeter, au frigo comme au congélateur (l'accueil reprendra cette extension).
 - Pour une part liée à un repas passé, « Oui » ouvre le rattrapage de ce repas avec cette part (« Aujourd'hui »
   ne la jette jamais d'avance) ; « Non » la jette. Tant que la personne n'a pas répondu, la part reste liée.
-- Après l'appui : « **Merci !** Frigo propre. » et « **2 parts sorties !** Prêtes pour demain midi. » ; « Annuler »
-  reste offert 6 secondes après « Jeté » comme après « Je les sors » (§ 10).
+- Après l'appui : « **Merci !** Frigo propre. » (« **Merci !** » seul tant qu'une autre part reste à jeter) et
+  « **2 parts sorties !** Prêtes pour demain midi. » ; « Annuler » reste offert 6 secondes après « Jeté » comme après
+  « Je les sors » (§ 10).
 - **« Rien à sortir. »** : quand on arrive par le rappel « À sortir » (§ 13) et qu'il n'y a plus rien à sortir (la
   part est déjà sortie, ou mangée), la bulle le dit à la place de « Rien à jeter ! », si rien d'autre n'est plus
   urgent.

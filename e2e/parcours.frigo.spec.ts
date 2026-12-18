@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, expectNoHorizontalScroll, surveille, test as guarded } from './garde.ts'
 import { installClock } from './horloge.ts'
-import { expectRefusals, settle } from './parcours/journey.ts'
+import { expectRefusals, settle, textLines } from './parcours/journey.ts'
 import { FridgeWorld, LEA, SAM, type FridgeWorldOptions } from './parcours/fridge-world.ts'
 
 /*
@@ -402,6 +402,20 @@ test('45. « Congeler » est offert dim., lun. et mar. après une cuisson dimanc
   await expect(said(fiche)).toHaveText('C’est corrigé.')
   expect(world.writesTo(/corrections$/).map((sent) => (sent.body as { cooked_on: string }).cooked_on)).toEqual(['2026-11-13'])
   await expect(fiche.locator('[data-dish-dates]')).toContainText('Cuisinées vendredi 13')
+})
+
+test('« Congeler à vérifier » se lit d’un tenant : le verbe sur sa ligne, « à vérifier » en dessous', async ({ page, world }) => {
+  const gnocchis = world.cook('gnocchis', '2026-11-15', 'check', 'Gnocchis à la sauge')
+  world.stock(gnocchis, 1, 'fridge', '2026-11-18')
+
+  await page.goto(`/frigo/plat/${gnocchis}`)
+  const freeze = sheet(page, 'Gnocchis à la sauge').getByRole('button', { name: 'Congeler à vérifier' })
+  await expect(freeze).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  const { Congeler: verb, 'à vérifier': toCheck } = await textLines(freeze)
+  expect([verb?.lines, toCheck?.lines], 'chacun sur une ligne').toEqual([1, 1])
+  expect(toCheck!.top, '« à vérifier » sous le verbe, pas dans une colonne à côté').toBeGreaterThanOrEqual(verb!.bottom - 1)
 })
 
 test('un jour de cuisson plus ancien rend la part déjà à jeter le jour de son repas : elle le quitte, et la fiche dit lequel avant et après (§ 4.2, § 9)', async ({ page, world }) => {

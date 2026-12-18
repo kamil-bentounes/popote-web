@@ -63,10 +63,10 @@ async function perform({ write, key }: Sent): Promise<Done> {
     case 'take_out': {
       const discarding = write.kind === 'discard'
       const resolution = { kind: write.kind, portion_ids: [...write.portionIds], confirmed_not_eaten: discarding && write.notEaten }
-      const { resolved, resolution_id } = await postChoreResolution(resolution, key)
+      const { resolved, resolution_id, patch } = await postChoreResolution(resolution, key)
       // Déjà réglée, par l'autre membre par exemple : rien à dire, la bulle passe à la suite.
       if (resolved === 0) return { said: null, offer: null }
-      const phrase = discarding ? today.chore.discarded : today.chore.takenOut(resolved, write.when)
+      const phrase = discarding ? today.chore.discarded(patch.worlds.fridge.to_discard) : today.chore.takenOut(resolved, write.when)
       const label = discarding ? today.chore.undoDiscard : today.chore.undoTakeOut
       return { said: { phrase, undo: resolution_id === null ? null : { resolutionId: resolution_id, label } }, offer: null }
     }
