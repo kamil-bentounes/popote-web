@@ -327,6 +327,24 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     await waitFor(() => expect(api.stops.map(({ body }) => body.cooked)).toEqual([{ [LASAGNES]: true, [CURRY]: false }]))
   })
 
+  // Vérification finale du 18/12 : « Oui » et « Non » restaient blancs tous les deux, la réponse donnée ne se relisait pas.
+  it('chaque réponse donnée se voit : son bouton est plein, l’autre reste blanc, et rien n’est plein avant de répondre', async () => {
+    const { user } = open({ screens: { me: kitchen({ current: card('c1') }) }, stopPreview: () => questions })
+    await gesture('Émince 3 oignons.')
+
+    await fromMore(user, 'Arrêter la session')
+    const sheet = await screen.findByRole('dialog', { name: 'Arrêter la session' })
+    const lasagnes = await within(sheet).findByRole('group', { name: (name) => plain(name) === '« Lasagnes » : c’est cuit ?' })
+    const filled = (group: HTMLElement) => within(group).getAllByRole('button').map((button) => button.classList.contains('bouton--jaune'))
+    expect(filled(lasagnes)).toEqual([false, false])
+
+    await answer(user, sheet, [['« Lasagnes » : c’est cuit ?', 'Non']])
+    const curry = await within(sheet).findByRole('group', { name: (name) => plain(name) === '« Curry » : c’est cuit ?' })
+    await answer(user, sheet, [['« Curry » : c’est cuit ?', 'Oui']])
+    expect(filled(lasagnes)).toEqual([false, true])
+    expect(filled(curry)).toEqual([true, false])
+  })
+
   it('sans aucune recette cuite, la session est arrêtée : retour à l’entrée de Cuisiner', async () => {
     const { api, cooking, routeur, user } = open({
       screens: { me: kitchen({ session_state: 'paused' }) },
