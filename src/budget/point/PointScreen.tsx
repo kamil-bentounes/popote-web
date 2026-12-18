@@ -234,9 +234,14 @@ function Posts({ review }: { review: MonthReview }) {
         <FixedRow fixed={review.fixed} />
         <OtherRow cents={review.other.amount_cents} />
       </ul>
-      <p className="border-t-[2.5px] border-filet py-2 text-note">{texts.cushion(formatAmount(review.cushion.amount_cents))}</p>
+      <p className="border-t-[2.5px] border-filet py-2 text-note">{cushionLine(review)}</p>
     </Block>
   )
+}
+
+function cushionLine({ cushion, untaken_to_cushion: untaken }: MonthReview): string {
+  const amount = formatAmount(cushion.amount_cents)
+  return untaken.amount_cents > 0 ? texts.cushionWithUntaken(amount, formatAmount(untaken.amount_cents)) : texts.cushion(amount)
 }
 
 /**
