@@ -29,6 +29,8 @@ export const operations = {
     understood: (pattern: string, what: string): Phrase => ({ strong: 'Compris.', after: ` «\u202f${pattern}\u202f», ${what}\u202f: je m’en souviens.` }),
     /** Le libellé de la banque, tel quel : l'API ne nomme pas le tiers. */
     question: (bankLabel: string): Phrase => ({ before: `«\u202f${bankLabel}\u202f»\u202f: je ne devine pas. `, strong: 'C’était pour quoi\u202f?' }),
+    /** La question entière, et ses réponses, sont sous l'opération (§ 9). */
+    paidTwice: (bankLabel: string): Phrase => ({ before: `«\u202f${bankLabel}\u202f»\u202f: `, strong: 'payée deux fois\u202f?' }),
     ready: { strong: 'Tout a son étiquette.', after: ' Tu valides\u202f?' } satisfies Phrase,
     /** Plus rien à ranger : la phrase de l'écran Budget (§ 6). */
     nothing: { strong: 'Tout est rangé.' } satisfies Phrase,
@@ -97,7 +99,7 @@ export const operations = {
     refused: 'Pas noté.',
     retry: 'Réessayer',
     /** L'opération rangée autrement entre la lecture et l'écriture (`412`) : le choix déjà noté reste, rien ne l'écrase. */
-    takenBy: (name: string, label: string) => `${name} vient de la ranger en ${label}.`,
+    taken: (label: string) => `Elle vient d’être rangée en ${label}.`,
     takenByMe: (label: string) => `Tu l’as déjà rangée en ${label}.`,
   },
   /** Une étiquette dans « ranger en … » : un poste par son nom, les autres entre guillemets. */

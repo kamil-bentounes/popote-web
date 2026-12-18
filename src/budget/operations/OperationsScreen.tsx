@@ -42,7 +42,8 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
   // Une panne de l'état du budget ne prend pas l'écran : elle ne cache que « en attente chez ta banque », les validées, et que le
   // compte joint n'est pas branché.
   const { data: budget, isPending: budgetPending } = useQuery(budgetOptions)
-  const [said, setSaid] = useState<Said>({ kind: 'look' })
+  // Arrivé d'une étiquette « À toi de dire », c'est elle que Popote demande, pas la première de la liste.
+  const [said, setSaid] = useState<Said>(arrived === undefined ? { kind: 'look' } : { kind: 'question', operationId: arrived })
   // La liste validée, gardée le temps de la fête : la relecture qui suit la viderait sous les coches.
   const [celebrated, setCelebrated] = useState<OperationList | null>(null)
   const [confetti, setConfetti] = useState({
@@ -52,7 +53,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
   const bottomRef = useRef<HTMLButtonElement>(null)
   const bubbleRef = useRef<HTMLParagraphElement>(null)
   const myAccountId = useId()
-  const ask = (operation: Operation) => operation.label === null && setSaid({ kind: 'question', operation })
+  const ask = (operation: Operation) => operation.label === null && setSaid({ kind: 'question', operationId: operation.id })
   // La ligne de l'opération rangée s'en va : le focus passe à la bulle, qui dit la charge ajoutée ou l'avance notée.
   const say = (next: Said) => {
     setSaid(next)
@@ -66,7 +67,7 @@ export function OperationsScreen({ arrived }: { arrived?: string }) {
     if (lastAnswered) setSaid({ kind: 'ready' })
     else if (learned) setSaid(learned)
     // Rangée sans règle retenue, l'opération demandée n'est plus une question : la bulle revient à la liste.
-    else setSaid((current) => (current.kind === 'question' && current.operation.id === change.operation.id ? { kind: 'look' } : current))
+    else setSaid((current) => (current.kind === 'question' && current.operationId === change.operation.id ? { kind: 'look' } : current))
   })
 
   const celebrate = async () => {

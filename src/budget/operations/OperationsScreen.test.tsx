@@ -931,11 +931,11 @@ describe('l’écran « À ranger »', () => {
       expect(plain(labelOf('CB BURGER EXPRESS 2341').textContent)).toBe('Fast-food à emporter')
     })
 
-    it('l’autre l’a rangée autrement entre-temps (412) : l’écran dit son choix et n’écrase rien, sans « Réessayer »', async () => {
+    it('rangée autrement entre-temps (412), par l’autre ou d’un autre onglet : l’écran dit le choix sans nommer qui, n’écrase rien, sans « Réessayer »', async () => {
       const { api, user } = await opens()
       api.toSort.household = api.toSort.household.map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), estimated: false } : one))
       await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
-      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Elle vient d’être rangée en Courses.'))
       expect(plain(labelOf('CB BURGER EXPRESS 2341').textContent)).toBe('Courses')
       expect(within(row('CB BURGER EXPRESS 2341')).queryByRole('button', { name: 'Réessayer' })).toBeNull()
       expect(api.sent).toHaveLength(1)
@@ -947,7 +947,7 @@ describe('l’écran « À ranger »', () => {
         .filter((one) => one.bank_label !== 'CB SUPERMARCHE DU PORT')
         .map((one) => (one.id === burger.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), estimated: false } : one))
       await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
-      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Léa vient de la ranger en Courses.'))
+      await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Elle vient d’être rangée en Courses.'))
       await waitFor(() => expect(within(toSortList()).queryByText('CB SUPERMARCHE DU PORT')).toBeNull())
       expect(api.sent).toHaveLength(1)
     })
@@ -956,7 +956,7 @@ describe('l’écran « À ranger »', () => {
       const { api, user } = await opens()
       api.toSort.household = api.toSort.household.map((one) => (one.id === martin.id ? { ...one, version: 2, label: post(COURSES, 'Courses'), chosen: true } : one))
       await choose(user, 'VIR SEPA M. MARTIN', 'Pas une dépense à deux')
-      await waitFor(() => expect(writeLine('VIR SEPA M. MARTIN')).toBe('Léa vient de la ranger en Courses.'))
+      await waitFor(() => expect(writeLine('VIR SEPA M. MARTIN')).toBe('Elle vient d’être rangée en Courses.'))
       expect(bubbleText()).toBe('Regarde si j’ai bon. Touche une étiquette pour la corriger.')
     })
 
@@ -1109,6 +1109,14 @@ describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
     await user.click(bottom())
     await waitFor(() => expect(within(myList()).getAllByText('validée')).toHaveLength(1))
     expect(api.sent.map((sent) => sent.body)).toEqual([{ operations: [supermarket, pharmacy].map(({ id, version }) => ({ id, version })) }])
+  })
+
+  it('arrivé de « Mon compte » sur une opération perso « À toi de dire » : la bulle demande celle-là, pas la première du joint', async () => {
+    const pharmacyToSay = { ...pharmacy, label: null }
+    fakeApi({ toSort: operationList({ household: [martin], personal: [pharmacyToSay] }) })
+    mount({ address: `/budget/operations?operation=${pharmacyToSay.id}` })
+    await screen.findByText('CB PHARMACIE DES QUAIS', {}, { timeout: 4000 })
+    expect(bubbleText()).toBe('« CB PHARMACIE DES QUAIS » : je ne devine pas. C’était pour quoi ?')
   })
 
   it('une opération perso « À toi de dire » retient « Tout valider »', async () => {
@@ -1711,6 +1719,18 @@ describe('les avances dans « À ranger » (§ 9)', () => {
       'PRLV SEPA ENERGIE −60,00 € mardi 10 charge du mois Électricité Payée deux fois ? L’électricité est passée sur le compte joint, et Sam m’avait dit l’avoir payée de son compte.',
     )
     expect(within(row('PRLV SEPA ENERGIE')).queryByRole('button', { name: 'Oui, deux fois' })).toBeNull()
+  })
+
+  it('« Payée deux fois ? » sans étiquette : la bulle pose cette question-là, pas « C’était pour quoi ? »', async () => {
+    const unlabelled = { ...doubled, label: null, estimated: false }
+    const { user } = await opens({ toSort: operationList({ household: [unlabelled, martin] }), doublePayments: [conflict()] })
+    await within(row('PRLV SEPA ENERGIE')).findByText('Payée deux fois ?')
+    expect(bubbleText()).toBe('« PRLV SEPA ENERGIE » : payée deux fois ?')
+    // Touchée après une autre, elle se redemande de même.
+    await user.click(labelOf('VIR SEPA M. MARTIN'))
+    expect(bubbleText()).toBe('« VIR SEPA M. MARTIN » : je ne devine pas. C’était pour quoi ?')
+    await user.click(labelOf('PRLV SEPA ENERGIE'))
+    expect(bubbleText()).toBe('« PRLV SEPA ENERGIE » : payée deux fois ?')
   })
 
   it('la question se pose sous l’opération que l’API désigne, et sous aucune autre', async () => {
