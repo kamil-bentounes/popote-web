@@ -41,8 +41,8 @@ const cooking = () =>
 /** Mes cartes : `c1` en cours, puis celles que l'API donne d'avance. */
 const c1 = card('c1')
 const ahead = [
-  { ...card('c2', { text: 'Rince le riz.' }), not_before: null },
-  { ...card('c3', { text: 'Lance le riz.' }), not_before: null },
+  { ...card('c2', { text: 'Rince le riz.' }), not_before: null, after_done_min: null },
+  { ...card('c3', { text: 'Lance le riz.' }), not_before: null, after_done_min: null },
 ]
 const lea = (text: string): OtherCook => ({
   cook_id: LEA_COOK,
@@ -61,7 +61,7 @@ function open(screen: Parameters<typeof kitchen>[0] = {}) {
     screens: { me: kitchen({ current: c1, ahead, others: [lea('Rince la salade.')], ...screen }) },
     onGesture: (gesture, change) => {
       const rest = cards.slice(cards.findIndex((each) => each.step_id === gesture.target_id) + 1)
-      change('me', { current: rest[0] ?? null, ahead: rest.slice(1).map((each) => ({ ...each, not_before: null })) })
+      change('me', { current: rest[0] ?? null, ahead: rest.slice(1).map((each) => ({ ...each, not_before: null, after_done_min: null })) })
     },
   })
   return { api, ...mount(`/cuisiner/session/${ID}/cuisine`) }
@@ -116,7 +116,7 @@ describe('« Fait » sans réseau (§ 19)', () => {
   })
 
   it('la carte d’avance qui attend une cuisson dit son heure : sortir le gâteau, pas avant la fin de la cuisson', async () => {
-    const { user } = open({ ahead: [{ ...card('c2', { text: 'Sors le gâteau.' }), not_before: '2026-11-14T20:45:00Z' }] })
+    const { user } = open({ ahead: [{ ...card('c2', { text: 'Sors le gâteau.' }), not_before: '2026-11-14T20:45:00Z', after_done_min: null }] })
     await heading('Émince 3 oignons.')
     offline()
     await user.click(done())

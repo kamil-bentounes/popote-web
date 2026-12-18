@@ -842,6 +842,52 @@ describe('modifier son prénom', () => {
     expect(changements).toBe(0)
   })
 
+  it('un prénom collé de plus de 30 caractères n’est pas coupé : il ne part pas et le champ le dit ; 30, accents décomposés compris, partent', async () => {
+    apiDuCompte()
+    const corps: unknown[] = []
+    serveur.use(
+      http.patch(`${API}/me`, async ({ request }) => {
+        corps.push(await request.json())
+        return HttpResponse.json(SAM)
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(modifier())
+    const feuille = await screen.findByRole('dialog')
+    const champ = within(feuille).getByRole('textbox', { name: textes.tonPrenom })
+    await user.clear(champ)
+    await user.paste("Marie-Bénédicte de La Tour-d'Auvergne")
+    expect(champ).toHaveValue("Marie-Bénédicte de La Tour-d'Auvergne")
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(plain(textes.prenomRefuse))
+    expect(champ).toHaveFocus()
+    expect(corps).toEqual([])
+
+    // L'API compte après NFC : « é » décomposé (e + accent) est un caractère, et ce prénom en a 30.
+    const trente = 'Bénédicte-Éléonore de La Croix'.normalize('NFD')
+    await user.clear(champ)
+    await user.paste(trente)
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    await waitFor(() => expect(corps).toEqual([{ display_name: trente }]))
+  })
+
+  it('« -\' » n’a que des signes permis mais aucune lettre : la phrase du refus (`422`) dit la règle manquée', async () => {
+    apiDuCompte()
+    serveur.use(http.patch(`${API}/me`, () => refuse(422, 'donnees_invalides')))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(modifier())
+    const feuille = await screen.findByRole('dialog')
+    const champ = within(feuille).getByRole('textbox', { name: textes.tonPrenom })
+    await user.clear(champ)
+    await user.type(champ, "-'")
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(/au moins une lettre/i)
+  })
+
   it('un prénom que l’API refuse (`422`) : le champ le dit, la feuille reste ; une panne : l’alerte, et le prénom tapé reste', async () => {
     apiDuCompte()
     let reponse = () => refuse(422, 'validation')

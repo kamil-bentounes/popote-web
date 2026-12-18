@@ -120,6 +120,7 @@ export function dressingAndStoring(
     finished: { real_min: 112, planned_min: 105, delta_min: 7, proposals },
     forced_finish: null,
     undoable_dones: [],
+    without_food_ids: [],
     server_now: new Date().toISOString(),
     sync_token: null,
   }
@@ -149,7 +150,7 @@ export function dressingAndStoring(
         placements: placements(),
         warnings: [],
         pantry: {
-          items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass', volume: false }],
+          items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass', unit: null, volume: false }],
           uncountable: 0,
         },
       } satisfies StoragePreview),

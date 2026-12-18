@@ -10,6 +10,7 @@ import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import type { Preference, RecipeItem, RecipeSheet } from '../api/ressources/recipes'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
+import { expectBackCloses } from '../test/back'
 import { fakeCooking, householdRecipe, session, sessionId } from '../test/cooking'
 import { plain } from '../test/plain'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -47,13 +48,14 @@ const BASQUAISE: RecipeSheet = {
     {
       rank: 1,
       text: '800 g de cuisses de poulet',
+      name: 'cuisses de poulet',
       quantity: 800,
       unit: 'g',
       state: 'recognized',
       food: { id: 'a1', name: 'poulet, cuisse, crue', everyday_name: 'cuisse de poulet' },
     },
-    { rank: 2, text: '3 poivrons rouges', quantity: 3, unit: null, state: 'recognized', food: { id: 'a2', name: 'poivron rouge, cru', everyday_name: 'poivron rouge' } },
-    { rank: 3, text: 'sel, poivre', quantity: null, unit: null, state: 'seasoning', food: null },
+    { rank: 2, text: '3 poivrons rouges', name: 'poivrons rouges', quantity: 3, unit: null, state: 'recognized', food: { id: 'a2', name: 'poivron rouge, cru', everyday_name: 'poivron rouge' } },
+    { rank: 3, text: 'sel, poivre', name: 'sel, poivre', quantity: null, unit: null, state: 'seasoning', food: null },
   ],
   steps: [
     {
@@ -549,6 +551,29 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(writes).toEqual([{ method: 'DELETE', ifMatch: '"v3"' }])
   })
 
+  it('le retour arrière du navigateur ferme « Supprimer cette recette ? » et laisse sur la fiche', async () => {
+    fakeApi()
+    const { user, routeur } = await opens()
+    await expectBackCloses(routeur, async () => {
+      await user.click(button('Supprimer'))
+      return screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
+    })
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+  })
+
+  // La feuille a son entrée : la liste prend celle de la fiche, sinon le retour suivant ramènerait sur la recette supprimée.
+  it('supprimée depuis sa feuille, la recette ne laisse aucune entrée où revenir', async () => {
+    fakeApi()
+    serveur.use(http.get(`${API}/recipes`, () => HttpResponse.json({ items: [], next_cursor: null })))
+    const { user, routeur } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
+    await waitFor(() => expect(routeur.history.location.state.__TSR_index).toBe(1))
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+    expect(routeur.history.location.state.__TSR_index).toBe(0)
+  })
+
   it('« Garder » referme sans rien supprimer', async () => {
     const { writes } = fakeApi()
     const { user } = await opens()
@@ -722,6 +747,16 @@ describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
       { method: 'POST', path: `recipes/${sessionId(2)}`, key: KEY, body: { recipe_id: ID, servings: 4 } },
     ])
     expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(2)}/menu`)
+  })
+
+  it('le retour arrière du navigateur ferme « Dans quel menu ? » et laisse sur la fiche', async () => {
+    withCooking([THURSDAY, SATURDAY])
+    const { user, routeur } = await opens()
+    await expectBackCloses(routeur, async () => {
+      await user.click(button('Ajouter\u202f: 4 parts'))
+      return screen.findByRole('dialog', { name: 'Dans quel menu\u202f?' })
+    })
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
   })
 
   it('deux menus du même nom : l’heure où chacun est né les sépare', async () => {

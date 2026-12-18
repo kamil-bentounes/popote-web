@@ -60,7 +60,7 @@ export function CookingScreen() {
         <div className="flex min-h-30 items-center gap-2">
           <Pot etat="repos" className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
-            {state === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(state.bubble, dataUpdatedAt)} />}
+            {state === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(state, dataUpdatedAt)} />}
           </Bubble>
         </div>
         {state !== undefined && <BubbleButton state={state} />}

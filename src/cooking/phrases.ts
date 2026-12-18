@@ -1,9 +1,10 @@
-import type { CookingBubble, OpenSession } from '../api/ressources/cooking'
+import type { CookingBubble, CookingState, OpenSession } from '../api/ressources/cooking'
 import type { MembreDuFoyer } from '../api/ressources/foyer'
 import { daysBetween, formatWeekday, formatWeekdayName, parisDay } from '../budget/calendar'
 import type { Phrase } from '../textes/budget'
 import { cooking as texts } from '../textes/cooking'
 import { plan as planTexts } from '../textes/plan'
+import { alarmPhrase, titleIn } from './kitchenPhrases'
 
 // Les phrases de l'entrée du monde, écrites à partir de l'état que rend l'API : elle ne rend aucun texte.
 // Un jour de l'API est un jour civil (écrit en UTC, qu'aucun fuseau ne décale) ; un instant s'écrit à l'heure de Paris, celle du foyer.
@@ -97,12 +98,26 @@ function distinguish(named: readonly Named[], rename: (entry: Named, rank: numbe
   })
 }
 
+/** Ce que la bulle lit de l'état du monde : la bulle, les minuteurs qui sonnent et les titres des sessions. */
+type BubbleWorld = Pick<CookingState, 'bubble' | 'ringing'> & { sessions: readonly Pick<OpenSession, 'id' | 'recipes'>[] }
+
+/**
+ * « Dring ! » et ce que dit l'alarme de la cuisine (« Sors « Lasagnes » du four. ») pour le premier minuteur échu : celui dont la
+ * bulle ouvre la session.
+ */
+function ringingPhrase({ ringing, sessions }: Omit<BubbleWorld, 'bubble'>): Phrase {
+  const timer = ringing[0]
+  if (timer === undefined) return texts.bubble.ringing
+  const recipes = sessions.find((session) => session.id === timer.session_id)?.recipes ?? []
+  return texts.bubble.alarm(alarmPhrase(timer, titleIn(recipes)))
+}
+
 /** Ce que dit la bulle (§ 5), lue à l'instant `now`. */
-export function bubblePhrase(bubble: CookingBubble, now: number): Phrase {
+export function bubblePhrase({ bubble, ...world }: BubbleWorld, now: number): Phrase {
   const words = texts.bubble
   switch (bubble.situation) {
     case 'ringing':
-      return words.ringing
+      return ringingPhrase(world)
     case 'cooking':
       return words.cooking(bubble.done, bubble.total)
     case 'to_store':

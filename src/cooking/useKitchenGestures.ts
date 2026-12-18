@@ -96,7 +96,8 @@ export type Arrival = 'first' | 'again'
 
 /** Le plan que l'API a refait après un geste : ce qu'il en dit, puis la nouvelle heure de fin (§ 11.2, § 11.4). */
 export type Recalculated = { finishAt: string | null } & (
-  | { kind: 'skipped' }
+  /** `comesBack` : le cuisinier n'avait rien d'autre à faire, l'étape passée est de nouveau sa carte. */
+  | { kind: 'skipped'; comesBack: boolean }
   | { kind: 'redo'; steps: readonly StepLeft[] }
   | { kind: 'dropped'; recipeIds: readonly string[] }
   | { kind: 'left'; cook: OtherCook; alone: boolean }
@@ -481,7 +482,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       if (written) setUndoShown(true)
       if (answer === 'stale' && offline) say({ kind: 'lost', gesture: gesture.kind })
       else if (answer !== 'written') say(refusal(answer, gesture.target_id, gesture.cook_id ?? null))
-      else if (gesture.kind === 'skip') say({ kind: 'skipped', finishAt: finishNow() })
+      else if (gesture.kind === 'skip') {
+        const card = queryClient.getQueryData(kitchenOptions(id, gesture.cook_id ?? null).queryKey)?.kitchen.current
+        say({ kind: 'skipped', comesBack: card?.step_id === gesture.target_id, finishAt: finishNow() })
+      }
       setFocus({ cookId: gesture.cook_id ?? null })
     },
     onError: (error, { gesture }) => {
@@ -637,6 +641,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     notice: bubble.notice,
     /** Ce que dit la bulle, d'ailleurs que d'un geste : une réponse à la voix. */
     tell: say,
+    /** Retire ce que `tell` a dit, si la bulle le dit encore : une phrase dite depuis reste. */
+    withdraw: (notice: KitchenNotice) => setBubble((current) => (current.notice === notice ? { ...current, notice: null } : current)),
     focus,
     /** Donne le focus à la carte de ce cuisinier, d'ailleurs que d'un geste : après une feuille qui l'a laissé tomber. */
     focusCard: (cookId: string | null) => setFocus({ cookId }),

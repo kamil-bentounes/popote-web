@@ -186,13 +186,13 @@ const FOYER = {
 
 const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: null, entities_count: 1 }], next: null }
 
-async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed', operations: typeof OPERATIONS = OPERATIONS) {
+async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed', operations: typeof OPERATIONS = OPERATIONS, etat: typeof ETAT = ETAT) {
   await context.route('**/api/**', async (route) => {
     const reponses: Record<string, unknown> = {
       ...QUIET_POPOTE,
       '/api/v1/me': MOI,
       '/api/v1/household': FOYER,
-      '/api/v1/me/budget': ETAT,
+      '/api/v1/me/budget': etat,
       '/api/v1/budget/setup': mise(setup),
       '/api/v1/budget/catalog': { themes: [] },
       '/api/v1/budget/proposals/current': { proposal: null, last_answered: null },
@@ -202,6 +202,7 @@ async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed', 
       '/api/v1/budget/share-options': PARTAGES,
       '/api/v1/budget/settings': REGLAGES,
       '/api/v1/budget/leftovers/current': { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null },
+      '/api/v1/budget/advances': { advances: [] },
     }
     const url = new URL(route.request().url())
     const reponse = url.pathname === '/api/v1/budget/operations' ? operations[url.searchParams.get('status') as keyof typeof OPERATIONS] : reponses[url.pathname]
@@ -300,6 +301,16 @@ test('une opération validée : la coche suit son étiquette sur la même ligne'
   })
   expect(coche.left, 'la coche à droite du mot').toBeGreaterThanOrEqual(texte.right)
   expect(coche.top, 'la coche sur la ligne du mot').toBeLessThan(texte.bottom)
+})
+
+test('« À ranger », tout rangé, une opération en attente chez la banque : la note se lit hors de l’arc du sol', async ({ page, context }) => {
+  await simuleLApi(context, 'posed', { ...OPERATIONS, to_sort: { items: [], next_cursor: null } }, { ...ETAT, to_sort: { ...ETAT.to_sort, pending_at_bank: 1 } })
+  await page.goto('/budget/operations')
+  const note = page.getByText('Une autre opération est en attente chez ta banque', { exact: false })
+  await expect(note).toBeVisible()
+  const [n, sol] = [await boite(note), await boite(page.locator('.sol'))]
+  // Le filet du sol est un arc de 38 px de haut : la note est au-dessus, ou tout entière dessous.
+  expect(n.y + n.height <= sol.y || n.y >= sol.y + 38, `la note (${Math.round(n.y)} à ${Math.round(n.y + n.height)} px) et l’arc (${Math.round(sol.y)} à ${Math.round(sol.y + 38)} px)`).toBe(true)
 })
 
 test('à 899 px, l’écran Budget garde sa colonne de téléphone', async ({ page, context }, info) => {

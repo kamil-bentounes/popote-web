@@ -330,7 +330,9 @@ test('la cuisine : la carte, « Fait », la voix, le minuteur qui sonne, puis «
     { now: () => Date.now() + skipped, api },
   )
   const speaking = http.get(`${API}/me/preferences`, () => fresh({ person: { speak_replies: true }, device: { hands_free: false } }))
-  await connect(page, SAM, [speaking, ...api.handlers, ...cooking.handlers], unexpected)
+  // « C’est cuit ! » relit le dressage, pour suivre un rangement fait par l’autre ; la cuisine garde ses réponses, placées avant.
+  const end = dressingAndStoring(api, sessionId(1))
+  await connect(page, SAM, [speaking, ...api.handlers, ...cooking.handlers, ...end.handlers], unexpected)
   const voice = await deviceSpeech(page)
   await page.clock.install()
   await page.goto(kitchenOf(sessionId(1)))

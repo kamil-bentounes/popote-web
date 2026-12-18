@@ -144,10 +144,22 @@ export const budget = {
     refuse: 'Non',
     allSortedRemaining: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` ${amount} pour finir ${month}.` }),
     allSortedShortfall: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` Il manque ${amount} pour finir ${month}.` }),
-    /** Sans banque, rien ne se range : les dépenses se disent à Popote (§ 3). Proposées. */
-    withoutBank: { strong: 'Dis-moi tes dépenses pour le foyer\u202f:', after: ' je tiens les comptes.' },
-    withoutBankRemaining: (amount: string, month: string): Phrase => ({ strong: `${amount} pour finir ${month}.`, after: ' Dis-moi tes dépenses pour le foyer.' }),
-    withoutBankShortfall: (amount: string, month: string): Phrase => ({ strong: `Il manque ${amount} pour finir ${month}.`, after: ' Dis-moi tes dépenses pour le foyer.' }),
+    /**
+     * Sans banque, rien ne se range : les dépenses se disent à Popote (§ 3). Proposées. Au repos, son champ est éteint : la bulle
+     * n'invite pas à lui parler.
+     */
+    withoutBank: (resting: boolean): Phrase =>
+      resting
+        ? { strong: 'Je me repose.', after: ' Tes dépenses pour le foyer se noteront à mon retour.' }
+        : { strong: 'Dis-moi tes dépenses pour le foyer\u202f:', after: ' je tiens les comptes.' },
+    withoutBankRemaining: (amount: string, month: string, resting: boolean): Phrase => ({
+      strong: `${amount} pour finir ${month}.`,
+      ...(resting ? {} : { after: ' Dis-moi tes dépenses pour le foyer.' }),
+    }),
+    withoutBankShortfall: (amount: string, month: string, resting: boolean): Phrase => ({
+      strong: `Il manque ${amount} pour finir ${month}.`,
+      ...(resting ? {} : { after: ' Dis-moi tes dépenses pour le foyer.' }),
+    }),
   },
 
   top: {
@@ -162,8 +174,9 @@ export const budget = {
     missingBothTransfers: (month: string) => `Il manque vos deux virements ${of(month)}.`,
     missingOtherTransfer: (partner: string) => `Il manque le virement ${of(partner)}.`,
     otherPaidMissingMine: (partner: string) => `${partner} a versé sa part. Il manque la tienne.`,
-    /** La spec dit « Vos 8 charges » : B1 ne rend pas ce nombre, la phrase s'en passe. */
-    chargesCovered: 'Vos charges sont couvertes.',
+    /** « Vos 8 charges sont couvertes. » : les charges fixes qui tombent ce mois ; sans aucune, la phrase ne compte pas. */
+    chargesCovered: (count: number) =>
+      count === 0 ? 'Vos charges sont couvertes.' : isOne(count) ? 'Votre charge est couverte.' : `Vos ${count} charges sont couvertes.`,
     startsOn: (day: string) => `Le budget commence le ${day}`,
     beforeStart: 'D’ici là, je range vos opérations.',
     /** Proposée : sans banque, aucune opération à ranger (§ 3). */

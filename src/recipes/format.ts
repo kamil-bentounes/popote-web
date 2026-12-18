@@ -73,13 +73,17 @@ function agreedUnit(unit: string, written: number): string {
   return [IRREGULAR_PLURALS[first] ?? `${first}s`, ...rest].join(' ')
 }
 
+/** « boîtes », « bocaux » : l'unité d'un compte, au pluriel. */
+export const unitPlural = (unit: string): string => agreedUnit(unit, 2)
+
 /**
  * « 800 g », « 12,5 cl », « ¾ c. à soupe », « 3 » (des pièces : l'API ne donne pas d'unité). L'API rend la quantité à l'échelle au
- * centième ; l'écran garde ce qui se mesure en cuisine : le gramme près au-delà de 100, le dixième au-delà de 10 (et des grammes
- * sous 10), et sous 10 la fraction de cuillère ou de pièce la plus proche plutôt que « 0,75 » ou « 1,27 ».
+ * centième ; l'écran garde ce qui se mesure en cuisine : pour ce qui se pèse ou se verse, le gramme près au-delà de 100, le
+ * dixième au-delà de 10 (et des grammes sous 10) ; pour une cuillère ou une pièce, à toute taille, la fraction la plus proche
+ * plutôt que « 0,75 » ou « 16,7 ».
  */
 export function formatQuantity(quantity: number, unit: string | null): string {
-  const fraction = quantity < 10 && (unit === null || !MEASURED.has(unit)) ? asFraction(quantity) : null
+  const fraction = unit === null || !MEASURED.has(unit) ? asFraction(quantity) : null
   const weighed = unit !== null && WEIGHED_TO_THE_TENTH.has(unit)
   const [number, decimals] = quantity >= 100 ? [whole, 0] : quantity >= 10 || weighed ? [tenths, 1] : [hundredths, 2]
   const [written, value] = fraction ?? [number.format(quantity), Number(quantity.toFixed(decimals))]

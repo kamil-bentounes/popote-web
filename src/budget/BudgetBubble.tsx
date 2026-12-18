@@ -4,6 +4,7 @@ import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
 import { budget, type Phrase } from '../textes/budget'
 import { budgetTransfer as texts } from '../textes/budget-transfer'
 import { Button } from '../ui/Button'
+import { classes } from '../ui/classes'
 import { formatAmount } from './amount'
 import { StrongPhrase } from './StrongPhrase'
 import type { BudgetWrites, Failure } from './useBudgetWrites'
@@ -206,7 +207,8 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
   const retrying = status === 'uncertain' || status === 'refused'
   const verifying = status === 'unverified' || status === 'checking'
   return (
-    <div data-write-line className="flex flex-wrap items-center gap-x-2">
+    // Écrite, elle s'écarte du bouton au-dessus et de son ombre dure ; vide, elle ne pousse rien.
+    <div data-write-line className={classes('flex flex-wrap items-center gap-x-2', (writes.pending || line !== null) && 'mt-2')}>
       <output className="text-note">{writes.pending ? texts.write.pending : line && lineText(line)}</output>
       {line && (retrying || verifying) && (
         <Button variant="jaune" size="petit" busy={status === 'checking'} onClick={() => (retrying ? writes.retry(line) : writes.verify(line))}>

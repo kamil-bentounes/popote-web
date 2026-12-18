@@ -478,6 +478,17 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(within(block('Soir')).getByText(plain(texts.day.planned('Resto')))).toBeVisible()
   })
 
+  it('« Prévu : … » d’un plat au nom d’un seul mot long se coupe avec un trait d’union, comme sa tuile et sa fiche', async () => {
+    const tomorrow = day(1)
+    const long = other('Anticonstitutionnellementpoêléedelégumes')
+    const planned = { lunch: mealBlock({ state: 'planned', plan: long }), dinner: mealBlock(), rest: { lines: [] } }
+    const plannedWeek = week({ meals: { 1: { lunch: [{ people: [SAM], state: 'planned', plan: long }] } } })
+    dayApi({ week: plannedWeek, days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: planned })] } })
+    await opens(tomorrow, 'Lundi 16 novembre')
+
+    expect(within(block('Midi')).getByText(plain(texts.day.planned('Anticonstitutionnellementpoêléedelégumes')))).toHaveClass('wrap-anywhere', 'hyphens-auto')
+  })
+
   it('« encore congelée » sur le soir d’aujourd’hui, et sur ma seule case quand l’autre mange autre chose', async () => {
     const soup = portion('soupe')
     const planned = { lunch: mealBlock(), dinner: mealBlock({ state: 'planned', plan: soup }), rest: { lines: [] } }
@@ -681,7 +692,7 @@ describe('La feuille d’une ligne', () => {
   })
 
   it('« Retirer » une part dont le repas prévu a été pris entre-temps : elle revient libre, et l’écran le dit (§ 10)', async () => {
-    const lost = { ...restored(false), lost_meals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }] }
+    const lost = { ...restored(false), lost_meals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'taken' as const }] }
     dayApi({ days: { [SAM]: [dayRead(), withoutLunch] }, remove: () => HttpResponse.json(lost) })
     const { user } = await opens()
     const sheet = await openLine(user, 'lasagnes')
@@ -700,8 +711,25 @@ describe('La feuille d’une ligne', () => {
     { dueOn: '2026-11-16', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie, à manger aujourd’hui.' },
     { dueOn: '2026-11-15', lostMeals: [], sentence: 'Retiré : lasagnes. La part reste sortie.' },
     {
+      dueOn: '2026-11-21',
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'taken' as const }],
+      sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger d’ici vendredi.',
+    },
+    // Sortie, elle ne tient plus jusqu'au repas où elle était prévue : rien n'a changé entre-temps, c'est sa date (§ 10).
+    {
       dueOn: '2026-11-17',
-      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM }],
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'expires_before' as const }],
+      sentence: 'Retiré : lasagnes. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue jeudi soir, à manger demain.',
+    },
+    {
+      dueOn: '2026-11-19',
+      lostMeals: [{ day: '2026-11-19', meal: 'lunch' as const, person_id: SAM, reason: 'expires_before' as const }],
+      sentence: 'Retiré : lasagnes. Je la remets au frigo : une part sortie ne retourne pas au congélateur. Elle n’est plus prévue jeudi midi, à manger d’ici mercredi.',
+    },
+    // Pris entre-temps, le repas l'emporte sur la date : l'API le dit, l'écran ne le devine pas.
+    {
+      dueOn: '2026-11-17',
+      lostMeals: [{ day: '2026-11-19', meal: 'dinner' as const, person_id: SAM, reason: 'taken' as const }],
       sentence: 'Retiré : lasagnes. Le repas prévu jeudi soir a changé entre-temps : la part revient libre. Elle reste sortie, à manger demain.',
     },
   ])('« Retirer » une part revenue sortie du congélateur le dit : « $sentence »', async ({ dueOn, lostMeals, sentence }) => {
@@ -1203,6 +1231,8 @@ describe('Ce que le jour offre encore', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
     const more = await within(sheet).findByRole('button', { name: texts.eatMore.more('gratin') })
     expect(within(sheet).queryByRole('button', { name: texts.eatMore.more('curry') })).toBeNull()
+    await waitFor(() => expect(more).not.toHaveAttribute('aria-disabled'))
+    expect(plain(within(sheet).getByRole('group', { name: 'gratin' }).textContent)).toBe('gratin encore 4 jours, 1 part − 0 +')
     await user.click(more)
     await waitFor(() => expect(more).toHaveAttribute('aria-disabled', 'true'))
     await tap(user, sheet, texts.eatMore.done)
@@ -1212,6 +1242,30 @@ describe('Ce que le jour offre encore', () => {
     expect(entries).toEqual([
       { id: expect.any(String), day: YESTERDAY, meal: 'dinner', items: [{ type: 'chosen_portion', portion_id: GRATIN_PART, portion_version: 1, expired_ok: false }] },
     ])
+  })
+
+  it('« + Manger autre chose en plus » sur le repas d’hier ne propose pas un plat dont seule une part à jeter est d’avant lui', async () => {
+    dayApi()
+    eatMoreApi({
+      dishes: [dish('dahl', { dish_id: CURRY, portions: 2, to_discard: 1, cooked_on: day(-5) })],
+      details: [
+        dishDetail('dahl', {
+          dish: { dish_id: CURRY, cooked_on: day(-5) },
+          portions: [
+            dishPortion({ cooked_on: day(-5), state: 'to_discard', allowed: { ...dishPortion().allowed, eat: false } }),
+            dishPortion({ cooked_on: day(0) }),
+            dishPortion({ cooked_on: day(0) }),
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.eatMore.open }))
+    const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
+
+    expect(await within(sheet).findByText(texts.eatMore.allCookedAfter)).toBeVisible()
+    expect(within(sheet).queryByRole('group', { name: 'dahl' })).toBeNull()
   })
 
   it('« + Manger autre chose en plus » sur le repas d’hier, quand tout le frigo a été cuit après, le dit', async () => {

@@ -92,8 +92,8 @@ export const week = {
   partOf: (firstName: string) => `part ${of(firstName)}`,
   forPeople: (firstNames: readonly string[]) => `pour ${list.format(firstNames)}`,
   /** Le nom d'un point du bandeau (§ 16) : « midi : rien de prévu ». */
-  dot: (meal: Meal, state: 'empty' | 'unnoted' | 'planned' | 'noted') =>
-    `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', unnoted: 'pas noté', planned: 'prévu', noted: 'noté' }[state]}`,
+  dot: (meal: Meal, state: 'empty' | 'away' | 'unnoted' | 'planned' | 'noted') =>
+    `${MEAL[meal]}\u202f: ${{ empty: 'rien de prévu', away: 'pas là', unnoted: 'pas noté', planned: 'prévu', noted: 'noté' }[state]}`,
   /** Ce qu'un lecteur d'écran lit d'un repas (§ 16) : « mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir ». */
   mealSentence: (day: string, meal: Meal, parts: readonly string[]) => `${day}, ${MEAL[meal]}\u202f: ${parts.join(', ')}`,
 
@@ -155,6 +155,10 @@ export const week = {
       confirm: 'C’est ça',
       /** Proposé : le choix noté n'a pas pu être lu. */
       unread: 'Je n’ai pas pu lire ton choix.',
+      /** Proposé : au premier placement, aucun repas coché ne laisserait rien à placer. */
+      pickOne: 'Coche au moins un repas\u202f: sinon, je n’ai rien à remplir.',
+      /** Proposé : dans « … », comme dans Réglages › La cuisine, aucun repas est un choix. */
+      none: 'Aucun repas coché\u202f: je ne remplirai rien pour toi.',
     },
     /** Dans « … » : changer les repas que Popote remplit pour moi. */
     fillMealsSetting: mealsToFill,
@@ -202,8 +206,14 @@ export const week = {
     /** Proposé : refermer ce qui ne place rien. */
     understood: 'D’accord',
     stamp: 'Semaine prête',
-    /** « Je te dirai quand sortir le curry. » : l'article du plat n'est pas connu, la phrase dit « les parts de curry » (proposé). */
-    done: (toTakeOut: string | null): Phrase => ({ strong: 'C’est posé\u202f!', after: toTakeOut === null ? '' : ` Je te dirai quand sortir les parts ${ofDish(toTakeOut)}.` }),
+    /**
+     * « Je te dirai quand sortir le curry. » : l'article du plat n'est pas connu, la phrase dit « les parts de curry », ou « la part »
+     * d'une seule (proposé).
+     */
+    done: (toTakeOut: { dish: string; count: number } | null): Phrase => ({
+      strong: 'C’est posé\u202f!',
+      after: toTakeOut === null ? '' : ` Je te dirai quand sortir ${isOne(toTakeOut.count) ? 'la part' : 'les parts'} ${ofDish(toTakeOut.dish)}.`,
+    }),
     /** « Il reste 12 parts de chili au congélateur. » Au frigo et sorties : proposé. */
     leftFree: (count: number, dish: string, place: 'taken_out' | 'fridge' | 'freezer') => {
       const where = { taken_out: isOne(count) ? 'sortie' : 'sorties', fridge: 'au frigo', freezer: 'au congélateur' }[place]
@@ -363,6 +373,14 @@ export const week = {
     complete: (day: string): Phrase => ({ strong: `${capitalized(day)} est complet.` }),
     /** « Il n'y a plus de lasagnes. » */
     noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${ofDish(dish)}.` }),
+    /**
+     * Proposé, sur le modèle de « Léa vient de changer ce repas. » : le repas répondu a changé avant la réponse ; `by`, l'autre membre
+     * qui l'a changé. « Regarde, et réessaie. » tant qu'il reste à noter.
+     */
+    changed: (when: string, by: string | null, stillToNote: boolean): Phrase => ({
+      strong: by === null ? `${capitalized(when)} vient de changer.` : `${by} vient de changer ${when}.`,
+      ...(stillToNote && { after: ' Regarde, et réessaie.' }),
+    }),
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé\u202f!',
     /** Proposé : le seul repas de « Noter ce repas » noté ou passé ; d'autres peuvent rester à rattraper. */
@@ -448,15 +466,18 @@ export const week = {
     /** Proposé : ce que dit l'écran d'une ligne retirée ; « Retiré » d'abord, qui ne s'accorde avec aucun nom. */
     removed: (label: string): Phrase => ({ strong: `Retiré\u202f: ${inSentence(label)}.` }),
     /**
-     * `taken` : le repas où la part était prévue, pris entre-temps ; elle revient alors libre, et l'écran le dit (§ 10). `out` : la part
-     * venait du congélateur ; elle revient sortie, jamais au congélateur, et se mange jusqu'au jour qu'il porte (§ 6.1), dit comme au
-     * Frigo : « à manger demain ».
+     * `lost` : le repas où la part était prévue et qu'elle ne reprend pas (§ 10) ; pris entre-temps, elle revient libre, et l'écran le
+     * dit ; `expired`, elle est sortie et ne tient plus jusque-là, et l'écran dit cette raison-là. `out` : la part venait du congélateur ;
+     * elle revient sortie, jamais au congélateur, et se mange jusqu'au jour qu'il porte (§ 6.1), dit comme au Frigo : « à manger demain ».
      */
-    restored: (label: string, taken: string | null, out: { offset: number; weekday: string } | null): Phrase => {
-      const freed = taken === null ? '' : ` Le repas prévu ${taken} a changé entre-temps\u202f: la part revient libre.`
-      if (out === null) return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: freed || ' La part revient où elle était.' }
-      const until = out.offset < 0 ? '' : `, à manger ${out.offset > 1 ? 'd’ici ' : ''}${dayWord(out.offset, out.weekday)}`
-      return { strong: `Retiré\u202f: ${inSentence(label)}.`, after: `${freed} ${taken === null ? 'La part' : 'Elle'} reste sortie${until}.` }
+    restored: (label: string, lost: { moment: string; expired: boolean } | null, out: { offset: number; weekday: string } | null): Phrase => {
+      const strong = `Retiré\u202f: ${inSentence(label)}.`
+      const until = out === null || out.offset < 0 ? '' : `, à manger ${out.offset > 1 ? 'd’ici ' : ''}${dayWord(out.offset, out.weekday)}`
+      if (lost?.expired)
+        return { strong, after: ` Je la remets au frigo\u202f: une part sortie ne retourne pas au congélateur. Elle n’est plus prévue ${lost.moment}${until}.` }
+      const freed = lost === null ? '' : ` Le repas prévu ${lost.moment} a changé entre-temps\u202f: la part revient libre.`
+      if (out === null) return { strong, after: freed || ' La part revient où elle était.' }
+      return { strong, after: `${freed} ${lost === null ? 'La part' : 'Elle'} reste sortie${until}.` }
     },
     /** Proposé : le « rien » retiré ; « Retiré : rien. » se lirait « rien n'a été retiré ». */
     nothingRemoved: (meal: Meal): Phrase => ({ strong: `Le ${MEAL[meal]} n’est plus noté.` }),

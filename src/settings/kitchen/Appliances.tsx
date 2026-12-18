@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import type { Appliance } from '../../api/ressources/kitchen'
+import { StaleKitchen, type Appliance } from '../../api/ressources/kitchen'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
@@ -44,6 +44,11 @@ export function Appliances({ appliances, writer, announce }: AppliancesProps) {
   const adjusted = appliances.find(({ code }) => code === adjustedCode)
   const { pending, failure } = writer
   const touched = pending?.kind === 'appliance' ? pending.code : undefined
+
+  // La cuisine a changé sous la feuille (l'autre a retiré l'appareil, ou réglé sa capacité) : « C'est bon » écraserait son geste. La
+  // feuille se ferme, et la carte montre la cuisine à jour avec le refus.
+  const staleUnderSheet = failure?.change.kind === 'appliance' && failure.error instanceof StaleKitchen
+  if (sheetOpen && (adjusted?.owned !== true || staleUnderSheet)) setSheetOpen(false)
 
   const toggle = (appliance: Appliance) =>
     writer.send({ kind: 'appliance', code: appliance.code, owned: !appliance.owned }, (kitchen) => {
@@ -109,7 +114,15 @@ export function Appliances({ appliances, writer, announce }: AppliancesProps) {
       <WriteStatus pending={touched !== undefined && !sheetOpen} onCancel={cancel} />
       {failure?.change.kind === 'appliance' && !sheetOpen && <Refusal error={failure.error} />}
       {adjusted !== undefined && (
-        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={textes.capacityOf(applianceName(adjusted.code))}>
+        <Sheet
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          // Le « … » qui l'a ouverte part avec l'appareil retiré : le focus va à sa pastille, plutôt que sur la page.
+          afterClose={() => {
+            if (!adjusted.owned) pills.current.get(adjusted.code)?.focus()
+          }}
+          title={textes.capacityOf(applianceName(adjusted.code))}
+        >
           <CapacityForm appliance={adjusted} writer={writer} onWritten={onCapacityWritten} />
         </Sheet>
       )}

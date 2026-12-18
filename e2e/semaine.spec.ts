@@ -144,6 +144,43 @@ for (const largeur of [320, 390]) {
   })
 }
 
+// À 320 px, une demi-colonne fait moins de 8rem : toute carte y met déjà son nom sous la vignette (`@max-[8rem]:flex-col`).
+test('à 390 px, un nom de plusieurs mots courts passe sous sa vignette plutôt que de s’y empiler un mot par ligne ; « Curry » reste à côté de la sienne', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'pc', 'la liste de téléphone se mesure à 390 px')
+  const nom = 'Tarte au jambon et fromage râpé très facile'
+  const noms = JSON.stringify(SEMAINE).replaceAll('"Gratin"', JSON.stringify(nom))
+  await page.route('**/api/v1/me/week', (route) => route.fulfill({ json: JSON.parse(noms) as typeof SEMAINE }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/semaine')
+  await expect(page.getByRole('region', { name: 'Les repas' })).toContainText(nom)
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+
+  // Pour chaque carte au nom donné : le haut de son nom moins le bas de sa vignette (positif : le nom est dessous).
+  const ecarts = (texte: string) =>
+    page.getByRole('region', { name: 'Les repas' }).evaluate((liste, texte) => {
+      const marcheur = document.createTreeWalker(liste, NodeFilter.SHOW_TEXT)
+      const ecarts: number[] = []
+      for (let noeud = marcheur.nextNode(); noeud !== null; noeud = marcheur.nextNode()) {
+        if (noeud.textContent !== texte || noeud.parentElement?.closest('[aria-hidden="true"]') == null) continue
+        const bloc = noeud.parentElement.closest('.flex-col')
+        const vignette = bloc?.previousElementSibling
+        if (bloc == null || vignette == null) continue
+        ecarts.push(Math.round(bloc.getBoundingClientRect().top - vignette.getBoundingClientRect().bottom))
+      }
+      return ecarts
+    }, texte)
+
+  const sousLaVignette = await ecarts(nom)
+  expect(sousLaVignette).not.toEqual([])
+  expect(sousLaVignette.filter((ecart) => ecart < 0)).toEqual([])
+  const aCote = await ecarts('Curry')
+  expect(aCote).not.toEqual([])
+  expect(aCote.filter((ecart) => ecart >= 0)).toEqual([])
+})
+
 test('les initiales de ceux qui mangent se lisent sur leur pastille, même sur la carte en tirets d’un repas « rien de prévu »', async ({ page }) => {
   // Demain midi, Sam mange des lasagnes et Léa n'a rien de prévu : sa carte en tirets, au texte gris, porte son initiale.
   const semaine = structuredClone(SEMAINE)

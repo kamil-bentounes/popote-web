@@ -1,4 +1,5 @@
 import type { Phrase } from './budget'
+import type { Who } from './week'
 
 // Textes du parcours « Aujourd'hui » (spec `2026-11-13-parcours-aujourdhui-design.md`), au mot près. Les noms des plats et les
 // prénoms viennent de l'API (P1) : ce catalogue ne calcule ni le jour ni le moment.
@@ -36,6 +37,27 @@ export const ofDish = (dish: string) => {
 }
 /** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
 export const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
+
+/**
+ * Un repas où une part annulée était prévue, qui a pris autre chose entre-temps : « demain soir » (`moment`, `offset` jours après
+ * aujourd'hui) et à qui il était ; `who` nul quand le foyer n'a pas pu se lire.
+ */
+export type ChangedMeal = { moment: string; offset: number; who: Who | null }
+
+/** « le repas de demain soir de Léa », « ton lundi midi », « votre repas d’hier soir » */
+function changedMeal({ moment, offset, who }: ChangedMeal): string {
+  const meal = Math.abs(offset) > 1 ? moment : `repas ${offset === -1 ? 'd’' : 'de '}${moment}`
+  switch (who?.kind) {
+    case 'me':
+      return `ton ${meal}`
+    case 'both':
+      return `votre ${meal}`
+    case 'other':
+      return `le ${meal} ${elides(who.firstName) ? 'd’' : 'de '}${who.firstName}`
+    default:
+      return `le ${meal}`
+  }
+}
 
 /** « 160 kcal, 2 g prot. », sans ce qui n'est pas connu ; vide si rien ne l'est. */
 const nutrients = (kcal: number | null, protein: number | null) =>
@@ -123,19 +145,26 @@ export const today = {
     other: 'Autre chose\u202f?',
     close: 'Fermer',
     /**
-     * § 10 de la spec Semaine : chaque part annulée retrouve le repas où elle était prévue, sauf s'il a été pris entre-temps ou si,
-     * sortie du congélateur, elle ne tient plus jusque-là ; elle revient alors au frigo, jamais au congélateur (§ 6.1), et la bulle le
-     * dit. `moments` : ces repas, « demain soir », chacun une fois.
+     * § 10 de la spec Semaine : chaque part annulée retrouve le repas où elle était prévue, sauf si ce repas a pris autre chose
+     * entre-temps (`taken`) ou si, sortie du congélateur, elle ne tient plus jusque-là (`expired`, ces repas dans `moments`,
+     * « demain soir », chacun une fois) ; elle revient alors au frigo, jamais au congélateur (§ 6.1), et la bulle dit pourquoi.
      */
-    cancelled: (freed: number, moments: readonly string[]): Phrase =>
-      freed === 0
-        ? undone
-        : {
-            ...undone,
-            after: ` ${single(freed) ? 'Je la remets' : 'Je les remets'} au frigo\u202f: une part sortie ne retourne pas au congélateur. ${
-              single(freed) ? 'Elle n’est plus prévue' : 'Elles ne sont plus prévues'
-            } ${list.format(moments)}.`,
-          },
+    cancelled: (taken: { parts: number; meals: readonly ChangedMeal[] }, expired: { parts: number; moments: readonly string[] }): Phrase => {
+      const said: string[] = []
+      if (taken.parts > 0)
+        said.push(
+          `${capitalized(list.format(taken.meals.map(changedMeal)))} ${single(taken.meals.length) ? 'a changé' : 'ont changé'} entre-temps\u202f: ${
+            single(taken.parts) ? 'la part revient libre' : 'les parts reviennent libres'
+          } au frigo.`,
+        )
+      if (expired.parts > 0)
+        said.push(
+          `${single(expired.parts) ? 'Je la remets' : 'Je les remets'} au frigo\u202f: une part sortie ne retourne pas au congélateur. ${
+            single(expired.parts) ? 'Elle n’est plus prévue' : 'Elles ne sont plus prévues'
+          } ${list.format(expired.moments)}.`,
+        )
+      return said.length === 0 ? undone : { ...undone, after: ` ${said.join(' ')}` }
+    },
     /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
     notCancelled: didNotWork,
     proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué\u202f!', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),

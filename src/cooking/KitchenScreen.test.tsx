@@ -140,13 +140,14 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
       screens: { me: kitchen({ current: card('c1', { text: 'Émince 3 oignons.', recipe_ids: [CURRY, LASAGNES] }) }) },
       sheets: [
         sheet(CURRY, 'Curry', [
-          { rank: 1, text: '3 oignons', quantity: 3, unit: null, state: 'recognized', food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } },
-          { rank: 2, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 1, text: '3 oignons', name: 'oignons', quantity: 3, unit: null, state: 'recognized', food: { id: 'a1', name: 'Oignon, cru', everyday_name: 'oignon' } },
+          { rank: 2, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
         ]),
         sheet(LASAGNES, 'Lasagnes', [
           {
             rank: 1,
             text: '600 g de bœuf haché',
+            name: 'bœuf haché',
             quantity: 900,
             unit: 'g',
             state: 'recognized',
@@ -175,6 +176,29 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(screen.queryByRole('list', { name: ingredientsOf('Curry') })).not.toBeInTheDocument()
   })
 
+  it('au dos, une ligne sans aliment reconnu se dit comme la recette l’écrit, mais sans ses nombres : une seule quantité, celle de la session', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1', { text: 'Égouttez les artichauts, puis arrosez d’huile de noix et ajoutez le sel et le piment doux.', recipe_ids: [CURRY] }) }) },
+      sheets: [
+        sheet(CURRY, 'Curry', [
+          { rank: 1, text: '80 g Artichauts marinés', name: 'Artichauts marinés', quantity: 320, unit: 'g', state: 'not_recognized', food: null },
+          { rank: 2, text: '2 c. à soupe d’huile de noix', name: 'huile de noix', quantity: 8, unit: 'c. à soupe', state: 'not_recognized', food: null },
+          { rank: 3, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+          { rank: 4, text: '1 cuil. à café Piment doux', name: 'Piment doux', quantity: 4, unit: 'c. à café', state: 'to_confirm', food: null },
+        ]),
+      ],
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Retourner la carte' }))
+    const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
+
+    const [artichokes, oil, salt, pepper] = within(curry).getAllByRole('listitem')
+    expect(artichokes).toHaveTextContent(/^Artichauts marinés320 g$/)
+    expect(oil).toHaveTextContent(/^Huile de noix8 c. à soupe$/)
+    expect(salt).toHaveTextContent(/^sel$/)
+    expect(pepper).toHaveTextContent(/^Piment doux4 c. à café$/)
+  })
+
   it('au dos, les lignes que l’étape demande, portées par la carte : sans lire la fiche, même sans réseau ; une recette sans ligne liée montre sa fiche', async () => {
     const { api, user } = open({
       screens: {
@@ -182,11 +206,11 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
           current: card('c1', {
             text: 'Émince les oignons.',
             recipe_ids: [CURRY, LASAGNES],
-            ingredients: [{ recipe_id: CURRY, text: '2 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon jaune, cru', everyday_name: 'oignon' } }],
+            ingredients: [{ recipe_id: CURRY, text: '2 oignons', name: 'oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'Oignon jaune, cru', everyday_name: 'oignon' } }],
           }),
         }),
       },
-      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
     })
     const flip = await screen.findByRole('button', { name: 'Retourner la carte' })
     onlineManager.setOnline(false)
@@ -222,7 +246,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
   it('au dos, une fiche qui se cherche puis ne se lit pas le dit sous son titre ; les ingrédients des autres recettes restent', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY, LASAGNES] }) }) },
-      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', name: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
     })
     let refuse = () => {}
     const refused = new Promise<void>((resolve) => {
@@ -282,6 +306,48 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(screen.queryByText('Tom : Lave la salade.')).not.toBeInTheDocument()
     expect(api.reads.some((read) => read.cookId === TOM && read.status === 200)).toBe(true)
     expect(announced()).toEqual(['À toi : Émince 3 oignons.', 'À Tom : Lave la salade.'])
+  })
+
+  // Une boîte à la largeur du texte prend celle de son plus long mot avec `break-words` : seul `wrap-anywhere` la laisse rétrécir.
+  describe('un invité au prénom long sans espace (40 lettres, la limite du champ)', () => {
+    const LONG = 'Bartholomeusvandenbergheschmidtlaurentin'
+    const guest = (current: OtherCook['current'], display_name: string | null = LONG): OtherCook => ({
+      cook_id: TOM,
+      person_id: null,
+      display_name,
+      name: LONG,
+      current,
+    })
+
+    it('sa pastille, « Aider … » et « … s’en va » coupent le prénom au lieu de sortir de l’écran', async () => {
+      const { user } = open({
+        screens: {
+          me: kitchen({
+            current: card('c1'),
+            others: [guest({ step_id: 't1', label_code: null, text: 'Lave la salade.' })],
+            others_todo: [{ step_id: 't2', label_code: null, text: 'Râpe le fromage.', cook_id: TOM }],
+          }),
+          [TOM]: kitchen({ current: card('t1', { text: 'Lave la salade.' }) }),
+        },
+      })
+      expect(within(await cardOf('Lave la salade.')).getByText(`À ${LONG}`)).toHaveClass('wrap-anywhere')
+      expect(screen.getByRole('button', { name: `Aider ${LONG}` })).toHaveClass('wrap-anywhere')
+      await user.click(screen.getByRole('button', { name: 'Plus d’actions' }))
+      expect(await screen.findByRole('button', { name: `${LONG} s’en va` })).toHaveClass('wrap-anywhere')
+    })
+
+    it('sur l’écran partagé, sans carte, « Rien pour … » coupe aussi le prénom, dans sa carte comme dans sa place vide', async () => {
+      setViewport(DESKTOP)
+      open({
+        screens: {
+          me: kitchen({ current: card('c1'), others: [guest(null), { ...guest(null, null), cook_id: LEA_COOK }] }),
+          [TOM]: kitchen({ current: null }),
+        },
+      })
+      const nothing = `Rien pour ${LONG} pour l’instant.`
+      expect(await screen.findByText(nothing, { selector: 'p' })).toHaveClass('wrap-anywhere')
+      expect(screen.getByText(nothing, { selector: 'strong' }).closest('p')).toHaveClass('wrap-anywhere')
+    })
   })
 
   it('« On partage cet écran », dans « … », montre une carte par cuisinier ; « Chacun son téléphone » revient à la ligne de l’autre', async () => {

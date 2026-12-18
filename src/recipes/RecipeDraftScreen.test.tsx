@@ -591,6 +591,20 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     [
       {
         id: 'q',
+        kind: 'quantity',
+        ingredient_id: 'i3',
+        choices: [
+          { quantity: 1, unit: null },
+          { quantity: 2, unit: null },
+        ],
+      },
+      '« du fromage » : quelle quantité ?',
+      ['1', '2', 'Pas compté', 'Autre'],
+      { kind: 'quantity', quantity: 1, unit: null },
+    ],
+    [
+      {
+        id: 'q',
         kind: 'verify_step',
         step_id: 's2',
         checks: ['oven_temperature'],
@@ -751,6 +765,27 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     expect(sent).toEqual([])
   })
 
+  // Au toucher, « Répondre » prend le focus : sans le rendre au champ, le clavier du téléphone se ferme sur une réponse à corriger.
+  it.each<[string, DraftQuestion, string]>([
+    ['des parts', { id: 'q', kind: 'servings', choices: [2] }, 'Combien de parts\u202f?'],
+    ['une quantité', { id: 'q', kind: 'quantity', ingredient_id: 'i5', choices: [] }, 'Quelle quantité\u202f?'],
+  ])('« Autre » %s, un nombre refusé : le champ en erreur reprend le focus, à chaque refus', async (_, asked, label) => {
+    fakeApi({ ...GRATIN, questions: [asked] })
+    const sent = answers()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+    await user.click(pill('Autre'))
+    const field = within(question()).getByRole('textbox', { name: label })
+    await user.type(field, '0')
+
+    for (const attempt of [1, 2]) {
+      await user.click(pill('Répondre'))
+      await waitFor(() => expect(field, `refus ${attempt}`).toHaveFocus())
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(sent).toEqual([])
+  })
+
   it('une quantité tapée sans unité compte des pièces', async () => {
     fakeApi(
       {
@@ -884,7 +919,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
 
     const said = await screen.findByText('C’est rangé dans tes recettes.')
-    expect(sent.map(({ body }) => body)).toEqual([{ force: false }])
+    expect(sent.map(({ body }) => body)).toEqual([{ force: false, as_new: false }])
     expect(sent[0]!.headers.get('If-Match')).toBe('"v3"')
     expect(sent[0]!.headers.get('Idempotency-Key')).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(screen.getByText('Gardée')).toBeInTheDocument()
@@ -905,7 +940,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder quand même' }))
 
     await screen.findByText('Gardée')
-    expect(sent.map(({ body }) => body)).toEqual([{ force: true }])
+    expect(sent.map(({ body }) => body)).toEqual([{ force: true, as_new: false }])
     expect(sent[0]!.headers.get('If-Match')).toBe('"v2"')
   })
 
@@ -1004,6 +1039,30 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await waitFor(() => expect(read(bubble())).toBe('Elle a déjà été corrigée : corrige plutôt votre version.'))
     await waitFor(() => expect(bubble()).toHaveFocus())
     expect(screen.getByRole('link', { name: 'Voir votre version' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
+  })
+
+  it('une correction dont la recette a été supprimée entre-temps le dit, et se garde comme nouvelle recette', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    let kept = 0
+    const sent = keeps(() =>
+      kept++ === 0 ? refusal(409, 'recette_supprimee')() : HttpResponse.json({ recipe_id: RECIPE_ID }, { status: 201 }),
+    )
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await waitFor(() =>
+      expect(read(bubble())).toBe('Cette recette a été supprimée entre-temps. Ta correction peut devenir une nouvelle recette.'),
+    )
+    await waitFor(() => expect(bubble()).toHaveFocus())
+    await user.click(screen.getByRole('button', { name: 'La garder comme nouvelle recette' }))
+
+    await screen.findByText('Gardée')
+    expect(sent.map(({ body }) => body)).toEqual([
+      { force: false, as_new: false },
+      { force: false, as_new: true },
+    ])
   })
 
   it('une correction ouverte sans page d’avant : Popote invite à corriger, et « Retour » mène aux recettes', async () => {

@@ -17,6 +17,7 @@ import { focusLikeBrowsers } from '../../test/focus'
 import { dish, dishDetail, dishPortion, fridgeView, HOUSEHOLD, LEA, SAM, TODAY } from '../../test/fridge'
 import { todayState } from '../../test/today'
 import { MotionProvider } from '../../ui/MotionProvider'
+import type { FreezeFree } from './useGestureChoice'
 
 // La fiche d'un plat sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
 const API = 'http://localhost:3000/api/v1'
@@ -107,6 +108,25 @@ describe('la fiche d’un plat (§ 9)', () => {
     expect(screen.getByRole('tab', { name: texts.place.freezer, hidden: true })).toBeInTheDocument()
     expect(reads.dishes).toEqual([CURRY.dish_id])
     expect(reads.fridge).toEqual([null])
+  })
+
+  it.each([
+    ['lue à l’ouverture', false],
+    ['lue d’avance', true],
+  ])('ouverte sans geste à reprendre (%s), le focus va au nom du plat, pas à la première part', async (_case, preloaded) => {
+    focusLikeBrowsers()
+    answers(VIEW, curryDetail())
+    const routeur = mount('/frigo', { strict: !preloaded })
+    await screen.findByRole('tab', { name: texts.place.freezer })
+    if (preloaded) {
+      const { queryClient } = routeur.options.context
+      await act(() => Promise.all([queryClient.ensureQueryData(dishOptions(CURRY.dish_id)), queryClient.ensureQueryData(foyerOptions)]))
+    }
+
+    await act(() => routeur.navigate({ to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id } }))
+
+    await within(await screen.findByRole('dialog')).findByRole('list', { name: texts.dish.portions })
+    expect(within(sheet()).getByRole('heading', { level: 2, name: 'Curry de lentilles' })).toHaveFocus()
   })
 
   it('dit le jour de cuisson et la date de la part la plus pressée encore bonne', async () => {
@@ -802,14 +822,14 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
   describe('ouverte par « Congèle-les » de la semaine (§ 5, priorité 3)', () => {
     /** Le frigo, puis la fiche du curry comme l'ouvre la bulle de la semaine. */
-    async function opensToFreeze(portions: DishPortion[], { preloaded = false } = {}) {
+    async function opensToFreeze(portions: DishPortion[], { preloaded = false, freezeFree = { wontLast: null } as FreezeFree } = {}) {
       // La coque pose le focus au contenu quand le chemin change ; derrière la feuille modale, un navigateur le refuse.
       focusLikeBrowsers()
       answers(VIEW, curryDetail({ portions }))
       // Rejoués, les effets de la fiche passeraient après l'ouverture de la feuille et cacheraient l'ordre de l'appli construite.
       const routeur = mount('/frigo', { strict: !preloaded })
       await screen.findByRole('tab', { name: texts.place.freezer })
-      const target = { to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id }, state: { freezeFree: true } } as const
+      const target = { to: '/frigo/plat/$dishId', params: { dishId: CURRY.dish_id }, state: { freezeFree } } as const
       if (preloaded) {
         const { queryClient } = routeur.options.context
         await act(() => Promise.all([queryClient.ensureQueryData(dishOptions(CURRY.dish_id)), queryClient.ensureQueryData(foyerOptions)]))
@@ -832,11 +852,34 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       expect(api.sent[0]).toMatchObject({ route: 'freezings', body: { parts: chosen(MINE, HERS), release_planned: false } })
     })
 
+    it('d’une proposition pas encore acceptée, « Combien ? » s’ouvre sur les parts qui ne tiendront pas, jamais sur celles qu’elle place (verif-parcours, l.876)', async () => {
+      // La part de Sam, que la proposition met à dimanche soir, est encore libre tant qu'elle n'est pas acceptée.
+      const lasting = dishPortion({ for_person_id: LEA, version: 6, due_on: '2026-11-21' })
+      const api = gestureApi({ selection: () => [MINE] })
+      const wontLast = { dueOn: MINE.due_on, count: 1, placed: [MINE.portion_id] }
+      const { user } = await opensToFreeze([MINE, HERS, lasting], { freezeFree: { wontLast } })
+
+      await waitFor(() => expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus())
+      expect(pressed()).toEqual([tokens()[1]])
+      await user.click(button('Congeler 1 part'))
+
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      expect(api.sent[0]).toMatchObject({ route: 'freezings', body: { parts: chosen(HERS), release_planned: false } })
+    })
+
     it('le plat déjà lu (le lien survolé l’a préchargé), le focus reste sur « Combien ? » une fois la feuille ouverte', async () => {
       gestureApi()
       await opensToFreeze([MINE, HERS], { preloaded: true })
 
       await waitFor(() => expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus())
+    })
+
+    it('rouverte par l’historique d’avant que la semaine dise quoi congeler, la fiche s’ouvre sur ses gestes', async () => {
+      gestureApi()
+      await opensToFreeze([MINE, HERS], { freezeFree: true as unknown as FreezeFree })
+
+      expect(button('Congeler')).toBeInTheDocument()
+      expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull()
     })
 
     it('sans part libre (placées entre-temps), la fiche s’ouvre sur ses gestes', async () => {
@@ -1403,6 +1446,17 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button('Je l’ai mangée'))
 
       expect(await within(sheet()).findByText(gestures.allNoted)).toBeInTheDocument()
+    })
+
+    it('à jeter depuis peu, des repas pas notés mais tous d’avant le plat : la phrase ne dit pas que tout est noté', async () => {
+      mealsApi({ notNoted: [notNoted('2026-11-12', 'dinner'), notNoted('2026-11-13', 'lunch')] })
+      gestureApi()
+      const { user } = await opensWith(MINE, toDiscardSince('2026-11-15', { cooked_on: '2026-11-15' }))
+
+      await user.click(button('Je l’ai mangée'))
+
+      expect(await within(sheet()).findByText('Aucun repas pas noté depuis que ce plat est là. Mangée à un repas déjà noté ? Change ce repas dans Semaine.')).toBeInTheDocument()
+      expect(within(sheet()).queryByText(gestures.allNoted)).toBeNull()
     })
 
     it('« Retour » revient aux gestes, le focus sur « Je l’ai mangée », sans rien écrire', async () => {

@@ -108,4 +108,7 @@ Le workflow `bout-en-bout.yml` est à part de `ci.yml` et n'est pas exigé par l
 - à la main. La case `push_reel` y ajoute l'essai du vrai service de push : c'est le seul endroit où le jouer quand le réseau local
   intercepte le TLS.
 
+En dépôt privé, seulement le lundi matin et à la main (`docs/ci.md`, « Le dépôt en privé »), avec le jeton `POPOTE_API_READ_TOKEN` pour lire
+`popote-api`.
+
 Il récupère `popote-api` sur sa branche `main`. Le rapport et les traces sont déposés en artefact `bout-en-bout`.

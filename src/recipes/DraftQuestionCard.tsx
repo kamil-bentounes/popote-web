@@ -3,6 +3,7 @@ import { UNIT_MAX, type DraftAnswer, type DraftQuestion, type ReadyDraft } from 
 import { draftQuestions as texts, type Said } from '../textes/recipe-drafts'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 import { FoodSearch } from './FoodSearch'
 import { formatDuration, formatQuantity } from './format'
 import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
@@ -106,7 +107,7 @@ function shape(
             answer: { kind: 'quantity', quantity, unit } as const,
           })),
           {
-            label: question.choices.some(({ unit }) => unit === 'g') ? texts.notCountedWeighed : texts.notCounted,
+            label: question.choices.some(({ unit }) => unit === 'g' || unit === null) ? texts.notCountedWeighed : texts.notCounted,
             answer: { kind: 'not_counted' },
           },
         ],
@@ -187,13 +188,15 @@ export function DraftQuestionCard({
   )
 }
 
-function AnswerForm({ busy, onSubmit, children }: { busy: boolean; onSubmit: () => void; children: ReactNode }) {
+/** `onSubmit` rend `false` quand la réponse est refusée : le champ en erreur reprend le focus. */
+function AnswerForm({ busy, onSubmit, children }: { busy: boolean; onSubmit: () => boolean; children: ReactNode }) {
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    onSubmit()
+    if (!onSubmit()) refused()
   }
   return (
-    <form noValidate onSubmit={submit} className="flex flex-wrap items-end gap-2">
+    <form ref={form} noValidate onSubmit={submit} className="flex flex-wrap items-end gap-2">
       {children}
       <Button type="submit" size="petit" busy={busy}>
         {texts.answer}
@@ -217,9 +220,10 @@ function NumberForm({
   const [wrong, setWrong] = useState(false)
   const submit = () => {
     const value = parseNumber(text)
-    if (!fits(value, entry)) return setWrong(true)
-    setWrong(false)
-    onAnswer(entry.answer(value))
+    const accepted = fits(value, entry)
+    setWrong(!accepted)
+    if (accepted) onAnswer(entry.answer(value))
+    return accepted
   }
   return (
     <AnswerForm busy={busy} onSubmit={submit}>
@@ -244,8 +248,9 @@ function QuantityForm({ busy, focusOnOpen, onAnswer }: { busy: boolean; focusOnO
   const [wrong, setWrong] = useState(false)
   const submit = () => {
     const value = parseNumber(quantity)
-    if (!fits(value, QUANTITY)) return setWrong(true)
-    setWrong(false)
+    const accepted = fits(value, QUANTITY)
+    setWrong(!accepted)
+    if (!accepted) return false
     const written = unit.trim()
     // Sans unité, une quantité compte des pièces (« 3 œufs ») : l'API attend alors `null`.
     onAnswer({
@@ -253,6 +258,7 @@ function QuantityForm({ busy, focusOnOpen, onAnswer }: { busy: boolean; focusOnO
       quantity: value,
       unit: written === '' ? null : written,
     })
+    return true
   }
   return (
     <AnswerForm busy={busy} onSubmit={submit}>

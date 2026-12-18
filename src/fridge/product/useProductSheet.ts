@@ -71,7 +71,7 @@ const allowed = (quantity: number) => quantity >= QUANTITY_MIN && quantity <= QU
 
 /** Ce qui empêche d'enregistrer : une quantité hors des bornes, ou effacée alors que le produit se compte dans une unité. */
 function quantityError(form: ProductForm, base: ProductDetail): string | undefined {
-  if (form.quantity.trim() === '') return base.unit === null ? undefined : errors.unitWithoutQuantity
+  if (form.quantity.trim() === '') return base.unit === null ? undefined : errors.quantityMissing
   const quantity = numberOf(form.quantity)
   return quantity === null || !allowed(quantity) ? errors.quantity : undefined
 }

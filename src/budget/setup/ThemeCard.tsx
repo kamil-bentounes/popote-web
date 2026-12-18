@@ -8,7 +8,7 @@ import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { toneAmong } from '../../ui/memberTone'
 import { formatAmount } from '../amount'
-import { ChargeLine, type LoanCodes, type Opened } from './ChargeLine'
+import { ChargeLine, type LineHandle, type LoanCodes, type Opened } from './ChargeLine'
 import { checkedOf, type Pill } from './pills'
 import type { DraftWrites } from './send'
 import { STEP } from './useDraftWrites'
@@ -54,6 +54,7 @@ export function ThemeCard({
   const lineId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const cardRef = useRef<HTMLElement>(null)
+  const lineRef = useRef<LineHandle>(null)
   const [open, setOpen] = useState<OpenKey | null>(null)
   // Une écriture notée ferme la ligne et rend le focus à sa pastille, une fois posée à l'écran.
   const focusTo = useRef<string | null>(null)
@@ -115,8 +116,15 @@ export function ThemeCard({
         <Heading id={headingId} ref={headingRef} tabIndex={-1} className="titre text-titre-s leading-tight">
           {label}
         </Heading>
+        {/* Une saisie de la ligne ouverte, pas encore notée, se garde avant de passer plus loin : sinon elle se perdrait sans un mot. */}
         {next && (
-          <Button variant="blanc" size="petit" onClick={next.onClick}>
+          <Button
+            variant="blanc"
+            size="petit"
+            onClick={() => {
+              if (!lineRef.current?.keep()) next.onClick()
+            }}
+          >
             {next.text}
           </Button>
         )}
@@ -151,6 +159,7 @@ export function ThemeCard({
       {opened && (
         <div id={lineId}>
           <ChargeLine
+            ref={lineRef}
             key={open?.kind === 'new' ? `new:${open.code}` : open?.id}
             opened={opened}
             setup={setup}

@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Charge, Setup } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
-import { catalog, charge, chargesDraft, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, tonesIn } from '../../test/budget'
+import { catalog, charge, chargesDraft, euros, forgottenList, LEA_SEAT, partnerSeat, SAM_SEAT, seat, tonesIn } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, SAM, type Sent } from '../../test/budget-setup'
 
 // La deuxième étape de « Poser le budget » (spec du monde Budget, § 5.2) : les sept thèmes, leurs pastilles, la ligne ouverte et les
@@ -119,7 +119,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
         path: '/budget/charges',
         ifMatch: null,
         key: KEY,
-        body: { id: UUID, scope: 'shared', owner_seat_id: null, label: 'Électricité', code: 'electricity', theme: 1, amount: euros(6_000), period: 'month', nature: 'fixed' },
+        body: { id: UUID, scope: 'shared', owner_seat_id: null, label: 'Électricité', code: 'electricity', theme: 1, amount: euros(6_000), period: 'month', nature: 'fixed', from_forgotten: false },
       },
     ])
   })
@@ -233,6 +233,96 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('C’est à deux, à toi, ou à Léa\u202f?')
     expect(charges(api)).toEqual([])
     expect(pills()).toContain('Électricité')
+  })
+
+  // Le bouton de la carte passe au thème suivant : une saisie de la ligne ouverte qui n'est pas notée se perdrait en silence.
+  describe('le bouton de la carte, une ligne ouverte', () => {
+    it('un montant tapé sans « à qui » : le thème ne passe pas, Popote demande à qui et le focus va au premier choix', async () => {
+      const { api, user } = await opens()
+      await user.click(pill('Électricité'))
+      await user.type(amount('Électricité'), '64,90')
+      await user.click(cardButton())
+      expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('C’est à deux, à toi, ou à Léa\u202f?')
+      const shared = within(line('Électricité')).getByRole('button', { name: 'À deux' })
+      expect(document.activeElement).toBe(shared)
+      expect(screen.getByRole('heading', { level: 2, name: 'Logement' })).toBeTruthy()
+      expect(api.sent).toEqual([])
+
+      await user.keyboard('{Enter}')
+      await within(card()).findByRole('button', { name: named('Électricité 64,90 €, à deux, cochée') })
+      await user.click(cardButton())
+      await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+      expect(api.sent.map(({ method, path }) => `${method} ${path}`)).toEqual(['POST /budget/charges', 'PATCH /budget/plan'])
+    })
+
+    it('ouverte sans rien de tapé, elle ne retient rien : le thème passe', async () => {
+      const { api, user } = await opens()
+      await user.click(pill('Électricité'))
+      await user.click(cardButton())
+      await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+      expect(charges(api)).toEqual([])
+    })
+
+    it('une charge rouverte et corrigée sans « Entrée » : la correction est notée, et le thème ne passe qu’au geste suivant', async () => {
+      const { api, user } = await opens(chargesDraft({ charges: [charge()] }))
+      await user.click(pill('Électricité 60 €, à deux, cochée'))
+      await user.clear(amount('Électricité'))
+      await user.type(amount('Électricité'), '62,50')
+      await user.click(cardButton())
+      await within(card()).findByRole('button', { name: named('Électricité 62,50 €, à deux, cochée') })
+      expect(screen.getByRole('heading', { level: 2, name: 'Logement' })).toBeTruthy()
+      expect(charges(api)).toEqual([{ method: 'PATCH', path: `/budget/charges/${charge().id}`, ifMatch: '"v1"', key: KEY, body: { amount: euros(6_250) } }])
+
+      await user.click(cardButton())
+      await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    })
+
+    it('rouverte sans rien changer, elle ne retient rien : le thème passe', async () => {
+      const { api, user } = await opens(chargesDraft({ charges: [charge()] }))
+      await user.click(pill('Électricité 60 €, à deux, cochée'))
+      await user.click(cardButton())
+      await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+      expect(charges(api)).toEqual([])
+    })
+
+    it('refusée par l’API : le bouton de la carte la rejoue avec sa clé au lieu de passer', async () => {
+      const { api, user } = await opens()
+      serveur.use(
+        http.post(
+          `${API}/budget/charges`,
+          async ({ request }) => {
+            api.sent.push({ method: 'POST', path: '/budget/charges', ifMatch: null, key: request.headers.get('Idempotency-Key'), body: await request.json() })
+            return HttpResponse.json({ type: 'about:blank', title: 'Panne', status: 500, detail: 'Panne.', instance: 'r7', code: 'erreur_interne' }, { status: 500, headers: { 'Content-Type': 'application/problem+json' } })
+          },
+          { once: true },
+        ),
+      )
+      await says(user, 'Électricité', '60', 'À deux')
+      await waitFor(() => expect(within(line('Électricité')).getAllByRole('status').map((status) => plain(status.textContent))).toContain('Pas noté.'))
+      await user.click(cardButton())
+      await within(card()).findByRole('button', { name: named('Électricité 60 €, à deux, cochée') })
+      expect(screen.getByRole('heading', { level: 2, name: 'Logement' })).toBeTruthy()
+      const posts = charges(api)
+      expect(posts).toHaveLength(2)
+      expect(posts[1]?.key).toBe(posts[0]?.key)
+      expect(api.draft.theme).toBe(1)
+    })
+
+    it('parmi les oublis aussi, un montant tapé sans « à qui » ne mène pas au récapitulatif', async () => {
+      const api = fakeDraft(serveur, chargesDraft({ theme: null, forgotten: forgottenList() }))
+      const user = userEvent.setup()
+      mount()
+      await screen.findByRole('heading', { level: 2, name: 'On oublie souvent' }, { timeout: 4000 })
+      const forgotten = () => screen.getByRole('region', { name: 'On oublie souvent' })
+      await user.click(within(forgotten()).getByRole('button', { name: 'Impôts' }))
+      await user.type(within(within(forgotten()).getByRole('group', { name: 'Impôts' })).getByRole('textbox', { name: 'Combien\u202f?' }), '20')
+      await user.click(within(forgotten()).getByRole('button', { name: 'Rien de tout ça' }))
+      // Impôts tombe une fois l'an : la ligne demande aussi son mois.
+      const alerts = await within(forgotten()).findAllByRole('alert')
+      expect(alerts.map((alert) => alert.textContent)).toEqual(['Le mois, d’abord.', 'C’est à deux, à toi, ou à Léa\u202f?'])
+      expect(screen.getByRole('heading', { level: 2, name: 'On oublie souvent' })).toBeTruthy()
+      expect(api.sent).toEqual([])
+    })
   })
 
   it('par trimestre ou par an, la ligne demande l’échéance ; le compteur par mois est celui de l’API', async () => {

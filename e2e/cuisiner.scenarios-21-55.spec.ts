@@ -114,8 +114,9 @@ test('50. sans allergie enregistrée, Popote le dit au menu proposé comme au re
 /** Répondre « Oui » ou « Non » à « « Le gratin » : c’est cuit ? », recette par recette, dans l’ordre de la feuille. */
 async function answer(sheet: Locator, answers: [rank: number, said: 'Oui' | 'Non'][]) {
   for (const [rank, said] of answers) {
-    await expect(sheet.getByText(`«\u00a0${titleOf(rank)}\u00a0» :`)).toBeVisible()
-    await sheet.getByRole('button', { name: said, exact: true }).click()
+    const question = sheet.getByRole('group').filter({ hasText: `«\u00a0${titleOf(rank)}\u00a0» :` })
+    await expect(question).toBeVisible()
+    await question.getByRole('button', { name: said, exact: true }).click()
   }
 }
 
@@ -173,6 +174,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
     measure: 'count',
     before: 5,
     after: 2,
+    unit: null,
     volume: false,
   } as const
   const stop = stopping(

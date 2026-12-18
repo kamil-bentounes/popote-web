@@ -23,6 +23,7 @@ import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
+import { leaveSheet, useBackCloses } from '../ui/useBackCloses'
 import { Appliances, InventedBand, Summary, Values } from './RecipeFacts'
 import { Ingredients, Steps } from './RecipeLines'
 import { RecipePicture } from './RecipePicture'
@@ -137,9 +138,14 @@ function BackLink() {
 
 function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
   const navigate = route.useNavigate()
+  const router = useRouter()
   const preference = usePreference(sheet.id)
   const [removing, setRemoving] = useState(false)
-  const removal = useRemoval(sheet.id, () => navigate({ to: '/recettes', replace: true }))
+  useBackCloses('recipeRemoval', removing, () => setRemoving(false))
+  const removal = useRemoval(sheet.id, async () => {
+    await leaveSheet(router, 'recipeRemoval')
+    await navigate({ to: '/recettes', replace: true })
+  })
   // Le brouillon s'ajoute à l'historique : son « Retour » revient ici.
   const correction = useCorrection(sheet.id, (draftId) => navigate({ to: '/recettes/brouillon/$id', params: { id: draftId } }))
   const pressed = sheet.preference.kind
@@ -306,6 +312,7 @@ function ServingsBar({
 }) {
   const navigate = route.useNavigate()
   const addition = useMenuAddition(recipeId)
+  useBackCloses('whichMenu', addition.choice !== null, addition.dismiss)
   const menus = addition.choice?.menus ?? []
   const nameOf = sessionNames(menus, parisToday())
   const change = (step: number) =>

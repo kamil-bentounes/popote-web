@@ -196,15 +196,22 @@ describe('Peser le plat (§ 12.1)', () => {
     expect(api.writes.map(({ body }) => body)).toEqual([{ recipe_id: LASAGNES, grams: 1180, confirm: false }])
   })
 
-  it.each(['0', '12,5', '50001', '50 001', '1 18', '11 80'])('« %s » n’est pas un poids : le champ le dit, rien ne part', async (typed) => {
-    const { api, user } = open()
-    const lasagnes = await card('Lasagnes · 4 barquettes')
+  it.each(['0', '12,5', '50001', '50 001', '1 18', '11 80'])(
+    '« %s » n’est pas un poids : le champ le dit et reprend le focus, à chaque refus ; rien ne part',
+    async (typed) => {
+      const { api, user } = open()
+      const lasagnes = await card('Lasagnes · 4 barquettes')
 
-    await weigh(user, lasagnes, typed)
+      await weigh(user, lasagnes, typed)
 
-    expect(within(lasagnes).getByRole('alert')).toHaveTextContent('Un nombre entier de grammes, de 1 à 50 000.')
-    expect(api.writes).toEqual([])
-  })
+      const field = within(lasagnes).getByLabelText(LASAGNES_FIELD)
+      expect(within(lasagnes).getByRole('alert')).toHaveTextContent('Un nombre entier de grammes, de 1 à 50 000.')
+      await waitFor(() => expect(field).toHaveFocus())
+      await user.click(within(lasagnes).getByRole('button', { name: 'C’est pesé' }))
+      await waitFor(() => expect(field).toHaveFocus())
+      expect(api.writes).toEqual([])
+    },
+  )
 
   it('une pesée refusée : la bulle le dit ; la renvoyer garde sa clé, un autre poids en prend une autre', async () => {
     const { user } = open()

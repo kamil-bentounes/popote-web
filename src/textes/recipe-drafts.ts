@@ -345,6 +345,9 @@ export const recipeDraft = {
     // Sans sujet : l'autre membre du foyer a pu la corriger.
     replaced: 'Elle a déjà été corrigée\u202f: corrige plutôt votre version.',
     seeCopy: 'Voir votre version',
+    // L'autre membre l'a supprimée pendant la correction : la correction reste, à garder à part.
+    deleted: 'Cette recette a été supprimée entre-temps. Ta correction peut devenir une nouvelle recette.',
+    keepAsNew: 'La garder comme nouvelle recette',
   },
   // Proposé.
   toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
@@ -436,7 +439,7 @@ export const draftQuestions = {
   choices: 'Les réponses',
   other: 'Autre',
   notCounted: 'Un filet (pas compté)',
-  /** À côté de grammes : « un filet » de lentilles ne veut rien dire. */
+  /** À côté de grammes ou de pièces : « un filet » de lentilles ou de jaunes d'œufs ne veut rien dire. */
   notCountedWeighed: 'Pas compté',
   keepStep: 'Je la garde telle quelle',
   answer: 'Répondre',

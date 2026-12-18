@@ -256,7 +256,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
 
     expect(name()).toHaveAccessibleDescription(texts.add.error.name)
     expect(name()).toHaveFocus()
-    expect(quantity()).toHaveAccessibleDescription(texts.add.error.unitWithoutQuantity)
+    expect(quantity()).toHaveAccessibleDescription('Dis combien.')
     expect(received.changes).toEqual([])
   })
 
@@ -345,7 +345,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await user.clear(quantity())
     await user.click(button(texts.product.save))
 
-    expect(quantity()).toHaveAccessibleDescription(texts.add.error.unitWithoutQuantity)
+    expect(quantity()).toHaveAccessibleDescription('Dis combien.')
     expect(quantity()).toHaveFocus()
     expect(received.changes).toEqual([])
   })

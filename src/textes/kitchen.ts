@@ -1,6 +1,6 @@
 import type { Arrival } from '../cooking/useKitchenGestures'
 import type { Phrase } from './budget'
-import { formatDuration } from '../recipes/format'
+import { formatDuration, unitPlural } from '../recipes/format'
 import { lowerFirst } from '../shopping/written'
 import { agreedWith, applianceName, capitalized, listed } from './plan'
 
@@ -238,6 +238,8 @@ export const kitchen = {
     /** Après la phrase d'un plan refait (proposé : la spec dit seulement « puis la nouvelle heure de fin »). */
     finishAfter: (time: string) => `Fin vers ${time}.`,
     skipped: { strong: 'Remise à plus tard.' } satisfies Phrase,
+    /** Proposé : l'étape passée revient aussitôt quand le cuisinier n'a plus rien d'autre à faire. */
+    skippedComesBack: { strong: 'Rien d’autre à faire avant elle\u202f:', after: ' la revoici.' } satisfies Phrase,
     /** Proposé : sans réseau, l'écran sait seulement qu'une étape l'attend. */
     notSkippable: (titles: readonly string[]): Phrase => ({
       strong: 'On ne peut pas la passer\u202f:',
@@ -348,6 +350,8 @@ export const kitchen = {
     remaining: (label: string, unit: string) => `${label}\u202f: il en reste combien, ${unit}\u202f?`,
     inGrams: 'en grammes',
     inPieces: 'en pièces',
+    /** « en boîtes », « en gousses » : l'unité du compte, au pluriel. */
+    inUnits: (unit: string) => `en ${unitPlural(unit)}`,
     inCentilitres: 'en centilitres',
     keep: 'Garder',
     bounds: (most: string) => `Un nombre entier, de 0 à ${most}.`,

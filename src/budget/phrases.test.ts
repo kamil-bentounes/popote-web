@@ -116,7 +116,7 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
   describe('le refus de ma proposition, que je lis dans ma bulle (§ 12.1)', () => {
     const refusedState = budgetState({ bubble: bubble({ situation: 'proposal_refused', proposal_id: proposal().id }), partner: { joined: true, first_name: 'Léa' } })
     const refused = (changes: ProposedChange[]) => {
-      const phrase = bubblePhrase(refusedState, 'Sam', undefined, refusedChange(proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes })))
+      const phrase = bubblePhrase(refusedState, 'Sam', undefined, refusedChange(proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes }), 'Léa', null))
       return phrase && plain(`${phrase.before ?? ''}[${phrase.strong}]${phrase.after ?? ''}`)
     }
 
