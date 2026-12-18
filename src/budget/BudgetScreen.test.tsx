@@ -346,6 +346,22 @@ describe('l’écran Budget', () => {
     expect(plain(topBlock().textContent)).toContain('239 €')
   })
 
+  it('du 1er au 5, la variante de début de mois dit aussi ce qui est mis de côté (§ 10 : « 60 € à décider »)', async () => {
+    const base = budgetState()
+    const setAside = { total: euros(18_600), leftover_to_decide: euros(12_600), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(6_000) }
+    const { unmount } = await shows(
+      budgetState({ set_aside: setAside, to_finish: { ...base.to_finish!, mode: 'on_account', state: 'ok', note: 'awaiting_both_transfers', amount: euros(0), per_day: null, balance: null } }),
+    )
+    expect(plain(topBlock().textContent)).toBe(
+      'Sur le compte joint0 €Il attend vos deux virements de novembre. Mis de côté : 126 € à décider et 60 € déjà versés pour décembre.Lu à 21 h',
+    )
+    unmount()
+    await shows(budgetState({ set_aside: setAside, to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null } }))
+    expect(plain(topBlock().textContent)).toBe(
+      'Pour tout novembre1 063 €Vos 3 charges sont couvertes. Mis de côté : 126 € à décider et 60 € déjà versés pour décembre.Lu à 21 h',
+    )
+  })
+
   it('dès le 29 : le virement de décembre, nommé par son mois, et « Décembre se prépare »', async () => {
     const base = budgetState()
     await shows(

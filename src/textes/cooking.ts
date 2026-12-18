@@ -50,7 +50,9 @@ export const cooking = {
   yesterday: 'hier',
   /** La bulle (§ 5) : une seule chose à faire, dans l'ordre de priorité de l'API. */
   bubble: {
-    /** La spec dit « Sors les lasagnes du four. » : l'état du monde ne nomme ni la recette ni le geste (question posée). */
+    /** « Dring ! Sors « Lasagnes » du four. » : la phrase de l'alarme de la cuisine. */
+    alarm: (phrase: string): Phrase => ({ strong: 'Dring\u202f!', after: ` ${phrase}` }),
+    /** Sans le minuteur, que l'API rend pourtant avec la bulle. */
     ringing: { strong: 'Dring\u202f!', after: ' Un minuteur sonne.' },
     cooking: (done: number, total: number): Phrase => ({ strong: 'On est en cuisine.', after: ` ${counted(done, 'étape', 'étapes')} sur ${total}.` }),
     toStore: (count: number): Phrase => ({ strong: 'C’est cuit\u202f!', after: ` ${trays(count)} à ranger.` }),
@@ -80,6 +82,8 @@ export const cooking = {
   sessionOf: (day: string) => `Session du ${day}`,
   /** Deux sessions du même nom : l'heure où chacune est née. */
   sessionAt: (name: string, time: string) => `${name}, ${time}`,
+  /** Deux sessions du même nom nées dans la même minute : leur rang de naissance. */
+  sessionRank: (name: string, rank: number) => `${name} (${rank})`,
   /** L'état d'une session sur sa carte : les mots de la spec, § 4.2. */
   state: {
     menu: 'Menu',

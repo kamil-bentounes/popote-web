@@ -488,6 +488,36 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     await waitFor(() => expect(routeur.state.location.search).toEqual({}))
     expect(await screen.findByText('0 / 10 parts')).toBeVisible()
   })
+
+  // D'un menu à l'autre, l'adresse reste : la coque ne déplace pas le focus, et le lien activé part avec le menu qu'il quitte.
+  describe('le focus au passage d’un menu à l’autre, au clavier', () => {
+    it.each([
+      ['rien à proposer', [], 'Je n’ai pas de menu à te proposer. Choisis tes recettes.'],
+      ['un menu proposé', [FIRST], 'Voilà un menu. Ça te va ?'],
+    ])('« Propose-moi », %s : le focus va à ce que dit Popote', async (_, ranking, said) => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking })
+      const { user } = mount(`/cuisiner/session/${ID}/menu`)
+
+      ;(await screen.findByRole('link', { name: 'Propose-moi' })).focus()
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => expect(bubble()).toHaveTextContent(said))
+      expect(bubble()).toHaveFocus()
+    })
+
+    it('« Je choisis » : le focus va à ce que dit Popote du menu choisi', async () => {
+      const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+      fakeMenuProposals(server, api, { ranking: [] })
+      const { user } = mount(PROPOSED)
+
+      ;(await screen.findByRole('link', { name: 'Je choisis' })).focus()
+      await user.keyboard('{Enter}')
+
+      await screen.findByText('0 / 10 parts')
+      expect(bubble()).toHaveFocus()
+    })
+  })
 })
 
 describe('« Le dire » sur le menu proposé (§ 6.2)', () => {

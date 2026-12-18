@@ -84,7 +84,7 @@ export function BankSetting() {
       {joint && (
         <>
           <ConfirmedAction action={texts.changeBank} confirm={texts.changeBankConfirm} pause={write.busy} onConfirm={() => void navigate({ to: '/budget/banque/changer' })} />
-          <ConfirmedAction action={texts.disconnect} confirm={texts.confirm} busy={write.busy} onConfirm={() => write.start(joint)} />
+          <ConfirmedAction action={texts.disconnect} confirm={texts.confirm} busy={write.busy} onConfirm={() => write.run(joint)} />
         </>
       )}
       <SettingsWriteLine write={write} onRetry={write.start} />

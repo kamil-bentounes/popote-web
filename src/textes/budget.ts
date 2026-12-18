@@ -178,6 +178,8 @@ export const budget = {
     balanceShort: (amount: string, parts: string) => `Sur le compte\u202f: ${amount}, pas assez pour ${parts}.`,
     keptFor: (amount: string, label: string) => `${amount} gardés pour «\u202f${label}\u202f»`,
     cushion: (amount: string) => `${amount} gardés en coussin`,
+    /** La variante de début de mois, qui ne dit pas le solde (proposée). */
+    setAside: (parts: string) => `Mis de côté\u202f: ${parts}.`,
     toDecide: (amount: string) => `${amount} à décider`,
     toTake: (amount: string) => `${amount} à reprendre`,
     toDeduct: (amount: string) => `${amount} à déduire`,

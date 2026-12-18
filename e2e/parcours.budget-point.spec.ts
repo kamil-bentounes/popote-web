@@ -25,10 +25,13 @@ async function openSettings(page: Page) {
   await expect(page).toHaveURL(/\/budget\/reglages$/)
 }
 
-/** Du Budget au point : la bulle le propose dès que le mois est bouclé. */
-async function openReview(page: Page) {
+/**
+ * Du Budget au point : la bulle le propose dès que le mois est bouclé ; une fois le point validé par l'un, elle pose aux deux la question
+ * du reste (§ 10).
+ */
+async function openReview(page: Page, bubbleSays = 'Novembre est bouclé ! On fait le point ?') {
   await page.goto('/budget')
-  await expect(said(page)).toHaveText(exactly('Novembre est bouclé ! On fait le point ?'))
+  await expect(said(page)).toHaveText(exactly(bubbleSays))
   await page.getByRole('link', { name: 'Faire le point' }).click()
   await expect(page).toHaveURL(/\/budget\/point$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Le point de novembre')
@@ -88,9 +91,9 @@ test.describe('le point du 1er', () => {
     await expect(topBlock(lea)).toContainText(spaced('dont 80 € gardés pour « Copropriété » et 60 € à décider.'))
     await expect(transferRow(lea, 'Ton virement')).toHaveText(exactly('LTon virement372 €Reçu le 30'))
 
-    // « Non » : la question revient à Sam, telle quelle.
+    // « Non » : la question revient à Sam, telle quelle ; chez Léa, la bulle repose la question du reste, le point étant fait.
     await lea.getByRole('button', { name: 'Non' }).click()
-    await expect(said(lea)).toHaveText(exactly('Novembre est bouclé ! On fait le point ?'))
+    await expect(said(lea)).toHaveText(exactly('Les 60 € qui restent ?'))
     await expect(topBlock(lea)).toContainText(spaced('et 60 € à décider.'))
     await page.reload()
     await page.getByRole('link', { name: 'Faire le point' }).click()
@@ -103,7 +106,7 @@ test.describe('le point du 1er', () => {
     await page.getByRole('button', { name: 'C’est noté' }).click()
     await expect(page.getByText('60 € à décider', { exact: true })).toBeVisible()
 
-    await openReview(lea)
+    await openReview(lea, 'Les 60 € qui restent ?')
     await expect(bubble(lea)).toHaveText(exactly('Novembre est bouclé ! 60 € n’ont pas été dépensés.'))
     await expect(leftoverQuestion(lea).getByRole('button')).toHaveText(['Le reprendre', 'Le garder en coussin', 'Le déduire'])
     await expect(lea.getByText('60 € à décider', { exact: true })).toBeVisible()
