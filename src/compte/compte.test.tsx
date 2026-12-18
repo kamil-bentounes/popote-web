@@ -873,6 +873,21 @@ describe('modifier son prénom', () => {
     await waitFor(() => expect(corps).toEqual([{ display_name: trente }]))
   })
 
+  it('« -\' » n’a que des signes permis mais aucune lettre : la phrase du refus (`422`) dit la règle manquée', async () => {
+    apiDuCompte()
+    serveur.use(http.patch(`${API}/me`, () => refuse(422, 'donnees_invalides')))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(modifier())
+    const feuille = await screen.findByRole('dialog')
+    const champ = within(feuille).getByRole('textbox', { name: textes.tonPrenom })
+    await user.clear(champ)
+    await user.type(champ, "-'")
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(/au moins une lettre/i)
+  })
+
   it('un prénom que l’API refuse (`422`) : le champ le dit, la feuille reste ; une panne : l’alerte, et le prénom tapé reste', async () => {
     apiDuCompte()
     let reponse = () => refuse(422, 'validation')
