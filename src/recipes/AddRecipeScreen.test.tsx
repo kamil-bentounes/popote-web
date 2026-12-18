@@ -296,6 +296,20 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     await waitFor(() => expect(read(bubble())).toBe('Je ne peux pas lire cette adresse. Colle plutôt le texte.'))
   })
 
+  // Une page longue sans recette publiée (Wikipédia) : « coupe la recette en deux » ne se suit pas pour un lien.
+  it.each([
+    [false, 'Cette page est trop longue pour un brouillon. Colle plutôt la recette elle-même.'],
+    [true, 'Cette page est trop longue pour un brouillon. Tu peux l’écrire toi-même.'],
+  ])('une page trop longue dit quoi faire d’autre que la couper (au repos : %s)', async (isResting, said) => {
+    if (isResting) resting()
+    fakeApi([() => problem(422, 'recette_trop_grande')])
+    const { user } = await opens()
+
+    await link(user, 'https://fr.wikipedia.org/wiki/Cassoulet')
+
+    await waitFor(() => expect(read(bubble())).toBe(said))
+  })
+
   it('après un échec, ouvrir une autre façon de donner sa recette rend la bulle d’accueil ; rouvrir la même garde l’échec', async () => {
     fakeApi([() => problem(422, 'lien_refuse')])
     const { user } = await opens()

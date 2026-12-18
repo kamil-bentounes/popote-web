@@ -559,6 +559,19 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(writes).toEqual([])
   })
 
+  // Le geste ne se défait pas : deux fois Entrée ne doit pas suffire à supprimer.
+  it('au clavier, la feuille s’ouvre sur « Garder » : Entrée referme sans rien supprimer', async () => {
+    const { writes } = fakeApi()
+    const { user } = await opens()
+    button('Supprimer').focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Garder' })).toHaveFocus())
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(writes).toEqual([])
+  })
+
   it('déjà cuisinée, elle ne se supprime plus : la feuille propose « Plus jamais »', async () => {
     const { writes } = fakeApi()
     serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(409, 'recette_deja_cuisinee')))

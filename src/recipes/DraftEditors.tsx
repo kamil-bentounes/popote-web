@@ -202,8 +202,9 @@ export function IngredientForm({
     const read = rewrittenFrom !== null && amountUntouched ? rewrittenQuantity(rewrittenFrom, lineText) : null
     const amount = read !== null && fits(read, QUANTITY) ? read : optionalNumber(quantity, QUANTITY)
     if (amount === undefined) return refuse('quantity', draftQuestions.bounds.quantity)
-    const writtenNumber = rewrittenFrom !== null && writesItsQuantity(rewrittenFrom) ? leadingNumber(lineText) : null
-    if (writtenNumber !== null && amount !== null && parseNumber(writtenNumber) !== amount) {
+    const writtenNumber = line !== null && writesItsQuantity(line) ? leadingNumber(lineText) : null
+    // Laissée telle quelle, la ligne suit une autre quantité (`rewrittenLine`), mais aucun nombre ne s'efface d'elle.
+    if (writtenNumber !== null && (amount === null || (rewrittenFrom !== null && parseNumber(writtenNumber) !== amount))) {
       return refuse('quantity', texts.lineDisagrees(writtenNumber))
     }
     setWrong(null)
@@ -213,6 +214,8 @@ export function IngredientForm({
     const written = line !== null && lineText === line.text ? rewrittenLine(line, { quantity: amount, unit: lineUnit }) : lineText
     onSave({ id, text: written, quantity: amount, unit: lineUnit, counted, food_id: food?.id ?? null })
   }
+  const foodLabel =
+    food?.id !== line?.food?.id ? texts.food.chosen : line?.state === 'to_confirm' ? texts.food.proposed : texts.food.recognized
   const pick = (chosen: FoodReference) => {
     setFood(chosen)
     setSearching(false)
@@ -259,7 +262,7 @@ export function IngredientForm({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <p className="break-words">
-          {texts.food} <strong>{food?.name ?? texts.noFood}</strong>
+          {foodLabel} <strong>{food?.name ?? texts.noFood}</strong>
         </p>
         <Button
           ref={changeFoodButton}

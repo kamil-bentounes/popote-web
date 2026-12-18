@@ -112,6 +112,13 @@ export const addRecipe = {
           return { strong: 'Je n’arrive pas à lire.', after: ' Redis la recette\u202f: ses ingrédients et ses étapes.' }
         return { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même\u202f: ses ingrédients et ses étapes.' }
       case 'too_large':
+        // Proposé : une page ne se coupe pas en deux. Trop longue sans recette publiée, ou recette publiée trop grande : l'API ne les
+        // distingue pas, ces mots valent pour les deux.
+        if (source === 'link')
+          return {
+            strong: 'Cette page est trop longue pour un brouillon.',
+            after: resting ? ' Tu peux l’écrire toi-même.' : ' Colle plutôt la recette elle-même.',
+          }
         // Proposé : les mots de l'API.
         return { strong: 'C’est trop long pour un brouillon.', after: ' Coupe la recette en deux.' }
       case 'link_refused':
@@ -461,7 +468,8 @@ export const draftEdits = {
   lineLabel: 'La ligne',
   quantity: 'Quantité (facultatif)',
   unit: 'Unité (facultatif)',
-  food: 'Aliment reconnu\u202f:',
+  // Proposé : « reconnu » quand Popote en est sûre, « proposé » sur une ligne « laquelle ? », « choisi » une fois changé à la main.
+  food: { recognized: 'Aliment reconnu\u202f:', proposed: 'Aliment proposé\u202f:', chosen: 'Aliment choisi\u202f:' },
   noFood: 'aucun',
   changeFood: 'Changer l’aliment',
   notCounted: 'Pas compté (le sel, un filet d’huile)',
