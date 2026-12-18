@@ -69,7 +69,7 @@ export function PageSupprimer() {
   async function supprime() {
     if (!(await supprimeParCetEssai(suppression.mutateAsync()))) return
     oublieLaCle()
-    oublieLaSession()
+    oublieLaSession('supprime')
     await forgetEveryKitchen()
     annonceLAdieu()
     await navigate({ to: '/adieu', replace: true })

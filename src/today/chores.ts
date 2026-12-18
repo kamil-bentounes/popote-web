@@ -1,7 +1,7 @@
 import type { Chore, ResolvableChore, Today } from '../api/ressources/today'
 import { daysBetween, formatWeekday, formatWeekdayName } from '../budget/calendar'
 import { pauseDay } from '../cooking/phrases'
-import { portionChorePhrase } from '../fridge/phrases'
+import { portionChorePhrase, type Reader } from '../fridge/phrases'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import type { EtatMarmite } from '../ui/etatsMarmite'
@@ -22,7 +22,7 @@ function whenFor({ day, meal }: TakeOut['for'], today: string): string {
   return words.weekday(days < 7 ? formatWeekdayName(day) : formatWeekday(day), meal)
 }
 
-export function chorePhrase(chore: Chore, today: string): Phrase {
+export function chorePhrase(chore: Chore, today: string, reader: Reader): Phrase {
   switch (chore.kind) {
     case 'take_out':
       return texts.chore.takeOut(chore.portion_ids.length, chore.dish_short_name, whenFor(chore.for, today))
@@ -31,7 +31,7 @@ export function chorePhrase(chore: Chore, today: string): Phrase {
     case 'paused':
       return texts.chore.paused(pauseDay(chore.since, today))
     default:
-      return portionChorePhrase(chore, today)
+      return portionChorePhrase(chore, today, reader)
   }
 }
 
@@ -53,12 +53,12 @@ export function invitationPhrase(kitchen: Today['worlds']['kitchen'], today: str
  * Ce que dit la bulle quand la chose à faire a la parole : l'écriture en cours, sinon la chose que montre P1, sinon l'invitation à
  * cuisiner ; `null` laisse la salutation. `arrived` : la salutation a eu ses 1,5 s ; `resting` : Popote se repose.
  */
-export function choreSaid(state: Today, chores: Chores, arrived: boolean, resting: boolean): Phrase | null {
+export function choreSaid(state: Today, chores: Chores, arrived: boolean, resting: boolean, reader: Reader): Phrase | null {
   const { step, chore: touched } = chores
   if (step !== null && touched !== null) {
     switch (step.name) {
       case 'sending':
-        return chores.write === 'undo' ? texts.chore.discarded : chorePhrase(touched, state.day)
+        return chores.write === 'undo' ? texts.chore.discarded : chorePhrase(touched, state.day, reader)
       case 'pending':
         return texts.chore.pending
       case 'checking':
@@ -78,7 +78,7 @@ export function choreSaid(state: Today, chores: Chores, arrived: boolean, restin
     }
   }
   if (!arrived) return null
-  return state.chore === null ? invitationPhrase(state.worlds.kitchen, state.day, resting) : chorePhrase(state.chore, state.day)
+  return state.chore === null ? invitationPhrase(state.worlds.kitchen, state.day, resting) : chorePhrase(state.chore, state.day, reader)
 }
 
 export const choreMood = (step: ChoreStep | null): EtatMarmite =>

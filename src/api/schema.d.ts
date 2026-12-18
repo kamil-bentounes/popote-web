@@ -19751,6 +19751,11 @@ export interface components {
             /** Error Refs */
             error_refs: string[];
             /**
+             * Has Image
+             * @description Une image est jointe : `GET /me/bug-reports/{id}/image` la rend. Fausse une fois réparé ou clos.
+             */
+            has_image: boolean;
+            /**
              * Id
              * Format: uuid
              */

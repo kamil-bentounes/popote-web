@@ -394,6 +394,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     for_person_id: null,
     version: 5,
     state: 'to_discard',
+    cooked_on: '2026-11-12',
     due_on: '2026-11-15',
     urgency: { code: 'to_discard', since: '2026-11-15' },
     allowed: { ...NONE, discard: true, ate_expired: true },
@@ -1133,7 +1134,16 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     const ENTRY = '00000000-0000-4000-8000-0000000000e1'
     const TONIGHT = dishPortion({ for_person_id: SAM, version: 6, planned_on: { day: TODAY, meal: 'dinner', person_id: SAM, slot_version: 1 } })
     const toDiscardSince = (since: string, overrides: Partial<DishPortion> = {}) =>
-      dishPortion({ for_person_id: null, version: 5, state: 'to_discard', due_on: since, urgency: { code: 'to_discard', since }, allowed: EXPIRED.allowed, ...overrides })
+      dishPortion({
+        for_person_id: null,
+        version: 5,
+        state: 'to_discard',
+        cooked_on: '2026-11-05',
+        due_on: since,
+        urgency: { code: 'to_discard', since },
+        allowed: EXPIRED.allowed,
+        ...overrides,
+      })
     /** À jeter depuis jeudi, liée au repas de mercredi soir, pas noté. */
     const LINKED = toDiscardSince('2026-11-12', { planned_on: { day: '2026-11-11', meal: 'dinner', person_id: SAM, slot_version: 3 } })
     /** À jeter depuis sept jours : plus aucun repas où la noter. */
@@ -1281,6 +1291,18 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       ['à jeter depuis aujourd’hui : les repas pas notés, les plus récents d’abord', EXPIRED, [notNoted('2026-11-13', 'lunch'), notNoted('2026-11-14', 'dinner')], ['samedi soir', 'vendredi midi']],
       ['à jeter depuis sept jours : « Il y a plus longtemps » en plus', LONG_AGO, [notNoted('2026-11-14', 'dinner')], ['samedi soir', 'Il y a plus longtemps']],
       ['à jeter depuis sept jours, tous les repas notés', LONG_AGO, [], ['Il y a plus longtemps']],
+      [
+        'cuisinée jeudi : seulement les repas depuis jeudi, ceux d’avant ne l’ont pas vue',
+        toDiscardSince('2026-11-15', { cooked_on: '2026-11-12' }),
+        [notNoted('2026-11-11', 'dinner'), notNoted('2026-11-12', 'lunch'), notNoted('2026-11-12', 'dinner'), notNoted('2026-11-13', 'lunch')],
+        ['vendredi midi', 'jeudi soir', 'jeudi midi'],
+      ],
+      [
+        'sans jour de cuisson : tous les repas pas notés',
+        toDiscardSince('2026-11-15', { cooked_on: null }),
+        [notNoted('2026-11-11', 'dinner'), notNoted('2026-11-13', 'lunch')],
+        ['vendredi midi', 'mercredi soir'],
+      ],
     ])('« Je l’ai mangée » d’une part liée à aucun repas, %s', async (_case, portion, meals, offered) => {
       const reads = mealsApi({ notNoted: meals })
       gestureApi()
@@ -1330,6 +1352,17 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await waitFor(() => expect(said()).toBe('C’est noté.'))
       expect(api.sent[0]!.route).toBe('eatings')
       expect(api.sent[0]!.body).toMatchObject({ parts: chosen(EXPIRED), day: '2026-11-13', meal: 'lunch', expired_ok: true })
+    })
+
+    it('« Je l’ai mangée » refusé parce que la part a été cuisinée après ce repas : la phrase le dit, pas « Les parts ont changé »', async () => {
+      mealsApi({ notNoted: [notNoted('2026-11-13', 'lunch')] })
+      gestureApi({ gesture: () => refusal('part_non_eligible', { dish: curryDetail({ portions: [MINE, EXPIRED] }), parts: [{ portion_id: EXPIRED.portion_id, reason: 'cooked_after' }] }) })
+      const { user } = await opensWith(MINE, EXPIRED)
+      await user.click(button('Je l’ai mangée'))
+
+      await user.click(await within(sheet()).findByRole('button', { name: 'vendredi midi' }))
+
+      await waitFor(() => expect(said()).toBe('Ce plat n’était pas encore là à ce repas. Rien n’est fait.'))
     })
 
     it('« Il y a plus longtemps » retire la part sans repas, pas comptée jetée (cas 52)', async () => {

@@ -334,7 +334,9 @@ export class SettingsWorld {
   /** Celui qui répare Popote passe ce signalement à « Réparé » ou « Fermé ». */
   settleReport(id: string, state: 'fixed' | 'closed') {
     const report = this.reports.find(({ detail }) => detail.id === id)!
-    Object.assign(report.detail, { state, state_at: this.now })
+    // L'image part avec le passage à Réparé ou Fermé, comme dans l'API.
+    Object.assign(report.detail, { state, state_at: this.now, has_image: false })
+    report.imageType = null
     report.fixedUnseen = state === 'fixed'
   }
 
@@ -638,7 +640,7 @@ export class SettingsWorld {
   private newReport(personId: string, sent: Schemas['SignalementDemande'], { browser, os }: Pick<Device, 'browser' | 'os'>): Report {
     const { id, text, screen, app_version, error_refs = [] } = sent
     const { now } = this
-    const detail: Schemas['Signalement'] = { id, text, screen, app_version, error_refs, device_browser: browser, device_os: os, state: 'received', created_at: now, state_at: now, messages: [] }
+    const detail: Schemas['Signalement'] = { id, text, screen, app_version, error_refs, device_browser: browser, device_os: os, state: 'received', created_at: now, state_at: now, messages: [], has_image: false }
     return { personId, detail, fixedUnseen: false, imageType: null }
   }
 
@@ -687,6 +689,7 @@ export class SettingsWorld {
     const report = this.ownReport(me, id)
     if (!report) return REPORT_NOT_FOUND
     report.imageType = request.headers()['content-type'] ?? null
+    report.detail.has_image = true
     return { status: 201, json: { outcome: 'done' } }
   }
 
