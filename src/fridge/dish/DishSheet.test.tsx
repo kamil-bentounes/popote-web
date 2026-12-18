@@ -118,11 +118,12 @@ describe('la fiche d’un plat (§ 9)', () => {
   })
 
   it.each([
-    ['achetée', { dish: { bought: true, cooked_on: '2026-11-12' } }, ['Achetées le 12 novembre', 'À manger avant jeudi']],
-    ['au congélateur', { portions: [dishPortion({ place: 'freezer', state: 'freezer', due_on: '2027-02-13' })] }, ['Cuisinées dimanche 15', 'À manger avant le 13 février']],
-    ['bonne au-delà de six jours', { portions: [dishPortion({ state: 'taken_out', due_on: '2026-11-26' })] }, ['Cuisinées dimanche 15', 'À manger avant jeudi 26']],
+    ['achetée, d’une seule part', { dish: { bought: true, cooked_on: '2026-11-12' } }, ['Achetée le 12 novembre', 'À manger avant jeudi']],
+    ['achetée, de deux parts', { dish: { bought: true, cooked_on: '2026-11-12' }, portions: [dishPortion(), dishPortion()] }, ['Achetées le 12 novembre', 'À manger avant jeudi']],
+    ['d’une seule part au congélateur', { portions: [dishPortion({ place: 'freezer', state: 'freezer', due_on: '2027-02-13' })] }, ['Cuisinée dimanche 15', 'À manger avant le 13 février']],
+    ['bonne au-delà de six jours', { portions: [dishPortion({ state: 'taken_out', due_on: '2026-11-26' })] }, ['Cuisinée dimanche 15', 'À manger avant jeudi 26']],
     ['sans jour de cuisson', { dish: { cooked_on: null } }, ['À manger avant jeudi']],
-    ['dont toutes les parts sont à jeter', { portions: [dishPortion({ state: 'to_discard', urgency: { code: 'to_discard', since: '2026-11-15' } })] }, ['Cuisinées dimanche 15']],
+    ['dont toutes les parts sont à jeter', { portions: [dishPortion({ state: 'to_discard', urgency: { code: 'to_discard', since: '2026-11-15' } })] }, ['Cuisinée dimanche 15']],
   ] as const)('une fiche %s', async (_case, options, lines) => {
     await opensCurry('/frigo', curryDetail(options))
     await within(sheet()).findByRole('list', { name: texts.dish.portions })
@@ -1693,7 +1694,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button('Le jour de cuisson'))
 
       await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
-      expect(chips('Cuisinées quel jour\u202f?')).not.toContain('samedi 14 ✓')
+      expect(chips('Cuisinée quel jour\u202f?')).not.toContain('samedi 14 ✓')
       expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'true')
     })
 
@@ -1706,7 +1707,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(await within(sheet()).findByRole('button', { name: 'Corriger 1 part' }))
 
       expect(await within(sheet()).findByText(gestures.write.refused)).toBeInTheDocument()
-      expect(chips('Cuisinées quel jour\u202f?').filter((chip) => chip.endsWith('✓'))).toEqual(['jeudi 12 ✓'])
+      expect(chips('Cuisinée quel jour\u202f?').filter((chip) => chip.endsWith('✓'))).toEqual(['jeudi 12 ✓'])
       expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'false')
       expect(api.sent).toHaveLength(1)
     })

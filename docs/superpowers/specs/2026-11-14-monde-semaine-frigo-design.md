@@ -632,7 +632,7 @@ Popote tient le bas de chaque écran du téléphone, et un bouton posé au-dessu
 
 ## 9. La fiche d'un plat (`/frigo/plat/:id`)
 
-Une feuille : la photo, le nom, « Cuisinées dimanche 15 » (ou « Achetées le… »), « À manger avant jeudi », et **un
+Une feuille : la photo, le nom, « Cuisinées dimanche 15 » (ou « Achetées le… » ; au singulier pour une seule part), « À manger avant jeudi », et **un
 jeton par part** : l'initiale de la personne pour qui elle est dressée et son poids (« S 324 g »), ses valeurs en
 petit (« 480 kcal, 28 g », ou « valeurs inconnues » pour une part rangée sans les valeurs de sa recette), son état s'il n'est pas « au frigo » (un flocon, « sortie », « à jeter », « prévue
 mardi soir »).

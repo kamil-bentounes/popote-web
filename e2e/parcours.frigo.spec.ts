@@ -413,7 +413,7 @@ test('un jour de cuisson plus ancien rend la part déjà à jeter le jour de son
   const fiche = sheet(page, 'Lasagnes de Sam')
   await fiche.getByRole('button', { name: 'Corriger' }).click()
   await fiche.getByRole('button', { name: 'Le jour de cuisson' }).click()
-  await fiche.getByRole('group', { name: 'Cuisinées quel jour ?' }).getByRole('button', { name: 'mardi 10' }).click()
+  await fiche.getByRole('group', { name: 'Cuisinée quel jour ?' }).getByRole('button', { name: 'mardi 10' }).click()
   await expect(fiche.getByText('Je la retire du mercredi soir de Léa.')).toBeVisible()
   expect(world.find(planned!)!.planned_on).not.toBeNull()
   await fiche.getByRole('button', { name: 'Corriger 1 part' }).click()
