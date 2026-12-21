@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
           # popote-api privée ne se lit qu'avec le jeton de lecture du dépôt.
           token: ${{ github.event.repository.private && secrets.POPOTE_API_READ_TOKEN || github.token }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -52,7 +52,7 @@ jobs:
       # La CLI de Supabase est une dépendance de popote-api.
       - run: npm ci
         working-directory: popote-api
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # Même version que `required-version` du pyproject de popote-api.
           version: 0.10.7
